@@ -32,6 +32,9 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 | F17 | C | `track_continuous` re-seeds after a gap/rejection by lowest index, no continuity | static · latent | ≥2 same-species ions in ≤0.005 % of frames |
 | F18 | C | water-box writer emits a tilt line for positions generated orthogonal | static · latent | none (triclinic unsupported anyway) |
 | F19 | C | constants: `M_H = 1.00784` labelled "IUPAC-2021 conventional" (that is 1.008); LAMMPS runs use 1.00794 | static | ~1e-4 relative in density conversions |
+| F20 | C | `hull_moving_average` leaves the first root−1 finite outputs as zero-padded partial averages (constant 1.0 → min 0.13 at window 201) | **fixed in working tree**; reproduced, tests below | plots only (H-bond count/ratio/cluster HMA curves): start of the smoothed curve dips; no reported number uses it |
+| F21 | C | 3D plot centring averages ion/anchor positions without minimum image | static (VIZ_SPEC §9 reports a reproduction; no script in `docs/repro/`) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | 3D figures only; avoided in `viz/scene.py` (regression tests) |
+| F22 | C | `visualize_recombination.py` highlights the lowest-index ion per frame, not the tracked ion | static (confirmed from code) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | effect on run 0's old HTML not measured (HTML deleted); avoided in `viz/scene.py` (D4) |
 | P1 | info | production runs start at 0 K from an unequilibrated generated box | evidence: log.lammps | T reaches ~300 K within 0.5 ps; ≤0.5 ps offset on 23–57 ps recombination times |
 
 ---
@@ -121,7 +124,7 @@ is the undirected definition (re-running it now prints the directed one in both 
 **Where:** `observables/hbond_network.py:49` `build_adjacency` (undirected) used by
 `connecting_wire:130`; consumers: run_full_analysis (wire_present_fraction,
 mean_wire_n_oxygens, wire lifetimes), analyze_wire_compression, link_resolved_compression,
-ensemble_compression, proton_position, visualize_recombination, scan_hbond_cutoff.
+ensemble_compression, proton_position, scan_hbond_cutoff (and visualize_recombination, since removed).
 
 **Defect.** A path H3O+ – W – OH- counts as a wire even when a link is donated against
 the proton-flow direction (e.g. OH- donates to W). Such a chain cannot relay a proton
@@ -264,6 +267,46 @@ atoms at rest while the box rescales about its centre → zero displacement.
   Velocities section → runs start at 0 K; T ≈ 300 K after 0.5 ps (log.lammps). Recombination
   times (23–57 ps) carry ≤0.5 ps of heating transient; consider discarding the first ps or
   stating it.
+  Start structure (read from `water_box/generator.py`, 2026-12-19): O on a perturbed
+  simple-cubic grid (n=608 at 0.90 g/cm³: 9³ sites, 3.03 Å, σ ≈ 0.16 Å), random orientations,
+  no H-bond network; the ion pair is seeded into this box at t = 0. Not ice-like (no barrier,
+  late-time RDF/D are liquid), but structural/H-bond relaxation (~ps) overlaps the start of
+  the recombination clock. **Suspected, not measured.** Checks from existing data: box/density
+  time series over the first ~10 ps; windowed O–O RDF and S(k≈2.07 Å⁻¹) in 1–2 ps windows.
+  Protocol for new runs: pure-water NPT at 300 K with `velocity create` for 50–100 ps, seed
+  ions into snapshots ≥10 ps apart.
+
+
+## F20–F22 (C; from VIZ_SPEC §9, 2026-12-19)
+
+- **F20** (reproduced → **fixed in working tree**; the function now lives in `viz/plots.py`, re-exported
+  by `plotting`; repro re-run at session end 2026-12-19: output identical to the recorded `.out`)
+  `hull_moving_average`: the final
+  WMA(root) pass ran on `2·WMA(half) − WMA(window)` with its leading NaNs replaced by 0, but only
+  the first `half + root − 2` outputs were masked. Outputs `window−1 … window+root−3` mixed real
+  values with zeros. Repro `docs/repro/F20_hma_startup_bias.py`, pre-fix output
+  `F20_hma_startup_bias.472422a.out`: constant 1.0 → min 0.400 / 0.250 / 0.133 at windows
+  20 / 51 / 201 (3 / 6 / 13 wrong values). Fix: mask the first `(window−1) + (root−1)` outputs.
+  Re-run (`.out`): first finite index 22 / 56 / 213, 0 wrong values. Tests
+  `tests/test_plotting.py::test_hma_constant_input_is_exact[2,5,20,51,201]` (exact constant,
+  first valid index) and `::test_hma_linear_input_has_fixed_lag[5,20,51,201]` (a line comes out
+  shifted by lag `(2·half−window−1)/3 + (root−1)/3`); all but window 2 fail on 472422a (there
+  the old and new masks coincide). Callers: `plot_hbond_count_timeseries`, `plot_hbond_ratio`,
+  `plot_wire_length_timeseries`, inline figure in `run_full_analysis.py` (H-bond cluster size).
+- **F21** (static; closed, code removed in VIZ_SPEC phase 4) `plotting.py` 3D helpers (`centre = positions[anchors].mean(axis=0)`,
+  lines ~667/712/842) average positions without minimum image, so a pair split across a boundary
+  is centred half a box away. VIZ_SPEC §9 states it was reproduced (2 Å pair drawn 24 Å apart in
+  a 26 Å box); no repro script is in this repo. The code was deleted (VIZ_SPEC §8, phase 4). The new
+  scene placement avoids it: `tests/test_viz_scene.py::test_f21_two_ions_close_across_boundary_are_drawn_close`,
+  `::test_cluster_across_boundary_keeps_minimum_image_bond_lengths` (both fail if wrapped positions are drawn).
+- **F22** (static, confirmed from code; closed, script removed in VIZ_SPEC phase 4) `results/visualize_recombination.py` `build()`
+  calls `identify_ions` per frame and takes `oh_indices[0]` / `h3o_indices[0]`: the lowest-index
+  ion, not the tracked identity from `ion_trace.npz`. With two same-species ions in a frame the
+  wrong one is highlighted and used for the wire. Not measured on run 0's existing HTML. Resolved
+  by VIZ_SPEC D4: `viz/scene.py` takes ions only from `ion_trace.npz` and `load_ion_trace` rejects
+  traces without `tracking="continuous"`; tests
+  `tests/test_viz_scene.py::test_f22_spurious_lower_index_h3o_does_not_change_highlight`,
+  `::test_trace_without_continuous_tracking_is_rejected`.
 
 ---
 

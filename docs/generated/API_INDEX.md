@@ -28,13 +28,13 @@ User-facing configuration dataclasses.
 | method | `MSDConfig.__post_init__(self) -> None` | refactor/mdwater/config.py:86 |  |
 | class | `RecombinationConfig` @dataclass(frozen=True) | refactor/mdwater/config.py:97 | Recombination-time detection parameters. |
 
-### `mdwater.constants` — refactor/mdwater/constants.py (75 lines)
+### `mdwater.constants` — refactor/mdwater/constants.py (81 lines)
 Physical constants and default parameters for the water MD analysis package.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `water_density_to_number_density(rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:65 | Convert mass density (g/cm^3) to number density (molecules / Angstrom^3). |
-| def | `volume_for_n_molecules(n: int, rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:73 | Return the box volume in A^3 that yields `n` water molecules at density `rho`. |
+| def | `water_density_to_number_density(rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:71 | Convert mass density (g/cm^3) to number density (molecules / Angstrom^3). |
+| def | `volume_for_n_molecules(n: int, rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:79 | Return the box volume in A^3 that yields `n` water molecules at density `rho`. |
 
 ### `mdwater.errors` — refactor/mdwater/errors.py (39 lines)
 Exception types raised by the mdwater package.
@@ -222,7 +222,8 @@ Ion-centric hydrogen-bond network, Grotthuss wire, and proton-dynamics.
 | class | `WireSeries` @dataclass | refactor/mdwater/observables/hbond_network.py:210 | Grotthuss-wire descriptors per frame. |
 | method | `WireSeries.has_wire(self) -> NDArray[np.bool_]` @property | refactor/mdwater/observables/hbond_network.py:218 |  |
 | def | `wire_lifetimes(has_wire: NDArray[np.bool_], frames: NDArray[np.integer] \| None = None, stride: int = 1) -> tuple[float, NDArray[np.int64]]` | refactor/mdwater/observables/hbond_network.py:222 | Lengths of each contiguous run where a wire exists. |
-| def | `last_wire_episode(has_wire: NDArray[np.bool_], *, gap_merge: int = 50, pad: int = 100, end_limit: int \| None = None) -> tuple[int, int] \| None` | refactor/mdwater/observables/hbond_network.py:264 | Locate the final connecting-wire episode as a half-open ``[start, end)``. |
+| def | `wire_episodes(has_wire: NDArray[np.bool_], *, gap_merge: int = 50) -> list[tuple[int, int]]` | refactor/mdwater/observables/hbond_network.py:264 | All connecting-wire episodes as half-open ``[start, end)``, in time order. |
+| def | `last_wire_episode(has_wire: NDArray[np.bool_], *, gap_merge: int = 50, pad: int = 100, end_limit: int \| None = None) -> tuple[int, int] \| None` | refactor/mdwater/observables/hbond_network.py:293 | Locate the final connecting-wire episode as a half-open ``[start, end)``. |
 | class | `ProtonJumpResult` @dataclass | refactor/mdwater/observables/hbond_network.py:321 | Decomposition of ion motion into Grotthuss jumps vs vehicular drift. |
 | method | `ProtonJumpResult.R_vehicular(self) -> NDArray[np.float64]` @property | refactor/mdwater/observables/hbond_network.py:344 |  |
 | method | `ProtonJumpResult.net_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:348 |  |
@@ -322,44 +323,14 @@ Periodic boundary condition helpers (orthorhombic only).
 | def | `unwrap_trajectory(positions: NDArray[np.floating], box: NDArray[np.floating], check_sampling: bool = True) -> NDArray[np.floating]` | refactor/mdwater/pbc.py:114 | Undo periodic wrapping so displacement across frames is continuous. |
 | def | `circular_mean(scaled_coords: NDArray[np.floating], weights: NDArray[np.floating]) -> NDArray[np.floating]` | refactor/mdwater/pbc.py:189 | Mass-weighted circular mean on the unit torus. |
 
-### `mdwater.plotting` — refactor/mdwater/plotting.py (1159 lines)
-Plotting helpers for mdwater observables.
+### `mdwater.plotting` — refactor/mdwater/plotting.py (84 lines)
+Plotting entry point for mdwater (kept for existing imports).
 
-`__all__`: animate_hbond_network_3d, hull_moving_average, plot_hbond_count_timeseries, plot_hbond_network_3d, plot_hbond_ratio, plot_hbond_wire_3d, plot_ion_distance, plot_ion_speed, plot_msd, plot_orientation_correlation, plot_oxygen_positions_3d, plot_rdf, plot_rdf_grid, plot_rdf_grid_from_directory, plot_rotational_msd, plot_wire_length_histogram
+`__all__`: hull_moving_average, plot_hbond_count_timeseries, plot_hbond_ratio, plot_ion_distance, plot_ion_speed, plot_msd, plot_msd_decomposition, plot_orientation_correlation, plot_proton_jump_summary, plot_rdf, plot_rdf_grid, plot_rdf_grid_from_directory, plot_rotational_msd, plot_wire_length_histogram, plot_wire_length_timeseries, plot_wire_oo_distance
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `_wma(x: NDArray[np.floating], window: int) -> NDArray[np.float64]` | refactor/mdwater/plotting.py:46 | Linear-weighted moving average (weights 1..n). |
-| def | `hull_moving_average(x: NDArray[np.floating], window: int) -> NDArray[np.float64]` | refactor/mdwater/plotting.py:57 | Hull moving average smoothing. |
-| def | `plot_rdf(result: RDFResult \| Sequence[RDFResult], *, labels: Sequence[str] \| None = None, sems: Sequence \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 4), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:85 | Plot one or several RDFs on a single set of axes. |
-| def | `plot_rdf_grid(results: Sequence[RDFResult], *, ncols: int = 3, labels: Sequence[str] \| None = None, figsize: tuple[float, float] \| None = None, suptitle: str \| None = None) -> tuple[Figure, np.ndarray]` | refactor/mdwater/plotting.py:130 | Plot each RDF in its own panel arranged as a grid. |
-| def | `plot_msd(result: MSDResult, *, diffusion_coefficient: float \| None = None, dimension: int = 3, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 4), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:159 | Plot MSD(t) with an optional Einstein-relation reference line. |
-| def | `plot_rotational_msd(t: NDArray[np.floating], msd: NDArray[np.floating], *, d_rot: float \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 4), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:188 | Plot rotational MSD (rad^2) with optional 4 D_r t overlay. |
-| def | `plot_orientation_correlation(t: NDArray[np.floating], *, c1: NDArray[np.floating] \| None = None, c2: NDArray[np.floating] \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 4)) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:209 | Plot the P_1 and/or P_2 reorientation correlation functions. |
-| def | `plot_ion_distance(distance: NDArray[np.floating], *, time: NDArray[np.floating] \| None = None, recombination_frame: int \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 4)) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:233 | Plot the minimum-image OH- to H3O+ distance over time. |
-| def | `plot_ion_speed(oh_speed: NDArray[np.floating], h3o_speed: NDArray[np.floating], *, dt_ps: float = 1.0, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 4)) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:261 | Plot ion speed timeseries for OH- and H3O+. |
-| def | `plot_hbond_count_timeseries(counts: NDArray[np.floating], *, frame_indices: NDArray[np.integer] \| None = None, n_water: int \| None = None, smooth_window: int \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 4)) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:281 | Plot number of H-bonds per frame, optionally normalised per water. |
-| def | `plot_hbond_ratio(oh_counts: NDArray[np.floating], h3o_counts: NDArray[np.floating], n_water: int, *, smooth_window: int \| None = None, figsize: tuple[float, float] = (7, 4)) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:313 | Plot OH- and H3O+ H-bond ratios normalised by N_water. |
-| def | `plot_wire_length_histogram(wire_lengths: NDArray[np.integer], *, bins: int = 10, ax: Axes \| None = None, figsize: tuple[float, float] = (6, 4)) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:340 | Histogram of H-bond wire lengths. |
-| def | `plot_hbond_network_3d(bonds: Sequence[HBond], oxygen_positions: NDArray[np.floating], *, highlight: Sequence[int] \| None = None, box: NDArray[np.floating] \| None = None, figsize: tuple[float, float] = (7, 6), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:360 | 3D visualisation of an H-bond graph. |
-| def | `plot_hbond_wire_3d(wire: Sequence[int], oxygen_positions: NDArray[np.floating], *, box: NDArray[np.floating] \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (7, 6), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:405 | 3D visualisation of a single Grotthuss-style H-bond wire. |
-| def | `plot_oxygen_positions_3d(positions: NDArray[np.floating], *, color: NDArray[np.floating] \| None = None, figsize: tuple[float, float] = (7, 6), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:451 | 3D scatter of oxygens (or any set of points). Colour optional. |
-| def | `animate_hbond_network_3d(bonds_per_frame: Sequence[Sequence[HBond]], oxygen_positions: NDArray[np.floating], *, box: NDArray[np.floating] \| None = None, highlight_per_frame: Sequence[Sequence[int]] \| None = None, interval_ms: int = 200, figsize: tuple[float, float] = (7, 6)) -> FuncAnimation` | refactor/mdwater/plotting.py:476 | Return a matplotlib ``FuncAnimation`` scrubbing through frames. |
-| def | `_wrap_around(positions: NDArray[np.floating], center: NDArray[np.floating], box: NDArray[np.floating] \| None) -> NDArray[np.float64]` | refactor/mdwater/plotting.py:534 | Bring positions into the minimum image around ``center``. |
-| def | `plot_wire_length_timeseries(n_oxygens: NDArray[np.integer], *, time: NDArray[np.floating] \| None = None, recombination_x: float \| None = None, smooth_window: int \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (9, 4), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:550 | Grotthuss-wire length (oxygens in the H3O+->OH- wire) per frame. |
-| def | `plot_wire_oo_distance(oo_distance: NDArray[np.floating], *, time: NDArray[np.floating] \| None = None, recombination_x: float \| None = None, ax: Axes \| None = None, figsize: tuple[float, float] = (9, 4), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:588 | Mean O-O distance along the connecting wire vs time (nan = no wire). |
-| def | `_draw_ion_network(ax, positions, oh_edges, h3o_edges, oh_idx, h3o_idx, wire=None) -> None` | refactor/mdwater/plotting.py:616 | Shared drawing routine for the static and animated ion-network plots. |
-| def | `plot_ion_hbond_network_3d(oxygen_positions: NDArray[np.floating], *, oh_edges: Sequence[tuple[int, int]] = (), h3o_edges: Sequence[tuple[int, int]] = (), oh_idx: int \| None = None, h3o_idx: int \| None = None, wire: Sequence[int] \| None = None, box: NDArray[np.floating] \| None = None, figsize: tuple[float, float] = (8, 7), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:645 | Both-ion H-bond network in one frame, with the connecting wire. |
-| def | `animate_ion_network_3d(oxygen_positions: NDArray[np.floating], oh_edges_per_frame: Sequence[Sequence[tuple[int, int]]], h3o_edges_per_frame: Sequence[Sequence[tuple[int, int]]], *, oh_idx_per_frame: Sequence[int], h3o_idx_per_frame: Sequence[int], wire_per_frame: Sequence[Sequence[int] \| None] \| None = None, box: NDArray[np.floating] \| None = None, frame_labels: Sequence[str] \| None = None, interval_ms: int = 200, figsize: tuple[float, float] = (8, 7)) -> FuncAnimation` | refactor/mdwater/plotting.py:682 | Interactive both-ion network + wire animation over frames. |
-| class | `RecombinationScene` @dataclass | refactor/mdwater/plotting.py:726 | Per-frame draw data for the pre-recombination approach animation. |
-| def | `_draw_recomb_scene(ax, scene: 'RecombinationScene', O: NDArray[np.float64], H: NDArray[np.float64]) -> None` | refactor/mdwater/plotting.py:745 | Render one :class:`RecombinationScene` (oxygens, owned H, bonds, wire). |
-| def | `animate_recombination_approach(scenes: Sequence['RecombinationScene'], oxygen_positions: NDArray[np.floating], hydrogen_positions: NDArray[np.floating], *, box: NDArray[np.floating] \| None = None, frame_labels: Sequence[str] \| None = None, interval_ms: int = 120, figsize: tuple[float, float] = (9, 8)) -> FuncAnimation` | refactor/mdwater/plotting.py:797 | Fine-resolution animation of the two ions approaching recombination. |
-| def | `plot_proton_jump_summary(result: ProtonJumpResult, *, timestep_ps: float = 1.0, figsize: tuple[float, float] = (11, 4), title: str \| None = None) -> tuple[Figure, np.ndarray]` | refactor/mdwater/plotting.py:869 | Summarise the committed-hop vs vehicular decomposition of ion motion. |
-| def | `plot_transition_structure_3d(structure: TransitionStructure, oxygen_positions: NDArray[np.floating], hydrogen_positions: NDArray[np.floating], *, box: NDArray[np.floating] \| None = None, figsize: tuple[float, float] = (8, 7), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:918 | First-shell transition-state structure around one ion (single frame). |
-| def | `animate_transition_structure_3d(structures: Sequence[TransitionStructure], oxygen_positions: NDArray[np.floating], hydrogen_positions: NDArray[np.floating], *, box: NDArray[np.floating] \| None = None, frame_labels: Sequence[str] \| None = None, interval_ms: int = 200, figsize: tuple[float, float] = (8, 7)) -> FuncAnimation` | refactor/mdwater/plotting.py:971 | Interactive transition-state structure animation over frames. |
-| def | `plot_msd_decomposition(acc: IonMSDAccumulator, *, fit: dict \| None = None, bands: tuple \| None = None, max_lag_fraction: float = 0.5, ax: Axes \| None = None, figsize: tuple[float, float] = (8, 5), title: str \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:1020 | Plot the vehicular / Grotthuss MSD decomposition of an ion. |
-| def | `plot_rdf_grid_from_directory(directory: str \| Path, *, ncols: int = 3, suffix: str = '_RDF_averaged.csv', figsize: tuple[float, float] \| None = None) -> tuple[Figure, np.ndarray]` | refactor/mdwater/plotting.py:1087 | Load every ``*<suffix>`` CSV in ``directory`` and plot them as a grid. |
-| def | `_get_axes(ax: Axes \| None, figsize: tuple[float, float]) -> tuple[Figure, Axes]` | refactor/mdwater/plotting.py:1134 |  |
+| def | `plot_rdf_grid_from_directory(directory: str \| Path, *, ncols: int = 3, suffix: str = '_RDF_averaged.csv', style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/plotting.py:39 | Load every ``*<suffix>`` CSV in ``directory`` and plot them as a grid. |
 
 ### `mdwater.species` — refactor/mdwater/species.py (104 lines)
 Split a trajectory into per-species arrays.
@@ -407,6 +378,168 @@ Error-estimation helpers for trajectory/ensemble averages.
 | method | `Trajectory.translational_diffusion(self, msd: Optional[MSDResult] = None, config: Optional[MSDConfig] = None) -> float` | refactor/mdwater/trajectory.py:304 |  |
 | method | `Trajectory.ion_distance(self) -> NDArray[np.float64]` | refactor/mdwater/trajectory.py:310 |  |
 
+### `mdwater.viz` — refactor/mdwater/viz/__init__.py (10 lines)
+Visualisation for mdwater results (``docs/VIZ_SPEC.md``).
+
+### `mdwater.viz.backends` — refactor/mdwater/viz/backends/__init__.py (1 lines)
+Renderer backends (scene file -> image/video). Each imports its library lazily.
+
+### `mdwater.viz.backends.pyvista` — refactor/mdwater/viz/backends/pyvista.py (352 lines)
+PyVista backend: scene -> PNG snapshot / MP4 clip (VIZ_SPEC §7, phase 3).
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_pv()` | refactor/mdwater/viz/backends/pyvista.py:18 |  |
+| def | `quiet_vtk() -> None` | refactor/mdwater/viz/backends/pyvista.py:26 | Show only VTK errors on the console (drops repeated OpenGL state warnings). |
+| def | `_text_support() -> dict` | refactor/mdwater/viz/backends/pyvista.py:35 | Mathtext labels (H$_3$O$^+$, as in the 2D figures) and one font for all overlay text. |
+| def | `_text(p, text: str, xy, font_size: int) -> None` | refactor/mdwater/viz/backends/pyvista.py:54 |  |
+| def | `_shell_opacity(look, shell: np.ndarray) -> np.ndarray` | refactor/mdwater/viz/backends/pyvista.py:61 |  |
+| def | `make_plotter(cfg: RenderConfig, window_size, off_screen: bool = True)` | refactor/mdwater/viz/backends/pyvista.py:66 |  |
+| def | `_spheres(pv, centres: np.ndarray, radius: float, res: int = 24)` | refactor/mdwater/viz/backends/pyvista.py:83 |  |
+| def | `_tubes(pv, starts, ends, radius: float, res: int = 20)` | refactor/mdwater/viz/backends/pyvista.py:89 | One mesh of straight tubes; ``radius`` scalar or per tube. |
+| def | `_polygon_2d(p, xy: np.ndarray, colour: str) -> None` | refactor/mdwater/viz/backends/pyvista.py:106 | A filled 2D polygon (pixel coordinates) in the given colour. |
+| def | `_add_legend(p, entries, font_size: int, top: float) -> None` | refactor/mdwater/viz/backends/pyvista.py:129 | Colour key starting below pixel row ``top``: a mark in the drawing colour |
+| def | `draw_frame(p, scene: Scene, f: int, cfg: RenderConfig, *, centre, offset, view_up, overlay: bool = False) -> None` | refactor/mdwater/viz/backends/pyvista.py:153 | Replace the plotter's actors with frame ``f`` of the scene (``overlay``: time |
+| def | `view_for(scene: Scene, cfg: RenderConfig)` | refactor/mdwater/viz/backends/pyvista.py:240 | Followed centres and the camera (offset, up) from the config or the auto rule. |
+| def | `_snapshot_image(scene, f, cfg, size, centre, off, up, overlay) -> np.ndarray` | refactor/mdwater/viz/backends/pyvista.py:250 |  |
+| def | `render_snapshot(scene: Scene, f: int, cfg: RenderConfig, path: str \| Path, overlay: bool = False) -> Path` | refactor/mdwater/viz/backends/pyvista.py:263 | One frame as PNG, ``snapshot_width_in`` x ``snapshot_dpi`` pixels wide. |
+| def | `render_clip(scene: Scene, cfg: RenderConfig, frames_dir: str \| Path, mp4: str \| Path \| None = None, log=print) -> Path \| None` | refactor/mdwater/viz/backends/pyvista.py:303 | Write one PNG per video frame (existing ones are kept: resumable), then the MP4. |
+| def | `pick_camera(scene: Scene, f: int, cfg: RenderConfig) -> RenderConfig` | refactor/mdwater/viz/backends/pyvista.py:334 | Open an interactive window at frame ``f``; the view on closing goes into the config. |
+
+### `mdwater.viz.plots` — refactor/mdwater/viz/plots.py (1143 lines)
+All 2D figures (VIZ_SPEC §4).
+
+`__all__`: hull_moving_average, plot_compression_ensemble, plot_cutoff_scan, plot_ensemble_msd, plot_ensemble_rdf, plot_hbond_count_timeseries, plot_hbond_ratio, plot_ion_cluster_size, plot_ion_counts, plot_ion_distance, plot_ion_pair_distance, plot_ion_speed, plot_link_resolved_by_length, plot_link_resolved_pooled, plot_min_residence_scan, plot_msd, plot_msd_decomposition, plot_orientation_correlation, plot_proton_jump_summary, plot_proton_position, plot_rdf, plot_rdf_grid, plot_recombination_survival, plot_rotational_msd, plot_wire_compression_run, plot_wire_length_histogram, plot_wire_length_timeseries, plot_wire_oo_distance
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_wma(x: NDArray[np.floating], window: int) -> NDArray[np.float64]` | refactor/mdwater/viz/plots.py:64 | Linear-weighted moving average (weights 1..n), left-padded with NaN. |
+| def | `hull_moving_average(x: NDArray[np.floating], window: int) -> NDArray[np.float64]` | refactor/mdwater/viz/plots.py:74 | Hull moving average smoothing. |
+| def | `_check_opts(opts: Mapping[str, Any]) -> None` | refactor/mdwater/viz/plots.py:102 |  |
+| def | `_axes(ax: Axes \| None, st, figsize, width: float = 1.0, aspect: float \| None = None) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:108 |  |
+| def | `_panels(st, figsize, nrows: int, ncols: int, aspect: float, **kw)` | refactor/mdwater/viz/plots.py:116 |  |
+| def | `_legend(ax: Axes, loc: str \| None, **kw) -> None` | refactor/mdwater/viz/plots.py:122 |  |
+| def | `_apply_axis(ax: Axes, xlabel=None, ylabel=None, xlim=None, ylim=None, xscale=None, yscale=None) -> None` | refactor/mdwater/viz/plots.py:144 |  |
+| def | `_finish(ax: Axes, st, opts: Mapping[str, Any], *, title=None, xlabel=None, ylabel=None, legend_loc='best', legend_kw: Mapping \| None = None) -> None` | refactor/mdwater/viz/plots.py:160 | Apply defaults, then the caller's overrides, to a single-panel figure. |
+| def | `_finish_panels(fig: Figure, axes: NDArray, st, opts: Mapping[str, Any], *, title=None, legend_loc='best', letters: bool = True) -> None` | refactor/mdwater/viz/plots.py:174 | Multi-panel version: figure title, shared x options, per-panel ylabel, (a)(b)... |
+| def | `_panel_title(ax: Axes, st, text: str) -> None` | refactor/mdwater/viz/plots.py:200 |  |
+| def | `_band(ax: Axes, x, y, err, color, label=None, clip=None, **kw) -> None` | refactor/mdwater/viz/plots.py:205 | Shaded y +/- err where both are finite (the convention of every driver figure). |
+| def | `_figure_legend(fig: Figure, ax: Axes, ncol: int = 4) -> None` | refactor/mdwater/viz/plots.py:216 | One legend for all panels, below them (handles taken from ``ax``). |
+| def | `_textbox(ax: Axes, text: str, loc: str = 'lower right') -> None` | refactor/mdwater/viz/plots.py:223 |  |
+| def | `_event_line(ax: Axes, x, label: str \| None = 'recombination') -> None` | refactor/mdwater/viz/plots.py:232 |  |
+| def | `_pair_label(pair: str) -> str` | refactor/mdwater/viz/plots.py:241 |  |
+| def | `_rdf_color(pair: str, i: int) -> str` | refactor/mdwater/viz/plots.py:245 |  |
+| def | `plot_rdf(result: RDFResult \| Sequence[RDFResult], *, labels: Sequence[str] \| None = None, sems: Sequence \| None = None, sem_label: str = 'block SEM', ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:252 | One or several RDFs on one axes; ``sems`` (per result, may hold None) as bands. |
+| def | `plot_rdf_grid(results: Sequence[Any], *, ncols: int = 3, labels: Sequence[str] \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, suptitle: str \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:284 | One panel per RDF. ``results`` items need ``.r``, ``.gr`` and ``.pair_type``. |
+| def | `plot_msd(result: MSDResult, *, diffusion_coefficient: float \| None = None, diffusion_error: float \| None = None, dimension: int = 3, fit_range: tuple[float, float] \| None = None, loglog: bool = False, sem: NDArray[np.floating] \| None = None, sem_label: str = 'SEM', label: str \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:313 | MSD(t) with an optional ``2 d D t`` line, marked fit range and log-log view. |
+| def | `plot_rotational_msd(t: NDArray[np.floating], msd: NDArray[np.floating], *, d_rot: float \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:341 | Rotational MSD (rad^2) with optional ``4 D_r t`` line. |
+| def | `plot_orientation_correlation(t: NDArray[np.floating], *, c1: NDArray[np.floating] \| None = None, c2: NDArray[np.floating] \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:357 | P1 and/or P2 dipole reorientation correlation functions. |
+| def | `plot_ion_distance(distance: NDArray[np.floating], *, time: NDArray[np.floating] \| None = None, recombination_frame: int \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:383 | Minimum-image OH- ... H3O+ distance over time (frame index if no ``time``). |
+| def | `plot_ion_speed(oh_speed: NDArray[np.floating], h3o_speed: NDArray[np.floating], *, dt_ps: float = 1.0, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:403 | Ion speed time series for OH- and H3O+. |
+| def | `plot_ion_counts(t: NDArray[np.floating], n_oh: NDArray, n_h3o: NDArray, *, recombination_time: float \| None = None, max_points: int = 20000, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:416 | Instantaneous OH-/H3O+ counts (nearest-O coordination), down-sampled for display. |
+| def | `plot_ion_pair_distance(t: NDArray[np.floating], distance: NDArray[np.floating], *, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:437 | Ion separation for the frames where both ions exist (one dot per frame). |
+| def | `plot_hbond_count_timeseries(counts: NDArray[np.floating], *, frame_indices: NDArray \| None = None, n_water: int \| None = None, smooth_window: int \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:454 | H-bonds per frame (or per-water participation 2 N_HB / N_water), optional HMA. |
+| def | `plot_hbond_ratio(oh_counts: NDArray[np.floating], h3o_counts: NDArray[np.floating], n_water: int, *, smooth_window: int \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:479 | OH- and H3O+ H-bond counts normalised by N_water, optional HMA. |
+| def | `plot_ion_cluster_size(t: NDArray[np.floating], oh_bonds: NDArray, h3o_bonds: NDArray, *, smooth_window: int, depth: int, recombination_x: float \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:502 | H-bonds within ``depth`` hops of each ion over time, raw and Hull-smoothed. |
+| def | `plot_wire_length_histogram(wire_lengths: NDArray[np.integer], *, bins: int = 10, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:526 | Histogram of H-bond wire lengths. |
+| def | `plot_wire_length_timeseries(n_oxygens: NDArray[np.integer], *, time: NDArray[np.floating] \| None = None, recombination_x: float \| None = None, smooth_window: int \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:540 | Oxygens in the directed H3O+ -> OH- wire per frame (0 = no wire); wire frames shaded. |
+| def | `plot_wire_oo_distance(oo_distance: NDArray[np.floating], *, time: NDArray[np.floating] \| None = None, recombination_x: float \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:567 | Mean O-O distance along the connecting wire vs time (NaN = no wire, left as gaps). |
+| def | `plot_cutoff_scan(cutoff: Sequence[float], wire_percent: Sequence[float], mean_wire_oxygens: Sequence[float], oh_bonds: Sequence[float], h3o_bonds: Sequence[float], *, hop_ready: float = constants.HBOND_OO_HOPREADY_ANGSTROM, structural: float = constants.HBOND_OO_CUTOFF_ANGSTROM, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:588 | Wire statistics against the H-bond O-O cutoff, reference cutoffs marked. |
+| def | `plot_proton_jump_summary(result: ProtonJumpResult, *, timestep_ps: float = 1.0, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:620 | (a) cumulative committed hops; (b) magnitudes of the summed hop vector, the |
+| def | `plot_msd_decomposition(acc: IonMSDAccumulator, *, fit: dict \| None = None, bands: tuple \| None = None, band_label: str = 'block SEM', max_lag_fraction: float = 0.5, run_coverage: tuple[int, float \| None, float \| None] \| None = None, ax: Axes \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, Axes]` | refactor/mdwater/viz/plots.py:657 | Vehicular / hop / cross decomposition of an ion MSD. |
+| def | `plot_min_residence_scan(threshold_fs: NDArray[np.floating], species: Mapping[str, Mapping[str, Any]], *, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:732 | D components (top) and surviving hops per run (bottom) vs the de-rattle threshold. |
+| def | `plot_ensemble_rdf(panels: Sequence[Mapping[str, Any]], *, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:775 | Ensemble g(r) per pair type with the individual runs behind. |
+| def | `plot_ensemble_msd(t: NDArray, msd: NDArray, err: NDArray, *, runs: Sequence[tuple[NDArray, NDArray]] = (), d_value: float \| None = None, d_error: float \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:805 | (a) ensemble oxygen MSD, runs behind, 6Dt line; (b) local log-log slope. |
+| def | `plot_recombination_survival(t: NDArray, survival: NDArray, names: Sequence[str], times: Sequence[float \| None], *, n_recombined: int, n_runs: int, n_censored: int, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:839 | (a) Kaplan-Meier S(t) = P(still ionised); (b) per-run times, censored runs marked. |
+| def | `plot_link_resolved_pooled(t: NDArray, pooled: Mapping[str, tuple[NDArray, NDArray]], *, approach_ps: float, n_events: int, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:874 | All wire lengths pooled through length-controlled per-link residuals. |
+| def | `plot_link_resolved_by_length(t: NDArray, panels: Sequence[tuple[int, Mapping]], *, approach_ps: float, n_events: int, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:917 | Per wire length k: longest / mean / shortest link (top) and their spread (bottom). |
+| def | `plot_compression_ensemble(t: NDArray, t2: NDArray, residuals: Sequence[NDArray], r_mean: NDArray, r_err: NDArray, p_mean: NDArray, p_err: NDArray, d_mean: NDArray, d_err: NDArray, *, window_fs: float, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:953 | (a) wire-length-controlled O-O residual per event and mean +/- jackknife, the |
+| def | `_link_style(i: int) -> dict` | refactor/mdwater/viz/plots.py:1004 | Colour + dash for link i; dashes start once the categorical cycle repeats. |
+| def | `plot_wire_compression_run(tau_fs: NDArray, n_oxygens: NDArray, links: Sequence[NDArray], oo_mean: NDArray, ion_distance: NDArray, lengths: Sequence[int], episode_min: NDArray, terminal: int, *, hbond_cutoff: float, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1010 | One run: (a) per-link O-O within constant-wire-length stretches; (b) wire length; |
+| def | `plot_proton_position(t: NDArray, curves: Mapping[str, tuple[NDArray, NDArray]], delta: tuple[NDArray, NDArray], *, reference: Mapping[str, Mapping[str, float]], approach_ps: float, n_events: int, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1065 | Proton position on the wire bonds: (a) covalent O-H and H...O; (b) O...O; |
+
+### `mdwater.viz.render_config` — refactor/mdwater/viz/render_config.py (111 lines)
+Render configuration: look, camera and output size, kept apart from the scene.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| class | `Look` @dataclass | refactor/mdwater/viz/render_config.py:18 |  |
+| class | `Camera` @dataclass | refactor/mdwater/viz/render_config.py:46 |  |
+| method | `Camera.__post_init__(self)` | refactor/mdwater/viz/render_config.py:55 |  |
+| class | `Output` @dataclass | refactor/mdwater/viz/render_config.py:62 |  |
+| class | `RenderConfig` @dataclass | refactor/mdwater/viz/render_config.py:80 |  |
+| method | `RenderConfig.to_dict(self) -> dict` | refactor/mdwater/viz/render_config.py:85 |  |
+| method | `RenderConfig.from_dict(cls, d: dict) -> 'RenderConfig'` @classmethod | refactor/mdwater/viz/render_config.py:89 |  |
+| method | `RenderConfig.save(self, path: str \| Path) -> Path` | refactor/mdwater/viz/render_config.py:101 |  |
+| method | `RenderConfig.load(cls, path: str \| Path \| None) -> 'RenderConfig'` @classmethod | refactor/mdwater/viz/render_config.py:108 |  |
+
+### `mdwater.viz.render_geometry` — refactor/mdwater/viz/render_geometry.py (246 lines)
+What to draw in each frame of a scene: pure numpy, no renderer.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `stick_strength(d: NDArray[np.floating], full: float, zero: float) -> NDArray[np.float64]` | refactor/mdwater/viz/render_geometry.py:33 | 1 for ``d <= full``, 0 for ``d >= zero``, smoothstep in between (C1, monotone). |
+| def | `oh_sticks(o: NDArray, h: NDArray, full: float, zero: float) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.fl...` | refactor/mdwater/viz/render_geometry.py:41 | Sticks ``(o_idx, h_idx, strength)`` for every displayed O-H pair closer than ``zero``. |
+| def | `transfer_protons(scene: Scene, f: int) -> NDArray[np.int64]` | refactor/mdwater/viz/render_geometry.py:53 | Displayed-H indices of the H-bonds between consecutive wire oxygens. |
+| def | `wire_hbond_mask(scene: Scene, f: int) -> NDArray[np.bool_]` | refactor/mdwater/viz/render_geometry.py:63 | Which of the frame's H-bonds are wire links (donor -> acceptor along the wire). |
+| def | `hbond_opacity(geom: NDArray[np.floating], cutoff: float, min_angle: float, fade_dist: float, fade_angle: float) -> NDArray[np.float64]` | refactor/mdwater/viz/render_geometry.py:71 | Opacity per H-bond: 1 well inside the criterion, linearly to 0 at its edges. |
+| def | `hbond_draw_opacity(scene: Scene, f: int, fade_dist: float, fade_angle: float) -> NDArray[np.float64]` | refactor/mdwater/viz/render_geometry.py:80 | Opacity per H-bond of frame ``f``: faded at the criterion edges, wire links always 1. |
+| def | `camera_centres(scene: Scene, sigma_frames: float) -> NDArray[np.float64]` | refactor/mdwater/viz/render_geometry.py:90 | Followed centre per frame: mean displayed oxygen, smoothed within each segment. |
+| def | `default_view(scene: Scene, centres: NDArray, view_angle: float, distance_factor: float, fit_percentile: float = 100.0) -> tuple[NDArray[np.float64], NDArray[np.float64]]` | refactor/mdwater/viz/render_geometry.py:106 | Auto camera ``(offset, view_up)``: looking perpendicular to the wire's main axis. |
+| def | `overlay_lines(scene: Scene, f: int, extras: bool = False, math: bool = False) -> list[str]` | refactor/mdwater/viz/render_geometry.py:139 | Overlay text lines: time relative to recombination (fs), optionally wire length |
+| def | `overlay_text(scene: Scene, f: int, extras: bool = False) -> str` | refactor/mdwater/viz/render_geometry.py:166 | Plain-text overlay (one string); see :func:`overlay_lines`. |
+| class | `LegendEntry`(NamedTuple) | refactor/mdwater/viz/render_geometry.py:171 |  |
+| def | `legend_entries(look, cutoff: float \| None = None, math: bool = False) -> list[LegendEntry]` | refactor/mdwater/viz/render_geometry.py:177 | The colour key, in the colours and mark types the frame is drawn with. |
+| def | `mesh_resolution(image_height_px: int, base: int = 24, ref_height: int = 1080, cap: int = 96) -> int` | refactor/mdwater/viz/render_geometry.py:191 | Sphere/tube polygon resolution for an image of this height. |
+| def | `overlay_font_px(font_size: int, image_height_px: int, ref_height: int = 1080) -> int` | refactor/mdwater/viz/render_geometry.py:201 | Overlay font size in pixels: ``font_size`` is given for 1080 p and scales with the |
+| def | `parallel_scale(offset: NDArray[np.floating], view_angle: float) -> float` | refactor/mdwater/viz/render_geometry.py:207 | Orthographic half-height (A) that frames what the perspective view shows at |
+| def | `crop_box(img: NDArray, background: tuple \| None, margin_px: int = 0, tol: int = 3) -> tuple[int, int, int, int] \| None` | refactor/mdwater/viz/render_geometry.py:213 | Rows/columns ``(r0, r1, c0, c1)`` of the drawn content plus a margin. |
+| def | `video_frames(n_frames: int, stride: int) -> NDArray[np.int64]` | refactor/mdwater/viz/render_geometry.py:234 | Scene frame indices that go into a video: every ``stride``-th, always the last. |
+| def | `pending_frames(frames_dir, indices) -> list[int]` | refactor/mdwater/viz/render_geometry.py:242 | Video frame numbers whose PNG is not on disk yet (resume support). |
+
+### `mdwater.viz.scene` — refactor/mdwater/viz/scene.py (445 lines)
+Scene: everything a 3D renderer needs to draw stored frames (VIZ_SPEC §5-§7).
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| class | `Scene` @dataclass | refactor/mdwater/viz/scene.py:55 | Displayed atoms, drawing positions and per-frame topology of one clip. |
+| method | `Scene.n_frames(self) -> int` @property | refactor/mdwater/viz/scene.py:80 |  |
+| method | `Scene.hbonds_at(self, f: int) -> NDArray[np.int64]` | refactor/mdwater/viz/scene.py:83 |  |
+| method | `Scene.hbond_geom_at(self, f: int) -> NDArray[np.float64]` | refactor/mdwater/viz/scene.py:86 |  |
+| method | `Scene.wire_at(self, f: int) -> NDArray[np.int64]` | refactor/mdwater/viz/scene.py:89 |  |
+| def | `save_scene(scene: Scene, path: str \| Path) -> tuple[Path, Path]` | refactor/mdwater/viz/scene.py:93 | Write ``<path>.npz`` and ``<path>.json``; returns both paths. |
+| def | `load_scene(path: str \| Path) -> Scene` | refactor/mdwater/viz/scene.py:105 | Read a scene written by :func:`save_scene` (either file name or the stem). |
+| def | `_json_default(o)` | refactor/mdwater/viz/scene.py:117 |  |
+| def | `load_ion_trace(path: str \| Path) -> dict[str, np.ndarray]` | refactor/mdwater/viz/scene.py:130 | Read ``ion_trace.npz``; reject traces that were not continuously tracked. |
+| def | `ions_at(trace: Mapping[str, np.ndarray], frames: NDArray[np.integer]) -> tuple[NDArray[np.int64], NDArray[np.int64]]` | refactor/mdwater/viz/scene.py:146 | Tracked (H3O+, OH-) source oxygen per global frame; -1 where absent. |
+| def | `frame_wire(bonds: Sequence[HBond], h3o_src: int, oh_src: int) -> list[int] \| None` | refactor/mdwater/viz/scene.py:163 | The directed H3O+ -> OH- wire of one frame (F2), ``None`` unless both ions exist. |
+| def | `complete_episodes(episodes: Sequence[tuple[int, int]], range_start: int, gap_merge: int) -> list[tuple[int, int]]` | refactor/mdwater/viz/scene.py:176 | Episodes (local ``[start, end)`` in a series starting at global ``range_start``) |
+| def | `clip_segments(episodes: Sequence[tuple[int, int]], n: int, *, pad: int, recomb_frame: int, frames_after: int) -> list[tuple[int, int]]` | refactor/mdwater/viz/scene.py:191 | Global ``[start, end)`` segments of a clip over the last ``n`` episodes. |
+| def | `select_display_set(h3o_src: NDArray[np.integer], oh_src: NDArray[np.integer], wires: Sequence[Sequence[int] \| None], bonds: Sequence[Sequence[HBond]], h_to_o: NDArray[np.integer], *, shells: int = 1) -> tuple[NDArray[np.int64], NDArray[np.int64], NDArray[np.in...` | refactor/mdwater/viz/scene.py:219 | Fixed atom set of a clip: ``(o_src, shell, h_src)``. |
+| def | `_image_near(x: NDArray, ref: NDArray, box: NDArray) -> NDArray` | refactor/mdwater/viz/scene.py:258 | The periodic image of ``x`` closest to ``ref`` (x shifted by whole boxes). |
+| def | `_seed_frame(o: NDArray, h: NDArray, box: NDArray, wire: Sequence[int], anchors: Sequence[int], bond_pairs: NDArray, h_owner: NDArray) -> tuple[NDArray, NDArray]` | refactor/mdwater/viz/scene.py:263 | Place one frame's displayed atoms as a connected cluster (first frame rule). |
+| def | `place_atoms(o_stored: NDArray[np.floating], h_stored: NDArray[np.floating], box: NDArray[np.floating], segment: NDArray[np.integer], *, wires: Sequence[Sequence[int]], anchors: NDArray[np.integer], bond_pairs: Sequence[NDArray[np.integer]], h_owner: NDArray[np.integer]) -> tuple[NDArray[np.float64], NDArray[np.float64]]` | refactor/mdwater/viz/scene.py:313 | Drawing positions for displayed atoms (all indices are display indices). |
+| def | `_ragged(per_frame: Sequence[np.ndarray], width: int \| None, dtype) -> tuple[np.ndarray, np.ndarray]` | refactor/mdwater/viz/scene.py:348 |  |
+| def | `build_scene(o_all: NDArray[np.floating], h_all: NDArray[np.floating], h_to_o: NDArray[np.integer], box: NDArray[np.floating], frame: NDArray[np.integer], segment: NDArray[np.integer], h3o_src: NDArray[np.integer], oh_src: NDArray[np.integer], bonds: Sequence[Sequence[HBond]], wires: Sequence[Sequence[int] \| None], *, shells: int = 1, o_src: NDArray[np.integer] \| None = None, shell: NDArray[np.integer] \| None = None, keep_wrapped: bool = False, meta: Mapping \| None = None) -> Scene` | refactor/mdwater/viz/scene.py:357 | Assemble a :class:`Scene` from full per-frame arrays (source indices). |
+| def | `snapshot_display_set(centre_o: int, bonds: Sequence[HBond], *, shells: int = 1) -> tuple[NDArray[np.int64], NDArray[np.int64]]` | refactor/mdwater/viz/scene.py:439 | Display set for a snapshot around one oxygen: ``(o_src, shell)``. |
+
+### `mdwater.viz.style` — refactor/mdwater/viz/style.py (212 lines)
+Plot presets, colours, label strings and the save helper (VIZ_SPEC §4.1).
+
+`__all__`: ANG, ANG2, BAND_ALPHA, COLORS, CYCLE, DEFAULT_STYLE, D_UNIT, H3O, OH, PM, PlotStyle, RUNS_ALPHA, SLIDES, STYLES, StyleLike, THESIS, get_style, pm, replace, save_figure, species_color, species_label, style_context
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `species_label(name: str) -> str` | refactor/mdwater/viz/style.py:65 | 'H3O', 'H3O+', 'OH', 'OH-' -> mathtext; anything else unchanged. |
+| def | `species_color(name: str) -> str` | refactor/mdwater/viz/style.py:70 | Reserved colour for 'H3O'/'OH' (any spelling); raises for anything else. |
+| def | `pm(value: float, error: float \| None, fmt: str = '.4f') -> str` | refactor/mdwater/viz/style.py:79 | 'v ± e' in mathtext-safe form; just 'v' when the error is None or not finite. |
+| class | `PlotStyle` @dataclass(frozen=True) | refactor/mdwater/viz/style.py:91 | One output medium. Sizes in inches and points. |
+| method | `PlotStyle.size(self, width_fraction: float = 1.0, aspect: float \| None = None) -> tuple[float, float]` | refactor/mdwater/viz/style.py:113 |  |
+| method | `PlotStyle.rc(self) -> dict` | refactor/mdwater/viz/style.py:118 |  |
+| def | `get_style(style: StyleLike = None) -> PlotStyle` | refactor/mdwater/viz/style.py:164 | ``None`` -> the default (thesis); a name -> that preset; a PlotStyle unchanged. |
+| def | `style_context(style: StyleLike = None) -> Iterator[PlotStyle]` @contextmanager | refactor/mdwater/viz/style.py:177 | Apply a preset for the duration of the block; rcParams are restored afterwards. |
+| def | `save_figure(fig, path: str \| Path, style: StyleLike = None, *, close: bool = False) -> list[Path]` | refactor/mdwater/viz/style.py:185 | Write ``fig`` in every format of the style; returns the written paths. |
+
 ### `mdwater.water_box` — refactor/mdwater/water_box/__init__.py (15 lines)
 Public API for the water_box package.
 
@@ -435,64 +568,77 @@ Rigid TIP-like water box generator.
 
 ## results
 
-### `results.aggregate_msd_decomposition` — refactor/results/aggregate_msd_decomposition.py (152 lines)
+### `results.aggregate_msd_decomposition` — refactor/results/aggregate_msd_decomposition.py (138 lines)
 Aggregate ion-MSD decomposition across runs, with error bars.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `aggregate(root: Path, out: Path, species: tuple[str, ...], fit_range: tuple[float, float], fit_lag_ps: tuple[float, float] \| None) -> dict` | refactor/results/aggregate_msd_decomposition.py:41 |  |
-| def | `main() -> None` | refactor/results/aggregate_msd_decomposition.py:135 |  |
+| def | `aggregate(root: Path, out: Path, species: tuple[str, ...], fit_range: tuple[float, float], fit_lag_ps: tuple[float, float] \| None, plot_style: str = 'thesis') -> dict` | refactor/results/aggregate_msd_decomposition.py:41 |  |
+| def | `main() -> None` | refactor/results/aggregate_msd_decomposition.py:119 |  |
 
-### `results.analyze_wire_compression` — refactor/results/analyze_wire_compression.py (413 lines)
+### `results.analyze_wire_compression` — refactor/results/analyze_wire_compression.py (367 lines)
 Test whether the H-bond wire bridging OH- and H3O+ compresses before recombination.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `split_episodes(present: np.ndarray) -> list[np.ndarray]` | refactor/results/analyze_wire_compression.py:67 | Indices of each contiguous run of ``True`` in a sampled presence mask. |
-| def | `length_controlled_residuals(oo: np.ndarray, n_oxy: np.ndarray, episodes: list[np.ndarray], exclude_last: bool = True) -> tuple[np.ndarray, dict[int, float]]` | refactor/results/analyze_wire_compression.py:75 | Subtract a wire-length-conditional reference from each mean-O-O sample. |
-| def | `per_link_series(hdf5: Path, trace: Path, start: int, stop: int, hbond_cutoff: float, hbond_min_angle: float, atom_types: AtomTypes) -> dict` | refactor/results/analyze_wire_compression.py:112 | Per-frame wire and per-link O-O distances over ``[start, stop)``. |
-| def | `_effective_sample_size(x: np.ndarray) -> float` | refactor/results/analyze_wire_compression.py:157 | N / (1 + 2*sum_k rho_k): independent samples in a correlated series. |
-| def | `collectivity(series: dict, recomb_frame: int, dt: float, window_ps: float = 0.1, min_frames: int = 20, n_blocks: int = 8) -> dict` | refactor/results/analyze_wire_compression.py:178 | Do all links contract together, or does one link carry the change? |
-| def | `run(args) -> dict` | refactor/results/analyze_wire_compression.py:253 |  |
-| def | `_figure(series, resid, ep_min, terminal, episodes, frames, args, out_dir, coll)` | refactor/results/analyze_wire_compression.py:307 |  |
-| def | `main() -> None` | refactor/results/analyze_wire_compression.py:370 |  |
+| def | `split_episodes(present: np.ndarray) -> list[np.ndarray]` | refactor/results/analyze_wire_compression.py:69 | Indices of each contiguous run of ``True`` in a sampled presence mask. |
+| def | `length_controlled_residuals(oo: np.ndarray, n_oxy: np.ndarray, episodes: list[np.ndarray], exclude_last: bool = True) -> tuple[np.ndarray, dict[int, float]]` | refactor/results/analyze_wire_compression.py:77 | Subtract a wire-length-conditional reference from each mean-O-O sample. |
+| def | `per_link_series(hdf5: Path, trace: Path, start: int, stop: int, hbond_cutoff: float, hbond_min_angle: float, atom_types: AtomTypes) -> dict` | refactor/results/analyze_wire_compression.py:114 | Per-frame wire and per-link O-O distances over ``[start, stop)``. |
+| def | `_effective_sample_size(x: np.ndarray) -> float` | refactor/results/analyze_wire_compression.py:159 | N / (1 + 2*sum_k rho_k): independent samples in a correlated series. |
+| def | `collectivity(series: dict, recomb_frame: int, dt: float, window_ps: float = 0.1, min_frames: int = 20, n_blocks: int = 8) -> dict` | refactor/results/analyze_wire_compression.py:180 | Do all links contract together, or does one link carry the change? |
+| def | `run(args) -> dict` | refactor/results/analyze_wire_compression.py:255 |  |
+| def | `_figure(series, resid, ep_min, terminal, episodes, frames, args, out_dir, coll)` | refactor/results/analyze_wire_compression.py:309 |  |
+| def | `main() -> None` | refactor/results/analyze_wire_compression.py:323 |  |
 
-### `results.decompose_ion_msd` — refactor/results/decompose_ion_msd.py (113 lines)
+### `results.build_scene` — refactor/results/build_scene.py (204 lines)
+Build a scene file (VIZ_SPEC §5) for a 3D renderer from one analysed run.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_git_commit() -> str` | refactor/results/build_scene.py:37 |  |
+| def | `_load(hdf5: Path, start: int, stop: int, atom_types: AtomTypes)` | refactor/results/build_scene.py:49 | Positions, box and nearest-O ownership for frames ``[start, stop)``. |
+| def | `_frame_topology(O, H, h2o, box, h3o, oh, cfg)` | refactor/results/build_scene.py:57 |  |
+| def | `find_clip_segments(hdf5: Path, trace: dict, recomb: int, *, n: int, gap_merge: int, pad: int, frames_after: int, chunk: int, cfg: HBondConfig, atom_types: AtomTypes, log=print)` | refactor/results/build_scene.py:62 | Grow the lookback from recombination until ``n`` complete episodes exist. |
+| def | `build_clip(args, summary, trace, hdf5, cfg, atom_types)` | refactor/results/build_scene.py:90 |  |
+| def | `build_snapshot(args, summary, trace, hdf5, cfg, atom_types)` | refactor/results/build_scene.py:129 |  |
+| def | `main() -> None` | refactor/results/build_scene.py:158 |  |
+
+### `results.decompose_ion_msd` — refactor/results/decompose_ion_msd.py (114 lines)
 Ion MSD decomposition (vehicular vs Grotthuss + cross) with error bars.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `run(trace: Path, out: Path, n_blocks: int, min_residence: int \| None, fit_range: tuple[float, float], fit_lag_ps: tuple[float, float] \| None) -> dict` | refactor/results/decompose_ion_msd.py:40 |  |
+| def | `run(trace: Path, out: Path, n_blocks: int, min_residence: int \| None, fit_range: tuple[float, float], fit_lag_ps: tuple[float, float] \| None, plot_style: str = 'thesis') -> dict` | refactor/results/decompose_ion_msd.py:40 |  |
 | def | `main() -> None` | refactor/results/decompose_ion_msd.py:94 |  |
 
-### `results.ensemble_aggregate` — refactor/results/ensemble_aggregate.py (398 lines)
+### `results.ensemble_aggregate` — refactor/results/ensemble_aggregate.py (354 lines)
 Pool per-run analysis outputs into ensemble averages with across-run errors.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `_plot_rdfs(run_dirs: list[Path], out_dir: Path) -> None` | refactor/results/ensemble_aggregate.py:46 | Ensemble g(r) per pair type, with the individual runs drawn behind. |
-| def | `_plot_msd(run_dirs: list[Path], out_dir: Path, d_value: float \| None, d_error: float \| None) -> None` | refactor/results/ensemble_aggregate.py:81 | Ensemble oxygen MSD plus the log-log slope that says where a fit is valid. |
-| def | `_plot_survival(result: dict, out_dir: Path) -> None` | refactor/results/ensemble_aggregate.py:118 | Kaplan-Meier curve plus the per-run times, censored runs marked. |
-| def | `jackknife_mean(values: np.ndarray) -> tuple[float, float]` | refactor/results/ensemble_aggregate.py:152 | Mean and delete-one jackknife error over independent samples. |
-| def | `jackknife_curve(curves: np.ndarray) -> tuple[np.ndarray, np.ndarray]` | refactor/results/ensemble_aggregate.py:166 | Per-point mean and delete-one jackknife error over ``(n_runs, K)`` curves. |
-| def | `pool_rdf(paths: list[Path], n_points: int = 400) -> tuple[np.ndarray, np.ndarray, np.ndarray, int] \| None` | refactor/results/ensemble_aggregate.py:181 | Average g(r) across runs on a common grid. Returns (r, g, err, n_runs). |
-| def | `pool_msd(paths: list[Path]) -> tuple[np.ndarray, np.ndarray, np.ndarray, int] \| None` | refactor/results/ensemble_aggregate.py:207 | Average MSD(t) across runs. Requires a shared lag grid (same dt/stride). |
-| def | `survival_curve(times_ps: list[float], censored: list[bool], t_max: float) -> tuple[np.ndarray, np.ndarray]` | refactor/results/ensemble_aggregate.py:231 | Kaplan-Meier survival S(t) = P(still ionised at t). |
-| def | `_dig(d: dict, path: tuple[str, ...])` | refactor/results/ensemble_aggregate.py:277 |  |
-| def | `aggregate(run_dirs: list[Path], out_dir: Path) -> dict` | refactor/results/ensemble_aggregate.py:285 |  |
-| def | `main() -> None` | refactor/results/ensemble_aggregate.py:373 |  |
+| def | `_plot_rdfs(run_dirs: list[Path], out_dir: Path, plot_style: str = 'thesis') -> None` | refactor/results/ensemble_aggregate.py:48 | Ensemble g(r) per pair type, with the individual runs drawn behind. |
+| def | `_plot_msd(run_dirs: list[Path], out_dir: Path, d_value: float \| None, d_error: float \| None, plot_style: str = 'thesis') -> None` | refactor/results/ensemble_aggregate.py:70 | Ensemble oxygen MSD plus the log-log slope that says where a fit is valid. |
+| def | `_plot_survival(result: dict, out_dir: Path, plot_style: str = 'thesis') -> None` | refactor/results/ensemble_aggregate.py:89 | Kaplan-Meier curve plus the per-run times, censored runs marked. |
+| def | `jackknife_mean(values: np.ndarray) -> tuple[float, float]` | refactor/results/ensemble_aggregate.py:107 | Mean and delete-one jackknife error over independent samples. |
+| def | `jackknife_curve(curves: np.ndarray) -> tuple[np.ndarray, np.ndarray]` | refactor/results/ensemble_aggregate.py:121 | Per-point mean and delete-one jackknife error over ``(n_runs, K)`` curves. |
+| def | `pool_rdf(paths: list[Path], n_points: int = 400) -> tuple[np.ndarray, np.ndarray, np.ndarray, int] \| None` | refactor/results/ensemble_aggregate.py:136 | Average g(r) across runs on a common grid. Returns (r, g, err, n_runs). |
+| def | `pool_msd(paths: list[Path]) -> tuple[np.ndarray, np.ndarray, np.ndarray, int] \| None` | refactor/results/ensemble_aggregate.py:162 | Average MSD(t) across runs. Requires a shared lag grid (same dt/stride). |
+| def | `survival_curve(times_ps: list[float], censored: list[bool], t_max: float) -> tuple[np.ndarray, np.ndarray]` | refactor/results/ensemble_aggregate.py:186 | Kaplan-Meier survival S(t) = P(still ionised at t). |
+| def | `_dig(d: dict, path: tuple[str, ...])` | refactor/results/ensemble_aggregate.py:232 |  |
+| def | `aggregate(run_dirs: list[Path], out_dir: Path, plot_style: str = 'thesis') -> dict` | refactor/results/ensemble_aggregate.py:240 |  |
+| def | `main() -> None` | refactor/results/ensemble_aggregate.py:328 |  |
 
-### `results.ensemble_compression` — refactor/results/ensemble_compression.py (296 lines)
+### `results.ensemble_compression` — refactor/results/ensemble_compression.py (229 lines)
 Event-aligned ensemble view of the wire compression before recombination.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `_jackknife(curves: np.ndarray, min_runs: int = 2) -> tuple[np.ndarray, np.ndarray, np.ndarray]` | refactor/results/ensemble_compression.py:54 | Per-bin mean, delete-one-run jackknife error, and contributing-run count. |
-| def | `per_run_series(run: Path, dt_ps: float) -> dict \| None` | refactor/results/ensemble_compression.py:80 | Event-aligned residual / wire-presence / ion-distance for one run. |
-| def | `_bin(tau, values, edges, how='mean')` | refactor/results/ensemble_compression.py:107 | Bin ``values`` by ``tau`` onto ``edges``; NaN where a bin is empty. |
-| def | `build(runs: list[Path], out: Path, window_fs: float, bin_fs: float, dt_ps: float, resid_bin_fs: float = 100.0, min_runs: int = 2) -> dict` | refactor/results/ensemble_compression.py:120 |  |
-| def | `_figure(t, t2, series, resid, r_m, r_e, r_n, p_m, p_e, d_m, d_e, out, window_fs, min_runs)` | refactor/results/ensemble_compression.py:189 |  |
-| def | `main() -> None` | refactor/results/ensemble_compression.py:266 |  |
+| def | `_jackknife(curves: np.ndarray, min_runs: int = 2) -> tuple[np.ndarray, np.ndarray, np.ndarray]` | refactor/results/ensemble_compression.py:56 | Per-bin mean, delete-one-run jackknife error, and contributing-run count. |
+| def | `per_run_series(run: Path, dt_ps: float) -> dict \| None` | refactor/results/ensemble_compression.py:82 | Event-aligned residual / wire-presence / ion-distance for one run. |
+| def | `_bin(tau, values, edges, how='mean')` | refactor/results/ensemble_compression.py:109 | Bin ``values`` by ``tau`` onto ``edges``; NaN where a bin is empty. |
+| def | `build(runs: list[Path], out: Path, window_fs: float, bin_fs: float, dt_ps: float, resid_bin_fs: float = 100.0, min_runs: int = 2, plot_style: str = 'thesis') -> dict` | refactor/results/ensemble_compression.py:122 |  |
+| def | `_figure(t, t2, series, resid, r_m, r_e, r_n, p_m, p_e, d_m, d_e, out, window_fs, min_runs, plot_style='thesis')` | refactor/results/ensemble_compression.py:191 |  |
+| def | `main() -> None` | refactor/results/ensemble_compression.py:198 |  |
 
 ### `results.generate_ion_inputs_n608` — refactor/results/generate_ion_inputs_n608.py (203 lines)
 Generate N net-neutral 608-water LAMMPS input configurations.
@@ -503,18 +649,18 @@ Generate N net-neutral 608-water LAMMPS input configurations.
 | def | `generate_one(box_seed: np.random.SeedSequence, ion_seed: np.random.SeedSequence, density_g_per_cm3: float = constants.WATER_DENSITY_G_PER_CM3) -> tuple[np.ndarray, np.ndarray, dict]` | refactor/results/generate_ion_inputs_n608.py:59 | Return (atoms[N,5], box_edges[3], info) for one net-neutral config. |
 | def | `main() -> None` | refactor/results/generate_ion_inputs_n608.py:130 |  |
 
-### `results.link_resolved_compression` — refactor/results/link_resolved_compression.py (332 lines)
+### `results.link_resolved_compression` — refactor/results/link_resolved_compression.py (262 lines)
 Is the pre-recombination compression collective, or carried by one link?
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `_bin(tau, vals, edges)` | refactor/results/link_resolved_compression.py:53 |  |
-| def | `_jack(curves, min_runs=2)` | refactor/results/link_resolved_compression.py:65 |  |
-| def | `collect(run_dir: Path, hdf5: Path, approach_ps: float, dt: float, cutoff: float, angle: float, types: AtomTypes) -> dict \| None` | refactor/results/link_resolved_compression.py:80 |  |
-| def | `build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float, bin_fs: float, dt: float, cutoff: float, angle: float, types: AtomTypes) -> dict` | refactor/results/link_resolved_compression.py:138 |  |
-| def | `_figure_pooled(t, p, out, approach_ps, n_events)` | refactor/results/link_resolved_compression.py:215 | All wire lengths pooled via length-controlled per-link residuals. |
-| def | `_figure(t, panels, out, approach_ps, n_events)` | refactor/results/link_resolved_compression.py:263 |  |
-| def | `main() -> None` | refactor/results/link_resolved_compression.py:301 |  |
+| def | `_bin(tau, vals, edges)` | refactor/results/link_resolved_compression.py:55 |  |
+| def | `_jack(curves, min_runs=2)` | refactor/results/link_resolved_compression.py:67 |  |
+| def | `collect(run_dir: Path, hdf5: Path, approach_ps: float, dt: float, cutoff: float, angle: float, types: AtomTypes) -> dict \| None` | refactor/results/link_resolved_compression.py:82 |  |
+| def | `build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float, bin_fs: float, dt: float, cutoff: float, angle: float, types: AtomTypes, plot_style: str = 'thesis') -> dict` | refactor/results/link_resolved_compression.py:140 |  |
+| def | `_figure_pooled(t, p, out, approach_ps, n_events, plot_style='thesis')` | refactor/results/link_resolved_compression.py:217 | All wire lengths pooled via length-controlled per-link residuals. |
+| def | `_figure(t, panels, out, approach_ps, n_events, plot_style='thesis')` | refactor/results/link_resolved_compression.py:224 |  |
+| def | `main() -> None` | refactor/results/link_resolved_compression.py:230 |  |
 
 ### `results.make_subset` — refactor/results/make_subset.py (37 lines)
 Copy the first N frames of a LAMMPS dump to a smaller file (for smoke tests).
@@ -523,69 +669,77 @@ Copy the first N frames of a LAMMPS dump to a smaller file (for smoke tests).
 |---|---|---|---|
 | def | `main() -> None` | refactor/results/make_subset.py:14 |  |
 
-### `results.proton_position` — refactor/results/proton_position.py (283 lines)
+### `results.proton_position` — refactor/results/proton_position.py (241 lines)
 Absolute O-H and H...O distances along the wire, approaching recombination.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `per_frame_links(run_dir: Path, hdf5: Path, approach_ps: float, dt: float, cutoff: float, angle: float, types: AtomTypes) -> dict \| None` | refactor/results/proton_position.py:62 | Raw d_OH / d_HO / d_OO per wire link over the approach to recombination. |
-| def | `_bin(tau, vals, edges)` | refactor/results/proton_position.py:122 |  |
-| def | `_jack(curves, min_runs=2)` | refactor/results/proton_position.py:134 |  |
-| def | `build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float, cutoff: float, angle: float, types: AtomTypes) -> dict` | refactor/results/proton_position.py:149 |  |
-| def | `_figure(t, series, c, delta, out, approach_ps, n)` | refactor/results/proton_position.py:200 |  |
-| def | `main() -> None` | refactor/results/proton_position.py:253 |  |
+| def | `per_frame_links(run_dir: Path, hdf5: Path, approach_ps: float, dt: float, cutoff: float, angle: float, types: AtomTypes) -> dict \| None` | refactor/results/proton_position.py:64 | Raw d_OH / d_HO / d_OO per wire link over the approach to recombination. |
+| def | `_bin(tau, vals, edges)` | refactor/results/proton_position.py:124 |  |
+| def | `_jack(curves, min_runs=2)` | refactor/results/proton_position.py:136 |  |
+| def | `build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float, cutoff: float, angle: float, types: AtomTypes, plot_style: str = 'thesis') -> dict` | refactor/results/proton_position.py:151 |  |
+| def | `_figure(t, series, c, delta, out, approach_ps, n, plot_style='thesis')` | refactor/results/proton_position.py:203 |  |
+| def | `main() -> None` | refactor/results/proton_position.py:210 |  |
 
-### `results.run_ensemble` — refactor/results/run_ensemble.py (225 lines)
+### `results.render_scene` — refactor/results/render_scene.py (117 lines)
+Render a scene file (from ``results/build_scene.py``) to PNG or MP4 with PyVista.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_pick_frame(scene, args) -> int` | refactor/results/render_scene.py:36 |  |
+| def | `_provenance(out: Path, scene, cfg: RenderConfig, extra: dict) -> None` | refactor/results/render_scene.py:57 |  |
+| def | `main() -> None` | refactor/results/render_scene.py:67 |  |
+
+### `results.replot_run` — refactor/results/replot_run.py (122 lines)
+Redraw one run's 2D figures from the files ``run_full_analysis`` already wrote.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_csv(path: Path) -> np.ndarray` | refactor/results/replot_run.py:30 |  |
+| def | `replot(run: Path, plot_style: str = 'thesis') -> list[str]` | refactor/results/replot_run.py:34 | Redraw the 2D figures of one run folder; returns the file names written. |
+| def | `main() -> None` | refactor/results/replot_run.py:111 |  |
+
+### `results.run_ensemble` — refactor/results/run_ensemble.py (223 lines)
 Run the full analysis over several trajectories, then pool them.
 
 | kind | signature | location | summary |
 |---|---|---|---|
 | def | `log(msg: str) -> None` | refactor/results/run_ensemble.py:47 |  |
 | def | `process_run(name: str, source: Path, hdf5: Path, out: Path, args: argparse.Namespace) -> dict` | refactor/results/run_ensemble.py:51 | Run every per-run stage; returns a small status dict. |
-| def | `main() -> None` | refactor/results/run_ensemble.py:141 |  |
+| def | `main() -> None` | refactor/results/run_ensemble.py:140 |  |
 
-### `results.run_full_analysis` — refactor/results/run_full_analysis.py (798 lines)
+### `results.run_full_analysis` — refactor/results/run_full_analysis.py (708 lines)
 Memory-safe full ion + MSD + recombination analysis of a large LAMMPS trajectory.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `_mean_sem(values, n_blocks=8)` | refactor/results/run_full_analysis.py:69 | Block-averaged (mean, sem) of a 1-D series as plain floats. |
-| def | `_oxygen_D_error(oxy, box, cfg, n_blocks=8)` | refactor/results/run_full_analysis.py:78 | Jackknife error on the oxygen diffusion coefficient over molecule blocks. |
-| def | `paired_ion_separation(ion_oxy: dict, paired: list[int], first_oh: np.ndarray, first_h3o: np.ndarray) -> np.ndarray` | refactor/results/run_full_analysis.py:90 | OH-...H3O+ minimum-image distance on each frame in ``paired``. |
-| def | `hbond_window_stats(hbf, oh_nb, h3_nb, wnoxy, end: int, stride: int) -> dict` | refactor/results/run_full_analysis.py:109 | Ion-network / wire summary statistics over the ion lifetime ``[0, end)``. |
-| def | `log(msg: str) -> None` | refactor/results/run_full_analysis.py:142 |  |
-| def | `ensure_hdf5(source: Path, hdf5: Path, batch_size: int, overwrite: bool) -> None` | refactor/results/run_full_analysis.py:146 |  |
-| def | `analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int, chunk: int, rdf_max_frames: int, dwell_frames: int, max_ion_frames: int, atom_types: AtomTypes, do_hbond_network: bool = True, hbond_cutoff: float = constants.HBOND_OO_HOPREADY_ANGSTROM, hbond_min_angle: float = 150.0, hbond_stride: int = 5, hbond_network_depth: int = 3, hbond_anim_stride: int = 400, jump_min_residence: int = 20, ion_max_hop_ang: float = 3.5) -> dict` | refactor/results/run_full_analysis.py:157 |  |
-| def | `_write_markdown(path: Path, s: dict) -> None` | refactor/results/run_full_analysis.py:659 |  |
-| def | `main() -> None` | refactor/results/run_full_analysis.py:729 |  |
+| def | `_mean_sem(values, n_blocks=8)` | refactor/results/run_full_analysis.py:70 | Block-averaged (mean, sem) of a 1-D series as plain floats. |
+| def | `_oxygen_D_error(oxy, box, cfg, n_blocks=8)` | refactor/results/run_full_analysis.py:79 | Jackknife error on the oxygen diffusion coefficient over molecule blocks. |
+| def | `paired_ion_separation(ion_oxy: dict, paired: list[int], first_oh: np.ndarray, first_h3o: np.ndarray) -> np.ndarray` | refactor/results/run_full_analysis.py:91 | OH-...H3O+ minimum-image distance on each frame in ``paired``. |
+| def | `hbond_window_stats(hbf, oh_nb, h3_nb, wnoxy, end: int, stride: int) -> dict` | refactor/results/run_full_analysis.py:110 | Ion-network / wire summary statistics over the ion lifetime ``[0, end)``. |
+| def | `log(msg: str) -> None` | refactor/results/run_full_analysis.py:143 |  |
+| def | `ensure_hdf5(source: Path, hdf5: Path, batch_size: int, overwrite: bool) -> None` | refactor/results/run_full_analysis.py:147 |  |
+| def | `analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int, chunk: int, rdf_max_frames: int, dwell_frames: int, max_ion_frames: int, atom_types: AtomTypes, do_hbond_network: bool = True, hbond_cutoff: float = constants.HBOND_OO_HOPREADY_ANGSTROM, hbond_min_angle: float = 150.0, hbond_stride: int = 5, hbond_network_depth: int = 3, jump_min_residence: int = 20, ion_max_hop_ang: float = 3.5, plot_style: str = 'thesis') -> dict` | refactor/results/run_full_analysis.py:158 |  |
+| def | `_write_markdown(path: Path, s: dict) -> None` | refactor/results/run_full_analysis.py:572 |  |
+| def | `main() -> None` | refactor/results/run_full_analysis.py:640 |  |
 
-### `results.scan_hbond_cutoff` — refactor/results/scan_hbond_cutoff.py (183 lines)
+### `results.scan_hbond_cutoff` — refactor/results/scan_hbond_cutoff.py (175 lines)
 How sensitive are the wire statistics to the O-O H-bond cutoff?
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `scan(hdf5: Path, values: list[float], max_frames: int, stride: int, min_angle: float, depth: int, atom_types: AtomTypes, chunk: int = 500) -> list[dict]` | refactor/results/scan_hbond_cutoff.py:52 | Wire statistics as a function of the O-O cutoff. |
-| def | `plot(rows: list[dict], out: Path) -> None` | refactor/results/scan_hbond_cutoff.py:132 |  |
-| def | `main() -> None` | refactor/results/scan_hbond_cutoff.py:155 |  |
+| def | `scan(hdf5: Path, values: list[float], max_frames: int, stride: int, min_angle: float, depth: int, atom_types: AtomTypes, chunk: int = 500) -> list[dict]` | refactor/results/scan_hbond_cutoff.py:54 | Wire statistics as a function of the O-O cutoff. |
+| def | `plot(rows: list[dict], out: Path, plot_style: str = 'thesis') -> None` | refactor/results/scan_hbond_cutoff.py:134 |  |
+| def | `main() -> None` | refactor/results/scan_hbond_cutoff.py:146 |  |
 
-### `results.scan_min_residence` — refactor/results/scan_min_residence.py (157 lines)
+### `results.scan_min_residence` — refactor/results/scan_min_residence.py (131 lines)
 How much of the hop/vehicular split is real, and how much is the de-rattle knob?
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `scan(runs: list[Path], values: list[int], fit_lag_ps: tuple[float, float]) -> dict` | refactor/results/scan_min_residence.py:48 |  |
-| def | `_figure(res: dict, out_dir: Path, dt_ps: float) -> None` | refactor/results/scan_min_residence.py:92 |  |
-| def | `main() -> None` | refactor/results/scan_min_residence.py:128 |  |
-
-### `results.visualize_recombination` — refactor/results/visualize_recombination.py (195 lines)
-Fine-resolution 3D animation of the two ions approaching recombination.
-
-| kind | signature | location | summary |
-|---|---|---|---|
-| def | `log(msg: str) -> None` | refactor/results/visualize_recombination.py:57 |  |
-| def | `_wire_bridging_h(bonds, wire) -> list[int]` | refactor/results/visualize_recombination.py:61 | Hydrogen indices of the H-bonds that lie along consecutive wire oxygens. |
-| def | `build(hdf5: Path, summary: Path \| None, out: Path, recomb_frame: int \| None, lookback: int, hbond_cutoff: float, hbond_min_angle: float, gap_merge: int, pad: int, network_depth: int, timestep_ps: float, atom_types: AtomTypes) -> dict` | refactor/results/visualize_recombination.py:70 |  |
-| def | `main() -> None` | refactor/results/visualize_recombination.py:168 |  |
+| def | `scan(runs: list[Path], values: list[int], fit_lag_ps: tuple[float, float]) -> dict` | refactor/results/scan_min_residence.py:50 |  |
+| def | `_figure(res: dict, out_dir: Path, dt_ps: float, plot_style: str = 'thesis') -> None` | refactor/results/scan_min_residence.py:94 |  |
+| def | `main() -> None` | refactor/results/scan_min_residence.py:101 |  |
 
 ## notebooks
 
@@ -599,7 +753,7 @@ Build ``03_ensemble_evaluation.ipynb``.
 | def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_ensemble_notebook.py:30 |  |
 | def | `main() -> None` | refactor/notebooks/_build_ensemble_notebook.py:434 |  |
 
-### `notebooks._build_mechanism_notebook` — refactor/notebooks/_build_mechanism_notebook.py (509 lines)
+### `notebooks._build_mechanism_notebook` — refactor/notebooks/_build_mechanism_notebook.py (514 lines)
 Build ``04_mechanism_and_pipeline.ipynb``.
 
 | kind | signature | location | summary |
@@ -607,9 +761,9 @@ Build ``04_mechanism_and_pipeline.ipynb``.
 | def | `md(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:21 |  |
 | def | `code(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:26 |  |
 | def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:31 |  |
-| def | `main() -> None` | refactor/notebooks/_build_mechanism_notebook.py:500 |  |
+| def | `main() -> None` | refactor/notebooks/_build_mechanism_notebook.py:505 |  |
 
-### `notebooks._build_notebooks` — refactor/notebooks/_build_notebooks.py (2149 lines)
+### `notebooks._build_notebooks` — refactor/notebooks/_build_notebooks.py (2211 lines)
 Programmatically build the two notebooks so we don't hand-edit JSON.
 
 | kind | signature | location | summary |
@@ -832,33 +986,29 @@ Periodic boundary condition primitives.
 | def | `test_unwrap_constant_box_unaffected_by_the_npt_fix()` | refactor/tests/test_pbc.py:104 |  |
 | def | `test_unwrap_warns_when_frames_are_too_sparse()` | refactor/tests/test_pbc.py:115 | Steps approaching L/2 make the image count ambiguous; the user is told. |
 
-### `tests.test_plotting` — refactor/tests/test_plotting.py (219 lines)
+### `tests.test_plotting` — refactor/tests/test_plotting.py (163 lines)
 Plotting smoke tests.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `_close_figures()` @pytest.fixture(autouse=True) | refactor/tests/test_plotting.py:24 |  |
-| def | `test_hma_smooths_noisy_signal()` | refactor/tests/test_plotting.py:32 |  |
-| def | `test_hma_rejects_tiny_window()` | refactor/tests/test_plotting.py:41 |  |
-| def | `_dummy_rdf(pair_type: str = 'OO') -> RDFResult` | refactor/tests/test_plotting.py:49 |  |
-| def | `test_plot_rdf_single()` | refactor/tests/test_plotting.py:55 |  |
-| def | `test_plot_rdf_multiple_with_labels()` | refactor/tests/test_plotting.py:60 |  |
-| def | `test_plot_rdf_grid()` | refactor/tests/test_plotting.py:69 |  |
-| def | `test_plot_msd_with_diffusion_overlay()` | refactor/tests/test_plotting.py:74 |  |
-| def | `test_plot_rotational_msd_and_orientation()` | refactor/tests/test_plotting.py:83 |  |
-| def | `test_plot_ion_distance_with_recombination_marker()` | refactor/tests/test_plotting.py:89 |  |
-| def | `test_plot_ion_speed()` | refactor/tests/test_plotting.py:96 |  |
-| def | `test_plot_hbond_count_timeseries()` | refactor/tests/test_plotting.py:102 |  |
-| def | `test_plot_hbond_ratio_with_smoothing()` | refactor/tests/test_plotting.py:110 |  |
-| def | `test_plot_wire_length_histogram()` | refactor/tests/test_plotting.py:117 |  |
-| def | `test_plot_hbond_network_3d_smoke()` | refactor/tests/test_plotting.py:126 |  |
-| def | `test_plot_hbond_wire_3d_smoke()` | refactor/tests/test_plotting.py:139 |  |
-| def | `test_plot_hbond_wire_rejects_short()` | refactor/tests/test_plotting.py:147 |  |
-| def | `test_plot_oxygen_positions_3d_with_color()` | refactor/tests/test_plotting.py:153 |  |
-| def | `test_animate_hbond_network_3d_smoke()` | refactor/tests/test_plotting.py:162 |  |
-| def | `test_animate_recombination_approach_smoke()` | refactor/tests/test_plotting.py:179 |  |
-| def | `test_plot_rdf_grid_from_directory(tmp_path)` | refactor/tests/test_plotting.py:207 |  |
-| def | `test_plot_rdf_grid_from_directory_missing(tmp_path)` | refactor/tests/test_plotting.py:217 |  |
+| def | `_close_figures()` @pytest.fixture(autouse=True) | refactor/tests/test_plotting.py:23 |  |
+| def | `test_hma_smooths_noisy_signal()` | refactor/tests/test_plotting.py:31 |  |
+| def | `test_hma_constant_input_is_exact(window)` @pytest.mark.parametrize('window', [2, 5, 20, 51, 201]) | refactor/tests/test_plotting.py:41 |  |
+| def | `test_hma_linear_input_has_fixed_lag(window)` @pytest.mark.parametrize('window', [5, 20, 51, 201]) | refactor/tests/test_plotting.py:52 |  |
+| def | `test_hma_rejects_tiny_window()` | refactor/tests/test_plotting.py:66 |  |
+| def | `_dummy_rdf(pair_type: str = 'OO') -> RDFResult` | refactor/tests/test_plotting.py:74 |  |
+| def | `test_plot_rdf_single()` | refactor/tests/test_plotting.py:80 |  |
+| def | `test_plot_rdf_multiple_with_labels()` | refactor/tests/test_plotting.py:85 |  |
+| def | `test_plot_rdf_grid()` | refactor/tests/test_plotting.py:94 |  |
+| def | `test_plot_msd_with_diffusion_overlay()` | refactor/tests/test_plotting.py:99 |  |
+| def | `test_plot_rotational_msd_and_orientation()` | refactor/tests/test_plotting.py:108 |  |
+| def | `test_plot_ion_distance_with_recombination_marker()` | refactor/tests/test_plotting.py:114 |  |
+| def | `test_plot_ion_speed()` | refactor/tests/test_plotting.py:121 |  |
+| def | `test_plot_hbond_count_timeseries()` | refactor/tests/test_plotting.py:127 |  |
+| def | `test_plot_hbond_ratio_with_smoothing()` | refactor/tests/test_plotting.py:135 |  |
+| def | `test_plot_wire_length_histogram()` | refactor/tests/test_plotting.py:142 |  |
+| def | `test_plot_rdf_grid_from_directory(tmp_path)` | refactor/tests/test_plotting.py:151 |  |
+| def | `test_plot_rdf_grid_from_directory_missing(tmp_path)` | refactor/tests/test_plotting.py:161 |  |
 
 ### `tests.test_rdf` — refactor/tests/test_rdf.py (123 lines)
 Radial distribution function normalization checks.
@@ -948,6 +1098,78 @@ LAMMPS dumps often use `BOX BOUNDS xy xz yz` even for orthogonal boxes.
 | def | `test_zero_tilt_triclinic_header_accepted(tmp_path)` | refactor/tests/test_triclinic_headers.py:34 | Header says triclinic but all tilts are zero -> treated as orthogonal. |
 | def | `test_nonzero_tilt_triclinic_rejected(tmp_path)` | refactor/tests/test_triclinic_headers.py:46 | Any nonzero tilt -> the parser refuses the file. |
 
+### `tests.test_viz_plots` — refactor/tests/test_viz_plots.py (255 lines)
+mdwater.viz: style presets and 2D figures (VIZ_SPEC §4, §11).
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_close()` @pytest.fixture(autouse=True) | refactor/tests/test_viz_plots.py:30 |  |
+| def | `_rdf(pair)` | refactor/tests/test_viz_plots.py:35 |  |
+| def | `_acc()` | refactor/tests/test_viz_plots.py:40 |  |
+| def | `_pj()` | refactor/tests/test_viz_plots.py:46 |  |
+| def | `test_renders_without_missing_glyphs_and_restores_rcparams(name, preset)` @pytest.mark.parametrize('preset', ['thesis', 'slides']) @pytest.mark.parametrize('name', sorted(CASES)) | refactor/tests/test_viz_plots.py:125 |  |
+| def | `test_thesis_has_no_titles_slides_do()` | refactor/tests/test_viz_plots.py:136 |  |
+| def | `test_common_options_apply()` | refactor/tests/test_viz_plots.py:145 |  |
+| def | `test_plotted_data_are_the_inputs()` | refactor/tests/test_viz_plots.py:159 |  |
+| def | `test_species_colours_are_reserved()` | refactor/tests/test_viz_plots.py:169 |  |
+| def | `test_save_figure_writes_style_formats(tmp_path, preset, suffixes)` @pytest.mark.parametrize('preset,suffixes', [('thesis', ['... | refactor/tests/test_viz_plots.py:178 |  |
+| def | `test_get_style()` | refactor/tests/test_viz_plots.py:187 |  |
+| def | `test_import_mdwater_does_not_import_matplotlib()` | refactor/tests/test_viz_plots.py:195 |  |
+| def | `test_plotting_shim_reexports_viz()` | refactor/tests/test_viz_plots.py:201 |  |
+| def | `test_rdf_grid_accepts_any_r_gr_object()` | refactor/tests/test_viz_plots.py:207 |  |
+| def | `test_replot_run_draws_the_saved_data(tmp_path)` | refactor/tests/test_viz_plots.py:213 | results.replot_run redraws a run folder from its files alone; the plotted |
+
+### `tests.test_viz_render` — refactor/tests/test_viz_render.py (230 lines)
+Drawing conventions of the 3D renderer (VIZ_SPEC §6.3, §6.4, §7.2), tested on numbers.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_scene(F=6, segment=None, drift=None, wire_frames=None)` | refactor/tests/test_viz_render.py:20 | Three waters on a line (donor chain 0 -> 1 -> 2), H3O+ = 0, OH- = 2. |
+| def | `test_stick_strength_full_zero_and_monotone()` | refactor/tests/test_viz_render.py:41 |  |
+| def | `test_oh_sticks_follow_distance_not_assignment()` | refactor/tests/test_viz_render.py:51 |  |
+| def | `test_transfer_protons_are_the_wire_hbond_hydrogens()` | refactor/tests/test_viz_render.py:58 |  |
+| def | `test_hbond_opacity_fades_only_at_the_criterion_edges()` | refactor/tests/test_viz_render.py:66 |  |
+| def | `test_wire_links_are_never_faded()` | refactor/tests/test_viz_render.py:72 | A wire link at the edge of the criterion (run 0: 2.827 A, 150.6 deg) must stay visible. |
+| def | `test_camera_smoothing_never_moves_atoms_and_resets_at_cuts()` | refactor/tests/test_viz_render.py:82 |  |
+| def | `test_default_view_is_perpendicular_to_the_wire()` | refactor/tests/test_viz_render.py:96 |  |
+| def | `test_overlay_time_relative_to_recombination_and_cut_marker()` | refactor/tests/test_viz_render.py:111 |  |
+| def | `test_legend_uses_the_drawing_colours_and_mark_types()` | refactor/tests/test_viz_render.py:118 |  |
+| def | `test_mathtext_labels_match_the_2d_figures()` | refactor/tests/test_viz_render.py:129 |  |
+| def | `test_mesh_resolution_scales_with_image_height()` | refactor/tests/test_viz_render.py:140 |  |
+| def | `test_overlay_font_scales_with_image_height()` | refactor/tests/test_viz_render.py:150 |  |
+| def | `test_orthographic_scale_matches_perspective_at_focal_plane()` | refactor/tests/test_viz_render.py:156 |  |
+| def | `test_crop_box_finds_drawing_plus_margin()` | refactor/tests/test_viz_render.py:166 |  |
+| def | `test_video_frames_and_resume(tmp_path)` | refactor/tests/test_viz_render.py:178 |  |
+| def | `test_render_config_roundtrip_and_unknown_keys(tmp_path)` | refactor/tests/test_viz_render.py:187 |  |
+| def | `test_import_mdwater_does_not_import_pyvista()` | refactor/tests/test_viz_render.py:198 |  |
+| def | `test_pyvista_smoke_snapshot_and_clip(tmp_path)` | refactor/tests/test_viz_render.py:206 |  |
+
+### `tests.test_viz_scene` — refactor/tests/test_viz_scene.py (242 lines)
+Scene geometry and selection (VIZ_SPEC §11). Geometry and data, not pixels.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_water_chain(n_o, start, step, box_fn, F=1, drift=None)` | refactor/tests/test_viz_scene.py:20 | n_o waters along a line (true, unwrapped), wrapped per frame. |
+| def | `_chain_bonds(stored_o, box, n_o)` | refactor/tests/test_viz_scene.py:42 | Donor i -> acceptor i+1 bonds (H index i is O i's first H). |
+| def | `_build(n_o=5, start=(10.0, 5.0, 5.0), step=(2.6, 0.0, 0.0), box_fn=lambda f: (12.0, 12.0, 12.0), F=1, drift=None, segment=None, h3o=None, oh=None, wire_frames=None)` | refactor/tests/test_viz_scene.py:51 |  |
+| def | `_mi(a, b, box)` | refactor/tests/test_viz_scene.py:65 |  |
+| def | `test_cluster_across_boundary_keeps_minimum_image_bond_lengths()` | refactor/tests/test_viz_scene.py:70 |  |
+| def | `test_wire_longer_than_half_box_keeps_every_link()` | refactor/tests/test_viz_scene.py:85 |  |
+| def | `test_f21_two_ions_close_across_boundary_are_drawn_close()` | refactor/tests/test_viz_scene.py:96 | FINDINGS F21: ions 2 A apart across the boundary must not be drawn 24 A apart. |
+| def | `test_integer_box_shift_invariant_with_changing_box()` | refactor/tests/test_viz_scene.py:104 |  |
+| def | `test_no_atom_moves_more_than_half_box_between_drawn_frames()` | refactor/tests/test_viz_scene.py:114 |  |
+| def | `test_hard_cut_reseeds_placement_per_segment()` | refactor/tests/test_viz_scene.py:126 |  |
+| def | `test_f22_spurious_lower_index_h3o_does_not_change_highlight()` | refactor/tests/test_viz_scene.py:138 | FINDINGS F22: the highlight follows the tracked trace, not the lowest index. |
+| def | `test_trace_without_continuous_tracking_is_rejected(tmp_path, tracking)` @pytest.mark.parametrize('tracking', [None, 'lowest_index']) | refactor/tests/test_viz_scene.py:152 |  |
+| def | `test_frames_after_recombination_have_no_ions_and_no_wire()` | refactor/tests/test_viz_scene.py:162 |  |
+| def | `test_wire_episodes_merge_and_order()` | refactor/tests/test_viz_scene.py:176 |  |
+| def | `test_clip_segments_hard_cuts_and_too_few_episodes()` | refactor/tests/test_viz_scene.py:187 |  |
+| def | `test_complete_episodes_drops_one_that_may_be_truncated()` | refactor/tests/test_viz_scene.py:199 |  |
+| def | `test_merged_gap_frame_contains_no_wire()` | refactor/tests/test_viz_scene.py:206 |  |
+| def | `test_scene_save_load_roundtrip(tmp_path)` | refactor/tests/test_viz_scene.py:212 |  |
+| def | `test_display_set_shells_and_owned_hydrogens()` | refactor/tests/test_viz_scene.py:224 |  |
+| def | `test_whole_box_snapshot_keeps_oxygens_wrapped()` | refactor/tests/test_viz_scene.py:236 |  |
+
 ### `tests.test_water_box` — refactor/tests/test_water_box.py (99 lines)
 Water-box generator physics.
 
@@ -966,7 +1188,7 @@ Water-box generator physics.
 
 | notebook | code cells | first heading |
 |---|---|---|
-| refactor/notebooks/01_tutorial.ipynb | 43 | mdwater tutorial |
+| refactor/notebooks/01_tutorial.ipynb | 44 | mdwater tutorial |
 | refactor/notebooks/02_test_suite_walkthrough.ipynb | 23 | Test-suite walkthrough |
 | refactor/notebooks/03_ensemble_evaluation.ipynb | 9 | Ensemble evaluation — n=608 neutral runs |
 | refactor/notebooks/04_mechanism_and_pipeline.ipynb | 15 | Ion transport mechanism and the production pipeline |
