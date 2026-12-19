@@ -13,7 +13,7 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 
 | ID | sev | one line | status | effect on existing results |
 |---|---|---|---|---|
-| F1 | A | ion-MSD hop/veh split drops excursion steps → D_total depends on min_residence | **fixed in working tree** (retro), tests below | f7e76dd code: H3O+ D_tot +0.8 % at mr=20, ±10–15 % at mr 80–320; published (old-code) D_cross −0.086 → −0.059 under a correct split |
+| F1 | A | ion-MSD hop/veh split drops excursion steps → D_total depends on min_residence | **fixed 45ebe7e** (retro), tests below; outputs regenerated | f7e76dd code: H3O+ D_tot +0.8 % at mr=20, ±10–15 % at mr 80–320; published (old-code) D_cross −0.086 → −0.059 under a correct split |
 | F2 | A | Grotthuss wire is an *undirected* path; a proton-relay path needs donor→acceptor links H3O+→OH- (code's own stated definition) | **fixed 45ebe7e** (directed default), tests below; outputs regenerated 2026-12-19 (wire fraction 0.077→0.047 ± 0.011, compression headline unchanged; STATUS) | mid-lifetime wire frequency 17.3 % → 13.4 % pooled (runs 1–3: 10.0→4.8, 1.8→0.0, 3.5→0.2 %); final 2 ps 73–100 % of wires survive |
 | F3 | B | hop through an uncommitted intermediate: first step booked vehicular, counted as one hop | **fixed a819e85** (retro); regenerated: run_2 0.960→0.992, run_4 1.296→1.202 (full pipeline, current ion traces) | mr=20: 0–2 of 255–750 commits per run; hop contribution run_2 0.960→1.013, run_4 1.296→1.202 |
 | F4 | B | ion-pair distance uses one box for all frames under NPT | **fixed a819e85**; regenerated (max distance −0.12…0 Å per run) | ~17 % of frames at 3.3 Å separation wrong by ~0.24 Å (mean bias 0.04 Å); feeds ensemble_compression approach curve |
@@ -38,7 +38,7 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 
 ## F1 — ion-MSD decomposition does not conserve the total displacement (A, reproduced → fixed)
 
-**Status 2026-12-19: fixed in working tree (uncommitted, base f7e76dd).**
+**Status 2026-12-19: fixed in 45ebe7e.**
 `hbond_network.hop_step_labels` (retro labelling) + `ion_msd._cumulative_split` now book
 every step in place; provenance `hop_labelling="retro"` in `msd_decomposition_summary.json`
 and `min_residence_scan.json`. Covered by `tests/test_ion_msd.py::
@@ -108,7 +108,7 @@ with mr=3 puts 5.0 Å in the hop channel. (3) A pure rattle A→B→A puts ≈0 
 
 ## F2 — Grotthuss wire ignores H-bond direction (A, reproduced → fixed)
 
-**Status 2026-12-19: fixed in working tree (uncommitted).** `connecting_wire(..., directed=True)`
+**Status 2026-12-19: fixed in 45ebe7e.** `connecting_wire(..., directed=True)`
 is the default (BFS on donor→acceptor edges, H3O+ → OH-); `directed=False` keeps the old
 definition. All callers pass (H3O+, OH-) in that order (checked). Provenance
 `wire_definition` written to summary.json (`hbond_network`), compression_stats.json,
