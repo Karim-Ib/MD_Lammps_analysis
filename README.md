@@ -9,7 +9,6 @@
 > | install, API reference, production pipeline commands | [`refactor/README.md`](refactor/README.md) |
 > | learn by running code | `refactor/notebooks/01_tutorial.ipynb` (basics) → `04_mechanism_and_pipeline.ipynb` (ion tracking, hop/vehicular decomposition, Grotthuss wires, pipeline) → `03_ensemble_evaluation.ipynb` (n=608 results) |
 > | current results, open work | [`docs/STATUS.md`](docs/STATUS.md) |
-> | known defects and their fixes | [`docs/FINDINGS.md`](docs/FINDINGS.md) |
 > | architecture, on-disk formats | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MODULES.md`](docs/MODULES.md) |
 >
 > Tests: `cd refactor && python -m pytest -q` (Python 3.9 venv).

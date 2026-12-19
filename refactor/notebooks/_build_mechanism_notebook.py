@@ -141,8 +141,8 @@ frame) before it really moves on. The raw identity series therefore flickers.
 after it has held the ion for `min_residence` consecutive frames (the pipeline
 uses 20 frames = 10 fs).
 
-That alone does not say how to book the *steps* during a flicker. The agreed
-definition is **retro labelling** (`hop_step_labels`): every step i−1 → i is booked
+That alone does not say how to book the *steps* during a flicker. The package
+uses **retro labelling** (`hop_step_labels`): every step i−1 → i is booked
 exactly once, as hop or vehicular —
 
 * an excursion away from the committed pivot that **ends in a commit** elsewhere
@@ -154,8 +154,7 @@ exactly once, as hop or vehicular —
   for fewer than `min_residence` frames (tail rule), so a final hop is not lost.
 
 So `r_hop + r_veh` is exactly the raw path, and the total displacement can never
-depend on the threshold. (Before the 2026-12-19 fix, excursion steps were dropped
-— FINDINGS F1/F3.)
+depend on the threshold.
 """),
     code(r"""
 def show(raw, mr):
@@ -185,7 +184,7 @@ committed hop carries the full **5.0 Å**, none of it vehicular.
 `jump_contribution` (projection of the summed hop vector on the net
 displacement) is printed in `summary.json` as a diagnostic, but it is **not a
 mechanism measure**: it is divided by the length² of one run's net displacement and
-swings from −0.04 to 1.30 across real runs (FINDINGS F14). The mechanism
+swings from −0.04 to 1.30 across real runs. The mechanism
 fraction is D_hop / D_total from §4.
 """),
     code(r"""
@@ -297,8 +296,7 @@ for k in ("D_total", "D_vehicular", "D_hop", "D_cross",
 
 `min_residence` decides *which* steps count as hops, so it moves weight between
 the channels — but the total path is the same for every threshold, so **D_total
-must not change at all**. This is the conserved quantity that the F1 regression
-test pins; the same scan on real data is `results/scan_min_residence.py`.
+must not change at all**. This is the conserved quantity the test suite pins; the same scan on real data is `results/scan_min_residence.py`.
 """),
     code(r"""
 mrs = [1, 5, 10, 20, 40, 80]
@@ -321,8 +319,8 @@ from H₃O⁺ to OH⁻ in a concerted way. Each H-bond has a direction: donor O�
 acceptor O. A proton can only be passed *forward* along a bond — from the
 donor's H to the acceptor — so a relay path must have every link pointing from
 H₃O⁺ towards OH⁻. `connecting_wire(bonds, h3o, oh)` finds the shortest such
-**directed** path (agreed definition, FINDINGS F2). `directed=False` gives the
-old undirected path, shown here for comparison only.
+**directed** path. `directed=False` gives the undirected shortest path, shown
+here for comparison only.
 
 Toy: oxygens 0 (H₃O⁺) … 3 (OH⁻). The short route 0–1–3 has its second bond
 pointing the wrong way (3 donates to 1); the longer route 0–2–4–3 is correctly
@@ -339,10 +337,10 @@ print("directed wire  :", connecting_wire(bonds, 0, 3))
 print("reverse query OH- -> H3O+:", connecting_wire(bonds, 3, 0), "(protons don't flow that way here)")
 """),
     md(r"""
-On the real runs the directed definition lowers the fraction of the ion lifetime
-with a wire from 7.7 % to 4.7 ± 1.1 % and shortens wires from 7.9 to 6.4 oxygens,
-but the final wire just before recombination is the same in every run — and so is
-its compression (`docs/STATUS.md`). Note that all wire statistics depend strongly
+On the real runs a directed wire exists for 4.7 ± 1.1 % of the ion lifetime
+(mean 6.4 oxygens); counting undirected paths would give 7.7 %, i.e. many
+H-bond paths between the ions cannot relay a proton. The final wire before
+recombination is a directed relay path in every run (`docs/STATUS.md`). Note that all wire statistics depend strongly
 on the H-bond cutoff (`results/scan_hbond_cutoff.py`).
 
 ### Wire lifetimes
@@ -350,7 +348,7 @@ on the H-bond cutoff (`results/scan_hbond_cutoff.py`).
 The H-bond search is expensive, so the pipeline samples every 5th frame.
 `wire_lifetimes` turns the sampled yes/no series into episode lengths; pass the
 sampled frame numbers so that a stretch without samples (e.g. ion not tracked)
-ends an episode instead of gluing two together (FINDINGS F5).
+ends an episode instead of gluing two together.
 """),
     code(r"""
 frames = np.array([0, 5, 10, 1000, 1005])     # nothing sampled between 10 and 1000
@@ -493,8 +491,8 @@ else:
   carries provenance keys (`wire_definition`, `hop_labelling`, `tracking`).
 
 Next: `03_ensemble_evaluation.ipynb` for the pooled results; `refactor/README.md`
-§6.9–6.10 and §10 for the API and command reference; `docs/FINDINGS.md` for why
-each definition is what it is.
+§6.9–6.10 and §9–10 for the API, the physics conventions and the command
+reference.
 """),
 ]
 

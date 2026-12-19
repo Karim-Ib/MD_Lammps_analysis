@@ -118,8 +118,8 @@ if not runs:
 
 Averaged across runs on a **common radial grid**. The runs are NPT, so each run's
 bin grid is set by its own smallest box and the grids do not coincide; averaging
-`g(r)` bin-index-wise across runs would repeat, at the ensemble level, exactly the
-bug that was fixed inside `compute_rdf` for frames. Bands are the across-run
+`g(r)` bin-index-wise across runs would mix different radii (the same reason
+`compute_rdf` regrids frames internally). Bands are the across-run
 jackknife error."""),
 
     code("""
@@ -364,8 +364,8 @@ Per run, the reactive episode is ranked against that run's own non-reactive wire
 episodes.
 
 With several runs this stops being an n=1 anecdote: each run contributes one
-independent reactive episode. Wires are the **directed** H₃O⁺ → OH⁻ relay paths
-(FINDINGS F2); with only 4 events, treat the per-run p-values as weak evidence."""),
+independent reactive episode. Wires are the **directed** H₃O⁺ → OH⁻ relay paths;
+with only 4 events, treat the per-run p-values as weak evidence."""),
 
     code("""
 rows = []
@@ -424,7 +424,7 @@ if summ:
     print("  • no Yeh–Hummer finite-size correction on D")
     print("  • wire statistics are conditional on the 2.85 Å H-bond cutoff")
     print("  • the hop/vehicular split (not D_total) depends on the de-rattle min_residence threshold")
-    print("  • Grotthuss wires are directed donor->acceptor paths H3O+ -> OH- (FINDINGS F2)")
+    print("  • Grotthuss wires are directed donor->acceptor paths H3O+ -> OH-")
 else:
     print("No ensemble summary yet.")
 """),

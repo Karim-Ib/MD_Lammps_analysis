@@ -62,7 +62,7 @@ tutorial_cells: list[dict] = []
 tutorial_cells.append(md(r"""
 # mdwater tutorial
 
-End-to-end tour of the refactored water-analysis package. Sections cover every
+End-to-end tour of the `mdwater` water-analysis package. Sections cover every
 public entry point, grouped by concern:
 
 1. Install & imports
@@ -76,8 +76,8 @@ public entry point, grouped by concern:
 9. Observables: RDF, hydrogen bonds, MSD & diffusion, rotational diffusion, ion distance
 10. Writing trajectories back out
 
-Every fixed physics bug from the audit is exercised at least once so the notebook
-also acts as an executable regression demo. Run all cells top-to-bottom; no
+Every physics convention of the package is exercised at least once, so the
+notebook also acts as an executable demo. Run all cells top-to-bottom; no
 external trajectory data is required — everything is generated on the fly from
 the water-box builder.
 """))
@@ -126,8 +126,7 @@ print(f"Box volume for 1000 H2O:  {constants.volume_for_n_molecules(1000):.1f} A
 
 tutorial_cells.append(md(r"""
 Every observable takes a *config dataclass* so that defaults live in one
-place and the pre-refactor "3.0 vs 3.6 for the same H-bond cutoff" bug cannot
-recur. Configs validate on construction.
+place. Configs validate on construction.
 """))
 
 tutorial_cells.append(code(r"""
@@ -148,8 +147,8 @@ except ConfigError as e:
 """))
 
 tutorial_cells.append(md(r"""
-`AtomTypes` decouples the code from the "type == 1 is H, type == 2 is O"
-convention that was hardcoded throughout the pre-refactor codebase.
+`AtomTypes` maps LAMMPS atom types to species, so other force-field type
+numberings work without code changes.
 """))
 
 tutorial_cells.append(code(r"""
@@ -165,9 +164,7 @@ tutorial_cells.append(md(r"""
 ## 3. Periodic-boundary primitives
 
 The `pbc` module is the single source of truth for minimum-image, wrapping,
-and unwrapping. All physics submodules use these; the five duplicate
-implementations in the pre-refactor code (and one silent typo that clamped
-CoMs to ±1) are gone.
+and unwrapping. All physics submodules use these.
 """))
 
 tutorial_cells.append(code(r"""
@@ -193,7 +190,7 @@ tutorial_cells.append(md(r"""
 
 A particle drifting at constant velocity `v = 2 A/frame` in a box of `L = 10 A`
 wraps every 5 frames. `unwrap_trajectory` restores a continuous displacement
-history so MSD is a smooth quadratic in `t` (this fixes the legacy MSD bug).
+history so MSD is a smooth quadratic in `t`.
 """))
 
 tutorial_cells.append(code(r"""
@@ -216,7 +213,7 @@ tutorial_cells.append(md(r"""
 
 Two equal-mass atoms at scaled `x = 0.95` and `x = 0.05` lie 0.1 apart under
 PBC — their CoM should be at `x = 0` (or equivalently `x = 1`), NOT at
-`x = 0.5`. The pre-refactor code produced 0.5 (or ±1 for the `=- 1` typo).
+`x = 0.5`, which is what a naive arithmetic mean would give.
 """))
 
 tutorial_cells.append(code(r"""
@@ -281,9 +278,7 @@ print(com_dynamic(molecules, H, O))
 
 tutorial_cells.append(md(r"""
 `build_kdtree` wraps `scipy.spatial.cKDTree` with a sane `leafsize=16` and
-pre-clips positions so the tree constructor never trips on `coord == L`. The
-legacy code called `cKDTree(..., leafsize=N)` which degenerates into a linear
-scan.
+pre-clips positions so the tree constructor never trips on `coord == L`.
 """))
 
 tutorial_cells.append(code(r"""
@@ -489,9 +484,8 @@ print("coordination:", frame.coordination)
 tutorial_cells.append(md(r"""
 ### 8b. Multi-ion frames
 
-Unlike the pre-refactor code, `identify_ions` returns *all* ions in the
-frame. The classic bug of dropping the second H3O+ during a Grotthuss hop
-cannot happen.
+`identify_ions` returns *all* ions in the frame, so a transient second
+H3O+ during a Grotthuss hop is kept.
 """))
 
 tutorial_cells.append(code(r"""
@@ -514,9 +508,8 @@ print("OH-  indices:", frame.oh_indices)
 tutorial_cells.append(md(r"""
 ### 8c. Recombination with dwell time
 
-The pre-refactor detector did binary search assuming monotone transition.
-Grotthuss shuttling routinely produces transient reformation, so the true
-detector must scan linearly and require a *sustained* ion-free window.
+Grotthuss shuttling routinely produces transient ion-free frames, so the
+detector scans linearly and requires a *sustained* ion-free window.
 """))
 
 tutorial_cells.append(code(r"""
@@ -651,8 +644,8 @@ at the H-bond neighbourhood of an ion.
 
 For the **Grotthuss wire between the two ions** use
 `hbond_network.connecting_wire(bonds, h3o_idx, oh_idx)` instead: the shortest
-*directed* donor→acceptor path from H₃O⁺ to OH⁻ (the agreed definition, FINDINGS
-F2). That, ion tracking and the hop/vehicular decomposition are covered in
+*directed* donor→acceptor path from H₃O⁺ to OH⁻ (a proton can only be passed forward
+along each bond). That, ion tracking and the hop/vehicular decomposition are covered in
 `04_mechanism_and_pipeline.ipynb`.
 """))
 
@@ -673,8 +666,8 @@ for p in paths:
 tutorial_cells.append(md(r"""
 ### 9e. Mean squared displacement & translational diffusion
 
-`compute_msd` unwraps the trajectory across PBC first (fixes the legacy
-bug) and returns Angstrom^2 units. `translational_diffusion` fits the
+`compute_msd` unwraps the trajectory across PBC first and returns
+Angstrom^2 units. `translational_diffusion` fits the
 Einstein relation `MSD = 2 d D t` over a caller-specified diffusive window.
 """))
 
@@ -867,8 +860,7 @@ tutorial_cells.append(md(r"""
 `plot_hbond_network_3d` accepts a list of `HBond` records; `plot_hbond_wire_3d`
 draws a single Grotthuss-style wire.
 `animate_hbond_network_3d` returns a `matplotlib.animation.FuncAnimation`
-that you can embed as HTML in a Jupyter cell -- this replaces the legacy
-Slider/Button widgets, which required a live GUI backend.
+that you can embed as HTML in a Jupyter cell (no live GUI backend needed).
 """))
 
 tutorial_cells.append(code(r"""
@@ -924,8 +916,7 @@ tutorial_cells.append(md(r"""
 **Memory-safe loading path.** The eager `Trajectory.from_lammpstrj` reads
 the entire text file into RAM before any analysis runs; on a workstation
 with a modest memory budget this is unnecessary and, for larger
-production trajectories, will crash. The refactor ships two escape
-hatches:
+production trajectories, will crash. There are two memory-safe paths:
 
 - `Trajectory.from_lammpstrj_streamed(path, hdf5_path, ...)` — reads the
   source in configurable batches, writes a compressed HDF5 mirror once
@@ -1060,8 +1051,7 @@ if HAS_REAL_DATA:
 tutorial_cells.append(md(r"""
 ### 12d. Oxygen MSD and translational diffusion
 
-The refactored MSD unwraps PBC (a critical fix vs. the legacy code) and
-works in Angstrom. The exact dt between dumped frames is not stored in
+The MSD unwraps PBC and works in Angstrom. The exact dt between dumped frames is not stored in
 the LAMMPS trajectory header; we assume 20 fs (a typical HDNN production
 step). The absolute D scales as 1/dt so if the real spacing differs, the
 displacement units are unchanged and only the time axis rescales.
@@ -1236,7 +1226,7 @@ if HAS_REAL_DATA:
 tutorial_cells.append(md(r"""
 ## Recap
 
-The building blocks of the refactor have been exercised:
+The building blocks of `mdwater` have been exercised:
 
 - `pbc` / `geometry` / `species` for coordinate handling and grouping.
 - `io/*` for LAMMPS data, `.lammpstrj`, and HDF5 (eager + streaming).
@@ -1264,8 +1254,8 @@ test_cells.append(md(r"""
 # Test-suite walkthrough
 
 This notebook is a narrated version of the pytest suite in `refactor/tests/`.
-Every test in that suite exists to pin down a specific piece of physics or
-guard against a specific bug from the pre-refactor audit. Running each cell
+Every test in that suite pins down a specific piece of physics or code
+behaviour. Running each cell
 executes the same assertions the test suite makes; the narrative around
 each cell explains *what* piece of physics or code hygiene is being
 verified.
@@ -1305,9 +1295,7 @@ test_cells.append(md(r"""
 ## 1. PBC primitives
 
 The `pbc` module is the single source of truth for minimum image, wrapping,
-and unwrapping. The pre-refactor code had five duplicate implementations
-and a `=- 1` typo in one of them (fixed in Section 2). These tests verify
-the vector operations work correctly for both small and pathological input.
+and unwrapping. These tests verify the vector operations work correctly for both small and pathological input.
 """))
 
 test_cells.append(code(r"""
@@ -1342,10 +1330,10 @@ check("clip_for_ckdtree yields x < L", np.all(clipped < np.array([5.0, 5.0, 5.0]
 """))
 
 test_cells.append(md(r"""
-### 1b. `unwrap_trajectory` — the MSD fix
+### 1b. `unwrap_trajectory` — continuous coordinates for MSD
 
-The pre-refactor MSD differenced *wrapped* coordinates. When a particle
-crossed a box face, MSD spiked by L^2. `unwrap_trajectory` reconstructs
+Differencing *wrapped* coordinates would make the MSD jump by L^2 whenever a
+particle crosses a box face. `unwrap_trajectory` reconstructs
 continuous coordinates by tracking integer image jumps.
 """))
 
@@ -1390,13 +1378,10 @@ check("heavier partner pulls CoM toward itself", c_heavy[0] > c_light[0])
 """))
 
 test_cells.append(md(r"""
-## 2. Centre of mass — the `=- 1` typo fix
+## 2. Centre of mass across a box face
 
-The pre-refactor `get_com_dynamic` contained the string `temp[0] =- 1`,
-which Python parses as `temp[0] = -1` (assignment to -1), not `-= 1`. Any
-CoM slightly out of [0, 1) was silently clamped to ±1. The refactored
 `com_dynamic` delegates to `circular_mean`, so any group size (OH-, H2O,
-H3O+) is handled without the bug.
+H3O+) gets a CoM in [0, 1), correct also when the molecule straddles a face.
 """))
 
 test_cells.append(code(r"""
@@ -1432,10 +1417,10 @@ check(
     np.all(com >= 0.0) and np.all(com < 1.0),
 )
 
-# Regression for the `=- 1` bug: CoM near boundary should NOT equal ±1.
+# A molecule straddling the face: CoM lands at the face, never clipped to ±1.
 com = com_dynamic([[0, 0]], np.array([[0.98, 0.98, 0.98]]), np.array([[0.02, 0.02, 0.02]]))
 check(
-    "regression: CoM never clipped to +/- 1 (legacy bug)",
+    "CoM of a face-straddling molecule is never clipped to +/- 1",
     not np.any(com == 1.0) and not np.any(com == -1.0),
 )
 """))
@@ -1443,10 +1428,9 @@ check(
 test_cells.append(md(r"""
 ## 3. Hydrogen bonds — angle convention
 
-The pre-refactor `check_hbond` built `r_hd = OD - H` (correct) and
-`r_ha = H - OA` (wrong sign). For a linear D-H...A geometry these vectors
-were *parallel*, so `arccos` returned ~0 degrees, and the `theta >= 150`
-threshold silently rejected every linear H-bond it was supposed to accept.
+Both vectors are taken *from* the hydrogen (H->D and H->A), so a perfectly
+linear D-H...A bond has theta = 180 degrees and passes the `theta >= 150`
+criterion, while a bent one is rejected.
 """))
 
 test_cells.append(code(r"""
@@ -1568,9 +1552,9 @@ check("RDF cutoff clamped to L/2", r.r.max() <= L / 2)
 test_cells.append(md(r"""
 ## 6. Recombination detection
 
-The pre-refactor detector did binary search assuming monotone transition —
-brittle in the presence of Grotthuss shuttling. The refactor uses a
-linear scan with a configurable minimum ion-free dwell window.
+Grotthuss shuttling produces transient ion-free frames, so the detector uses a
+linear scan with a configurable minimum ion-free dwell window, and reports no
+recombination for a system that never carried an ion.
 """))
 
 test_cells.append(code(r"""
@@ -1604,8 +1588,7 @@ check("sustained ion-free window accepted at t = 5",
 
 # Case C: pure water throughout.
 res = detect_recombination(flags_to_traj([False]*20), RecombinationConfig(min_dwell_frames=3))
-# A system that never ionises has nothing to recombine (fixed in f7e76dd;
-# earlier code reported "recombined at frame 0").
+# A system that never ionises has nothing to recombine.
 check("never-ionised trajectory does NOT recombine (ion_ever_present False)",
       res.recombined is False and res.ion_ever_present is False)
 
@@ -1618,10 +1601,9 @@ check("never-recombining trajectory reports frame = n_snapshots",
 test_cells.append(md(r"""
 ## 7. Streaming vs eager parser parity
 
-The pre-refactor code had two separate LAMMPS trajectory parsers that
-drifted (one had an off-by-one, the other had `np.fromstring` deprecation
-warnings). In the refactor they share every header-parsing routine, and
-this test round-trips a synthetic file through both paths.
+The eager reader and the streaming HDF5 converter share every
+header-parsing routine; this test round-trips a synthetic file through both
+paths and requires identical arrays.
 """))
 
 test_cells.append(code(r"""
@@ -1690,9 +1672,8 @@ check("seeded RNG makes the generator deterministic",
 test_cells.append(md(r"""
 ## 9. LAMMPS data parser — n_atoms is read from the file
 
-The pre-refactor parser had `n_atoms = 1824` hardcoded in the middle of the
-loop, overriding whatever the file declared. The refactored parser accepts
-any atom count, verified across 12, 300, and 1500.
+The atom count is read from the file header; verified across 12, 300 and
+1500 atoms.
 """))
 
 test_cells.append(code(r"""
@@ -1727,8 +1708,7 @@ test_cells.append(md(r"""
 ## 10. Ion tracker
 
 Pure water has no ions; explicit H3O+ and OH- geometries are correctly
-tagged; and multi-ion frames survive (the pre-refactor code kept only the
-first of each).
+tagged; and multi-ion frames keep every ion.
 """))
 
 test_cells.append(code(r"""
@@ -1981,7 +1961,7 @@ if HAS_REAL_DATA:
 test_cells.append(md(r"""
 ### 12e. Oxygen MSD and translational diffusion
 
-The refactored MSD unwraps PBC and works in Angstrom. This particular
+The MSD unwraps PBC and works in Angstrom. This particular
 trajectory (`n_608/expanded_run`) shows a mean per-oxygen displacement of
 ~8 A over its full length -- the exact D depends on the (unknown to us)
 frame-to-frame timestep, so we only check the *mechanics*:
