@@ -1,0 +1,4 @@
+[[1. 2. 1. 1. 1.]
+ [0. 0. 0. 0. 0.]
+ [2. 1. 2. 2. 2.]]
+expected ids 1,2,3; got a zero row and atom 3 missing

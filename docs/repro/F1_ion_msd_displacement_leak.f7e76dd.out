@@ -1,0 +1,21 @@
+minimal A->B(1 frame)->C, min_residence=3
+  committed      : [0, 0, 0, 0, 2, 2, 2, 2]
+  true |R|       : 5.00 A
+  current R_tot  : 2.50 A  (hop 2.50, veh 0.00)
+  retro (fix)    : 5.00 A  (hop 5.00, veh 0.00)
+
+synthetic hop/rattle walk (T=40000): D_total must be identical for every min_residence
+  mr=  1  old: tot 9.831 hop 9.851 veh 0.250 | current: tot 9.831 hop 9.851 veh 0.250 | retro: tot 9.831 hop 9.851 veh 0.250 | raw: tot 9.831 hop 9.851 veh 0.250
+  mr=  5  old: tot 9.831 hop 12.584 veh 4.972 | current: tot 12.422 hop 12.584 veh 0.253 | retro: tot 9.831 hop 9.854 veh 0.256 | raw: tot 9.831 hop 9.851 veh 0.250
+  mr= 20  old: tot 9.831 hop 8.676 veh 7.159 | current: tot 8.955 hop 8.676 veh 0.257 | retro: tot 9.831 hop 9.825 veh 0.249 | raw: tot 9.831 hop 9.851 veh 0.250
+  mr= 80  old: tot 9.831 hop 6.825 veh 11.916 | current: tot 7.173 hop 6.825 veh 0.198 | retro: tot 9.831 hop 10.204 veh 0.191 | raw: tot 9.831 hop 9.851 veh 0.250
+
+production traces (4 runs: neutral_run_1, neutral_run_2, neutral_run_3, neutral_run_4), pooled, fit 1-5 ps
+  H3O mr=   1  old: tot 0.8275 veh 0.2077 hop 0.6817 x -0.0619 | current: tot 0.8275 veh 0.2077 hop 0.6817 x -0.0619 | retro: tot 0.8275 veh 0.2077 hop 0.6817 x -0.0619 | raw: tot 0.8275 veh 0.2077 hop 0.6817 x -0.0619
+  H3O mr=  20  old: tot 0.8275 veh 0.2173 hop 0.6965 x -0.0863 | current: tot 0.8344 veh 0.1983 hop 0.6965 x -0.0605 | retro: tot 0.8275 veh 0.2082 hop 0.6777 x -0.0585 | raw: tot 0.8275 veh 0.2077 hop 0.6817 x -0.0619
+  H3O mr=  80  old: tot 0.8275 veh 0.3931 hop 0.7748 x -0.3404 | current: tot 0.9030 veh 0.1783 hop 0.7748 x -0.0501 | retro: tot 0.8275 veh 0.2063 hop 0.6871 x -0.0660 | raw: tot 0.8275 veh 0.2077 hop 0.6817 x -0.0619
+  H3O mr= 320  old: tot 0.8275 veh 0.9608 hop 0.6271 x -0.7605 | current: tot 0.7061 veh 0.1514 hop 0.6271 x -0.0724 | retro: tot 0.8275 veh 0.1896 hop 0.7059 x -0.0681 | raw: tot 0.8275 veh 0.2077 hop 0.6817 x -0.0619
+  OH mr=   1  old: tot 0.3068 veh 0.1648 hop 0.1693 x -0.0272 | current: tot 0.3068 veh 0.1648 hop 0.1693 x -0.0272 | retro: tot 0.3068 veh 0.1648 hop 0.1693 x -0.0272 | raw: tot 0.3068 veh 0.1648 hop 0.1693 x -0.0272
+  OH mr=  20  old: tot 0.3068 veh 0.1636 hop 0.1710 x -0.0278 | current: tot 0.3082 veh 0.1643 hop 0.1710 x -0.0272 | retro: tot 0.3068 veh 0.1636 hop 0.1710 x -0.0278 | raw: tot 0.3068 veh 0.1648 hop 0.1693 x -0.0272
+  OH mr=  80  old: tot 0.3068 veh 0.1636 hop 0.1713 x -0.0280 | current: tot 0.3083 veh 0.1646 hop 0.1713 x -0.0276 | retro: tot 0.3068 veh 0.1637 hop 0.1714 x -0.0283 | raw: tot 0.3068 veh 0.1648 hop 0.1693 x -0.0272
+  OH mr= 320  old: tot 0.3068 veh 0.2185 hop 0.1650 x -0.0767 | current: tot 0.2796 veh 0.1553 hop 0.1650 x -0.0407 | retro: tot 0.3068 veh 0.1598 hop 0.1827 x -0.0357 | raw: tot 0.3068 veh 0.1648 hop 0.1693 x -0.0272

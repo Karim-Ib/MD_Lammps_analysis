@@ -1,0 +1,6 @@
+two episodes 985 frames apart -> wire_lifetimes sees 1 event of [5] samples (= 25 frames after the x hbond_stride conversion); true: 2 events of 15 and 10 frames
+neutral_run_0: samples >= end: 0; sample gaps > stride: 0
+neutral_run_1: samples >= end: 0; sample gaps > stride: 0
+neutral_run_2: samples >= end: 0; sample gaps > stride: 1
+neutral_run_3: samples >= end: 0; sample gaps > stride: 0
+neutral_run_4: samples >= end: 0; sample gaps > stride: 0

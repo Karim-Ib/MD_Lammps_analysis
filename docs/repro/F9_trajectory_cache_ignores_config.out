@@ -1,0 +1,1 @@
+dwell=2 -> frame 1; then dwell=3 -> frame 1 dwell_frames=2 (stale: should be 4)

@@ -1,0 +1,11 @@
+synthetic H3O+(0) -> W(1) <- OH-(2)
+  connecting_wire (current): [0, 1, 2]
+  directed wire   (fix)    : None
+neutral_run_1 mid-lifetime: 400 ion-pair frames (every 10th); undirected wire 40 (10.0%); directed 19 (4.8%); identical where both exist: 19/19
+neutral_run_1 final 2 ps: 400 ion-pair frames (every 10th); undirected wire 70 (17.5%); directed 51 (12.8%); identical where both exist: 51/51
+neutral_run_2 mid-lifetime: 400 ion-pair frames (every 10th); undirected wire 7 (1.8%); directed 0 (0.0%); identical where both exist: 0/0
+neutral_run_2 final 2 ps: 397 ion-pair frames (every 10th); undirected wire 186 (46.9%); directed 168 (42.3%); identical where both exist: 165/168
+neutral_run_3 mid-lifetime: 400 ion-pair frames (every 10th); undirected wire 14 (3.5%); directed 1 (0.2%); identical where both exist: 1/1
+neutral_run_3 final 2 ps: 400 ion-pair frames (every 10th); undirected wire 76 (19.0%); directed 76 (19.0%); identical where both exist: 76/76
+neutral_run_4 mid-lifetime: 400 ion-pair frames (every 10th); undirected wire 216 (54.0%); directed 194 (48.5%); identical where both exist: 192/194
+neutral_run_4 final 2 ps: 400 ion-pair frames (every 10th); undirected wire 129 (32.2%); directed 112 (28.0%); identical where both exist: 108/112

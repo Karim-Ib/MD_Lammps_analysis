@@ -1,0 +1,4 @@
+uniformly placed pairs: fraction with any error 57.698%, max error 1.239 A, mean error 0.15276 A; smallest affected true distance 1.30 A
+true separation 3.3 A: 17.2% of frames wrong, mean |error| 0.041 A, mean error among wrong frames 0.238 A
+true separation 5.0 A: 25.4% of frames wrong, mean |error| 0.062 A, mean error among wrong frames 0.244 A
+true separation 9.5 A: 44.8% of frames wrong, mean |error| 0.114 A, mean error among wrong frames 0.255 A
