@@ -198,6 +198,12 @@ def test_import_mdwater_does_not_import_matplotlib():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
+def test_plotting_shim_reexports_viz():
+    from mdwater import plotting
+    assert plotting.plot_msd is plots.plot_msd
+    assert plotting.hull_moving_average is plots.hull_moving_average
+
+
 def test_rdf_grid_accepts_any_r_gr_object():
     obj = SimpleNamespace(r=np.arange(5.), gr=np.ones(5), pair_type="custom_pair")
     fig, axes = plots.plot_rdf_grid([obj])

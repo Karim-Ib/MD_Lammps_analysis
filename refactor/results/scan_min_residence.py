@@ -37,7 +37,9 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
 
 from mdwater.observables.ion_msd import HOP_LABELLING, ion_msd_decomposition, jackknife_diffusion
 
@@ -89,40 +91,11 @@ def scan(runs: list[Path], values: list[int], fit_lag_ps: tuple[float, float]
     return out
 
 
-def _figure(res: dict, out_dir: Path, dt_ps: float) -> None:
-    values = np.asarray(res["values"], dtype=float)
-    fs = values * dt_ps * 1000.0                      # threshold in fs
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8), constrained_layout=True)
-
-    for col, (sp, _, _) in enumerate(SPECIES):
-        d = res["species"][sp]
-        ax = axes[0, col]
-        for k, c, lab in (("D_total", "k", "$D_{tot}$"),
-                          ("D_vehicular", "tab:blue", "$D_{veh}$"),
-                          ("D_hop", "tab:red", "$D_{hop}$"),
-                          ("D_cross", "tab:green", "$D_{cross}$")):
-            v = np.asarray(d[k]["value"]); e = np.asarray(d[k]["error"])
-            ax.errorbar(fs, v, yerr=e, marker="o", ms=4, lw=1.6, capsize=3,
-                        color=c, label=lab)
-        ax.axhline(0, c="grey", lw=0.8)
-        ax.set_xscale("log")
-        ax.set_xlabel("de-rattle threshold (fs)")
-        ax.set_ylabel(r"$D$ ($\AA^2$/ps)")
-        ax.set_title(f"{sp}: does the split plateau?")
-        ax.grid(alpha=0.3); ax.legend(fontsize=8, ncol=2)
-
-        ax = axes[1, col]
-        ax.loglog(fs, d["mean_hops_per_run"], "o-", color="tab:purple", ms=4)
-        ax.set_xlabel("de-rattle threshold (fs)")
-        ax.set_ylabel("committed hops per run")
-        ax.set_title(f"{sp}: hops surviving the filter")
-        ax.grid(alpha=0.3, which="both")
-
-    fig.suptitle("Hop / vehicular split versus the arbitrary de-rattle threshold\n"
-                 "(a plateau = the split is physical; no plateau = the discrete "
-                 "pivot coordinate cannot separate the mechanisms)", fontsize=12)
-    fig.savefig(out_dir / "min_residence_scan.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+def _figure(res: dict, out_dir: Path, dt_ps: float, plot_style: str = "thesis") -> None:
+    fs = np.asarray(res["values"], dtype=float) * dt_ps * 1000.0     # threshold in fs
+    fig, _ = plots.plot_min_residence_scan(
+        fs, {sp: res["species"][sp] for sp, _, _ in SPECIES}, style=plot_style)
+    save_figure(fig, out_dir / "min_residence_scan.png", plot_style, close=True)
 
 
 def main() -> None:
@@ -134,6 +107,7 @@ def main() -> None:
                    default=[1, 5, 10, 20, 40, 80, 160, 320, 640])
     p.add_argument("--fit-lag-ps", nargs=2, type=float, default=(1.0, 5.0))
     p.add_argument("--timestep-ps", type=float, default=5e-4)
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
 
@@ -141,7 +115,7 @@ def main() -> None:
     res["timestep_ps"] = a.timestep_ps
     res["hop_labelling"] = HOP_LABELLING
     (a.out / "min_residence_scan.json").write_text(json.dumps(res, indent=2))
-    _figure(res, a.out, a.timestep_ps)
+    _figure(res, a.out, a.timestep_ps, a.plot_style)
 
     print("\nsummary (threshold in fs -> D_hop, D_cross):")
     for sp, _, _ in SPECIES:

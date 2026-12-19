@@ -37,85 +37,56 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
 
 
 # ---------------------------------------------------------------------------
 # figures
 # ---------------------------------------------------------------------------
-def _plot_rdfs(run_dirs: list[Path], out_dir: Path) -> None:
+def _plot_rdfs(run_dirs: list[Path], out_dir: Path, plot_style: str = "thesis") -> None:
     """Ensemble g(r) per pair type, with the individual runs drawn behind."""
-    panels = [(k, t) for k, t in (("OO", "O-O (bulk water)"),
-                                  ("OH_ion", "O around OH$^-$"),
-                                  ("H3O_ion", "O around H$_3$O$^+$"))
-              if (out_dir / f"ensemble_rdf_{k}.csv").exists()]
+    panels = []
+    for key in ("OO", "OH_ion", "H3O_ion"):
+        f = out_dir / f"ensemble_rdf_{key}.csv"
+        if not f.exists():
+            continue
+        d = np.genfromtxt(f, delimiter=",", names=True)
+        runs = []
+        for rd in run_dirs:
+            fr = rd / f"rdf_{key}.csv"
+            if fr.exists():
+                dr = np.genfromtxt(fr, delimiter=",", names=True)
+                runs.append((dr["r_ang"], dr["g_r"]))
+        panels.append({"pair": key, "r": d["r_ang"], "g": d["g_r"],
+                       "err": d["g_r_jackknife_err"], "runs": runs})
     if not panels:
         return
-    fig, axes = plt.subplots(1, len(panels), figsize=(5 * len(panels), 3.9),
-                             constrained_layout=True)
-    for ax, (key, title) in zip(np.atleast_1d(axes), panels):
-        d = np.genfromtxt(out_dir / f"ensemble_rdf_{key}.csv", delimiter=",",
-                          names=True)
-        r, g, e = d["r_ang"], d["g_r"], d["g_r_jackknife_err"]
-        for rd in run_dirs:
-            f = rd / f"rdf_{key}.csv"
-            if f.exists():
-                dr = np.genfromtxt(f, delimiter=",", names=True)
-                ax.plot(dr["r_ang"], dr["g_r"], lw=0.7, alpha=0.45, color="grey")
-        ax.plot(r, g, lw=1.7, color="tab:blue", label="ensemble mean")
-        if np.isfinite(e).any():
-            ax.fill_between(r, g - e, g + e, alpha=0.3, color="tab:blue",
-                            label="across-run jackknife")
-        ax.axhline(1.0, ls=":", c="k", lw=0.8)
-        ax.set_xlabel(r"$r$ ($\AA$)"); ax.set_ylabel(r"$g(r)$")
-        ax.set_title(f"{title}\nfirst peak {r[np.argmax(g)]:.2f} " r"$\AA$")
-        ax.grid(alpha=0.3)
-        if ax.get_legend_handles_labels()[0]:
-            ax.legend(fontsize=8)
-    fig.suptitle("Ensemble radial distribution functions "
-                 "(grey = individual runs)", fontsize=11)
-    fig.savefig(out_dir / "ensemble_rdf.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+    fig, _ = plots.plot_ensemble_rdf(panels, style=plot_style)
+    save_figure(fig, out_dir / "ensemble_rdf.png", plot_style, close=True)
 
 
 def _plot_msd(run_dirs: list[Path], out_dir: Path, d_value: float | None,
-              d_error: float | None) -> None:
+              d_error: float | None, plot_style: str = "thesis") -> None:
     """Ensemble oxygen MSD plus the log-log slope that says where a fit is valid."""
     f = out_dir / "ensemble_msd_oxygen.csv"
     if not f.exists():
         return
     d = np.genfromtxt(f, delimiter=",", names=True)
-    t, m, e = d["t_ps"], d["msd_ang2"], d["msd_jackknife_err"]
-    fig, ax = plt.subplots(1, 2, figsize=(11, 3.9), constrained_layout=True)
+    runs = []
     for rd in run_dirs:
         p = rd / "msd_oxygen.csv"
         if p.exists():
             dr = np.genfromtxt(p, delimiter=",", names=True)
-            ax[0].plot(dr["t_ps"], dr["msd_ang2"], lw=0.7, alpha=0.5, color="grey")
-    ax[0].plot(t, m, lw=1.7, color="tab:blue", label="ensemble mean")
-    if np.isfinite(e).any():
-        ax[0].fill_between(t, m - e, m + e, alpha=0.3, color="tab:blue",
-                           label="across-run jackknife")
-    if d_value is not None:
-        lbl = (rf"$6Dt$, $D={d_value:.4f}\pm{d_error:.4f}$"
-               if d_error and np.isfinite(d_error) else rf"$6Dt$, $D={d_value:.4f}$")
-        ax[0].plot(t, 6.0 * d_value * t, "--", c="k", lw=1.1, label=lbl)
-    ax[0].set_xlabel(r"lag $t$ (ps)"); ax[0].set_ylabel(r"MSD ($\AA^2$)")
-    ax[0].set_title("Oxygen MSD (grey = individual runs)")
-    ax[0].grid(alpha=0.3); ax[0].legend(fontsize=8)
-
-    ok = (t > 0) & (m > 0)
-    ax[1].semilogx(t[ok], np.gradient(np.log(m[ok]), np.log(t[ok])), lw=1.2)
-    ax[1].axhline(1.0, ls="--", c="k", lw=1, label="diffusive (slope 1)")
-    ax[1].set_ylim(0, 2.2); ax[1].grid(alpha=0.3)
-    ax[1].set_xlabel(r"lag $t$ (ps)"); ax[1].set_ylabel(r"d ln MSD / d ln $t$")
-    ax[1].set_title("Where is the fit actually diffusive?")
-    ax[1].legend(fontsize=8)
-    fig.savefig(out_dir / "ensemble_msd_oxygen.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+            runs.append((dr["t_ps"], dr["msd_ang2"]))
+    fig, _ = plots.plot_ensemble_msd(d["t_ps"], d["msd_ang2"], d["msd_jackknife_err"],
+                                     runs=runs, d_value=d_value, d_error=d_error,
+                                     style=plot_style)
+    save_figure(fig, out_dir / "ensemble_msd_oxygen.png", plot_style, close=True)
 
 
-def _plot_survival(result: dict, out_dir: Path) -> None:
+def _plot_survival(result: dict, out_dir: Path, plot_style: str = "thesis") -> None:
     """Kaplan-Meier curve plus the per-run times, censored runs marked."""
     f = out_dir / "ensemble_recombination_survival.csv"
     if not f.exists():
@@ -123,27 +94,11 @@ def _plot_survival(result: dict, out_dir: Path) -> None:
     d = np.genfromtxt(f, delimiter=",", names=True)
     rec = result["recombination"]
     names = list(rec["times_ps"])
-    vals = [rec["times_ps"][n] for n in names]
-
-    fig, ax = plt.subplots(1, 2, figsize=(11, 3.9), constrained_layout=True)
-    ax[0].step(np.atleast_1d(d["t_ps"]), np.atleast_1d(d["survival_still_ionised"]),
-               where="post", lw=1.8, color="tab:purple")
-    ax[0].set_ylim(-0.05, 1.05); ax[0].grid(alpha=0.3)
-    ax[0].set_xlabel(r"$t$ (ps)"); ax[0].set_ylabel(r"$S(t)$ = P(still ionised)")
-    ax[0].set_title(f"Kaplan-Meier survival\n{rec['n_recombined']}/{rec['n_runs']} "
-                    f"recombined, {rec['n_censored']} censored")
-
-    y = np.arange(len(names))
-    ax[1].barh(y, [v if v is not None else 0 for v in vals],
-               color=["grey" if v is None else "tab:blue" for v in vals])
-    for i, v in enumerate(vals):
-        ax[1].text(1, i, "  censored (never recombined)" if v is None
-                   else f"  {v:.2f} ps", va="center", fontsize=8)
-    ax[1].set_yticks(y); ax[1].set_yticklabels(names, fontsize=8)
-    ax[1].set_xlabel("recombination time (ps)"); ax[1].grid(alpha=0.3, axis="x")
-    ax[1].set_title("Per run")
-    fig.savefig(out_dir / "ensemble_recombination.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+    fig, _ = plots.plot_recombination_survival(
+        d["t_ps"], d["survival_still_ionised"], names, [rec["times_ps"][n] for n in names],
+        n_recombined=rec["n_recombined"], n_runs=rec["n_runs"],
+        n_censored=rec["n_censored"], style=plot_style)
+    save_figure(fig, out_dir / "ensemble_recombination.png", plot_style, close=True)
 
 
 # ---------------------------------------------------------------------------
@@ -282,7 +237,7 @@ def _dig(d: dict, path: tuple[str, ...]):
     return d
 
 
-def aggregate(run_dirs: list[Path], out_dir: Path) -> dict:
+def aggregate(run_dirs: list[Path], out_dir: Path, plot_style: str = "thesis") -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     summaries = {}
     for rd in run_dirs:
@@ -363,10 +318,10 @@ def aggregate(run_dirs: list[Path], out_dir: Path) -> dict:
     (out_dir / "ensemble_overview.json").write_text(json.dumps(result, indent=2))
 
     dv = scalars.get("diffusion_coefficient_ang2_per_ps")
-    _plot_rdfs(run_dirs, out_dir)
+    _plot_rdfs(run_dirs, out_dir, plot_style)
     _plot_msd(run_dirs, out_dir,
-              dv["value"] if dv else None, dv["error"] if dv else None)
-    _plot_survival(result, out_dir)
+              dv["value"] if dv else None, dv["error"] if dv else None, plot_style)
+    _plot_survival(result, out_dir, plot_style)
     return result
 
 
@@ -380,12 +335,13 @@ def main() -> None:
                    help="where to write ensemble files (default: <root>/ensemble)")
     p.add_argument("--runs", nargs="*", default=None,
                    help="explicit run folder names (default: every subdir with summary.json)")
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     root = a.root
     dirs = ([root / r for r in a.runs] if a.runs
             else sorted(d for d in root.iterdir()
                         if d.is_dir() and (d / "summary.json").exists()))
-    res = aggregate(dirs, a.out or root / "ensemble")
+    res = aggregate(dirs, a.out or root / "ensemble", a.plot_style)
     print(f"pooled {res['n_runs']} runs: {', '.join(res['runs'])}")
     for k, v in res["scalars"].items():
         print(f"  {k:34s} {v['value']:10.4f} +/- {v['error']:.4f}")

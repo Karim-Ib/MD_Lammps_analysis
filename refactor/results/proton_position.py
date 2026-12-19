@@ -44,7 +44,9 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
 
 from mdwater.config import AtomTypes, HBondConfig
 from mdwater.observables.hbond import find_hydrogen_bonds
@@ -147,7 +149,8 @@ def _jack(curves, min_runs=2):
 
 
 def build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float,
-          cutoff: float, angle: float, types: AtomTypes) -> dict:
+          cutoff: float, angle: float, types: AtomTypes,
+          plot_style: str = "thesis") -> dict:
     series = []
     for rd, h5 in pairs:
         s = per_frame_links(rd, h5, approach_ps, dt, cutoff, angle, types)
@@ -181,7 +184,7 @@ def build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float,
                         if row["d_OH"][0] and row["d_HO"][0] else None)
         table[f"{lo}..{hi} fs"] = row
 
-    _figure(centres, series, curves, delta, out, approach_ps, len(series))
+    _figure(centres, series, curves, delta, out, approach_ps, len(series), plot_style)
     np.savetxt(out / "proton_position_aligned.csv",
                np.column_stack([centres, curves["d_OH"][0], curves["d_OH"][1],
                                 curves["d_HO"][0], curves["d_HO"][1],
@@ -197,57 +200,11 @@ def build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float,
     return res
 
 
-def _figure(t, series, c, delta, out, approach_ps, n):
-    fig, ax = plt.subplots(3, 1, figsize=(9, 10), sharex=True,
-                           gridspec_kw={"height_ratios": [1.7, 1.1, 1]},
-                           constrained_layout=True)
-
-    for key, colour, lab in (("d_HO", "tab:blue", r"$d(\mathrm{H}\cdots \mathrm{O})$  H-bond"),
-                             ("d_OH", "tab:red", r"$d(\mathrm{O-H})$  covalent")):
-        m, e = c[key]
-        ax[0].plot(t, m, lw=2.3, color=colour, label=lab)
-        ok = np.isfinite(m) & np.isfinite(e)
-        ax[0].fill_between(t[ok], (m - e)[ok], (m + e)[ok], color=colour, alpha=0.25)
-    for name, ref in REFERENCE.items():
-        for k, colour in (("d_OH", "tab:red"), ("d_HO", "tab:blue")):
-            ax[0].axhline(ref[k], ls=":", lw=1, color=colour, alpha=0.55)
-        ax[0].annotate(name, xy=(t[0], ref["d_HO"]), fontsize=7.5,
-                       color="dimgrey", va="bottom")
-    ax[0].set_ylabel(r"distance ($\AA$)")
-    ax[0].set_title("Absolute proton position along the wire bonds "
-                    "(dotted = literature reference values)", fontsize=11)
-    ax[0].legend(fontsize=9, loc="center left"); ax[0].grid(alpha=0.3)
-
-    m, e = c["d_OO"]
-    ax[1].plot(t, m, lw=2.3, color="tab:green")
-    ok = np.isfinite(m) & np.isfinite(e)
-    ax[1].fill_between(t[ok], (m - e)[ok], (m + e)[ok], color="tab:green", alpha=0.25)
-    for name, ref in REFERENCE.items():
-        ax[1].axhline(ref["d_OO"], ls=":", lw=1, color="dimgrey", alpha=0.7)
-        ax[1].annotate(name, xy=(t[0], ref["d_OO"]), fontsize=7.5,
-                       color="dimgrey", va="bottom")
-    ax[1].set_ylabel(r"$d(\mathrm{O}\cdots\mathrm{O})$ ($\AA$)")
-    ax[1].grid(alpha=0.3)
-
-    m, e = delta
-    ax[2].plot(t, m, lw=2.3, color="tab:purple")
-    ok = np.isfinite(m) & np.isfinite(e)
-    ax[2].fill_between(t[ok], (m - e)[ok], (m + e)[ok], color="tab:purple", alpha=0.25)
-    ax[2].axhline(0, c="k", lw=1.2)
-    ax[2].annotate("proton shared (Zundel-like)", xy=(0.03, 0.80),
-                   xycoords="axes fraction", fontsize=8.5, style="italic",
-                   color="dimgrey")
-    ax[2].set_ylabel(r"$\delta = d_{\mathrm{OH}} - d_{\mathrm{HO}}$ ($\AA$)")
-    ax[2].set_xlabel("time before recombination (fs)")
-    ax[2].grid(alpha=0.3)
-
-    for a in ax:
-        a.axvline(0, ls="--", c="k", lw=1.3)
-        a.set_xlim(-approach_ps * 1000.0, 0)
-    fig.suptitle(f"Proton position along the H3O+ → OH- wire ({n} events)",
-                 fontsize=12)
-    fig.savefig(out / "proton_position.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+def _figure(t, series, c, delta, out, approach_ps, n, plot_style="thesis"):
+    fig, _ = plots.plot_proton_position(t, c, delta, reference=REFERENCE,
+                                        approach_ps=approach_ps, n_events=n,
+                                        style=plot_style)
+    save_figure(fig, out / "proton_position.png", plot_style, close=True)
 
 
 def main() -> None:
@@ -262,12 +219,13 @@ def main() -> None:
     p.add_argument("--hbond-min-angle", type=float, default=150.0)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     pairs = [(Path(s.split("=")[0]), Path(s.split("=", 1)[1])) for s in a.runs]
     res = build(pairs, a.out, a.approach_ps, a.bin_fs, a.timestep_ps,
                 a.hbond_cutoff, a.hbond_min_angle,
-                AtomTypes(hydrogen=a.h_type, oxygen=a.o_type))
+                AtomTypes(hydrogen=a.h_type, oxygen=a.o_type), a.plot_style)
     print(f"\n{res['n_events']} events, absolute distances (A):")
     print(f"  {'window':<18}{'d(O-H)':>9}{'d(H..O)':>10}{'d(O-O)':>9}"
           f"{'delta':>9}{'oriented':>10}")

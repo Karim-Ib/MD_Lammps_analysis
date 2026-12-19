@@ -24,7 +24,6 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 from mdwater.observables.ion_msd import (
     HOP_LABELLING,
@@ -34,11 +33,13 @@ from mdwater.observables.ion_msd import (
     jackknife_diffusion,
     save_decomposition,
 )
-from mdwater import plotting
+from mdwater.viz import plots as vplots
+from mdwater.viz.style import save_figure
 
 
 def run(trace: Path, out: Path, n_blocks: int, min_residence: int | None,
-        fit_range: tuple[float, float], fit_lag_ps: tuple[float, float] | None) -> dict:
+        fit_range: tuple[float, float], fit_lag_ps: tuple[float, float] | None,
+        plot_style: str = "thesis") -> dict:
     out.mkdir(parents=True, exist_ok=True)
     z = np.load(trace, allow_pickle=False)
     dt = float(z["timestep_ps"])
@@ -69,11 +70,10 @@ def run(trace: Path, out: Path, n_blocks: int, min_residence: int | None,
                    comments="", fmt="%.6g")
 
         bands = block_msd_sem(blocks) if len(blocks) > 1 else None
-        fig, _ = plotting.plot_msd_decomposition(
-            full, fit=jk, bands=bands,
-            title=f"{sp} MSD decomposition (single run, {len(blocks)}-block jackknife)")
-        fig.savefig(out / f"msd_decomp_{sp}.png", dpi=140, bbox_inches="tight")
-        plt.close(fig)
+        fig, _ = vplots.plot_msd_decomposition(
+            full, fit=jk, bands=bands, band_label=f"{len(blocks)}-block SEM",
+            style=plot_style, title=f"{sp} MSD decomposition, single run")
+        save_figure(fig, out / f"msd_decomp_{sp}.png", plot_style, close=True)
 
         summary["species"][sp] = {
             "n_blocks_used": len(blocks),
@@ -103,10 +103,11 @@ def main() -> None:
                    help="fit window as fraction of trajectory length (default 0.01 0.05)")
     p.add_argument("--fit-lag-ps", type=float, nargs=2, default=None,
                    help="explicit fit window in ps (overrides --fit-range)")
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     args = p.parse_args()
     fit_lag = tuple(args.fit_lag_ps) if args.fit_lag_ps else None
     run(args.trace, args.out, args.n_blocks, args.min_residence,
-        tuple(args.fit_range), fit_lag)
+        tuple(args.fit_range), fit_lag, args.plot_style)
 
 
 if __name__ == "__main__":

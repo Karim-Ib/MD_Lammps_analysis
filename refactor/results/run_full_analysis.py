@@ -25,7 +25,9 @@ Strategy
      * ion-pair distance (ion_pair_distance),
      * ion-centred RDFs (compute_ion_rdf) when ions exist,
      * O-O RDF (compute_rdf) on a subsample of the strided oxygen frames.
-4. Save CSVs, PNG plots (via mdwater.plotting) and a JSON+Markdown summary.
+4. Save CSVs, 2D figures (mdwater.viz.plots) and a JSON+Markdown summary. No 3D
+   output (VIZ_SPEC D2): build and render scenes with results/build_scene.py and
+   results/render_scene.py.
 
 No rotational diffusion is computed (per request).
 """
@@ -40,7 +42,6 @@ import numpy as np
 
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 from mdwater import constants
 from mdwater.config import AtomTypes, HBondConfig, MSDConfig, RDFConfig, RecombinationConfig
@@ -54,7 +55,6 @@ from mdwater.observables.hbond_network import (
     connecting_wire,
     ion_hbond_network,
     proton_jump_analysis,
-    transition_state_structure,
     wire_lifetimes,
     wire_oo_distance,
 )
@@ -63,7 +63,8 @@ from mdwater.observables.msd import compute_msd, translational_diffusion
 from mdwater.observables.rdf import compute_ion_rdf, compute_rdf
 from mdwater.stats import block_average, jackknife
 from mdwater.trajectory import Trajectory
-from mdwater import plotting
+from mdwater.viz import plots as vplots
+from mdwater.viz.style import save_figure
 
 
 def _mean_sem(values, n_blocks=8):
@@ -160,8 +161,9 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
             do_hbond_network: bool = True,
             hbond_cutoff: float = constants.HBOND_OO_HOPREADY_ANGSTROM,
             hbond_min_angle: float = 150.0, hbond_stride: int = 5,
-            hbond_network_depth: int = 3, hbond_anim_stride: int = 400,
-            jump_min_residence: int = 20, ion_max_hop_ang: float = 3.5) -> dict:
+            hbond_network_depth: int = 3,
+            jump_min_residence: int = 20, ion_max_hop_ang: float = 3.5,
+            plot_style: str = "thesis") -> dict:
     out.mkdir(parents=True, exist_ok=True)
 
     # Trajectory geometry (open lazily just to read metadata).
@@ -211,8 +213,6 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
     h3o_ion_pos = np.full((T, 3), np.nan, dtype=np.float64)
     oh_ion_pos = np.full((T, 3), np.nan, dtype=np.float64)
     box_full = np.empty((T, 3), dtype=np.float64)
-    # Sampled full snapshots for 3D figures + animations (bounded count).
-    anim_frames: list[dict] = []
     # Carry the tracked ion position across chunk boundaries (see track_continuous).
     seed_oh: np.ndarray | None = None
     seed_h3o: np.ndarray | None = None
@@ -278,18 +278,6 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
                 hb_h3o_nbonds.append(h3_net.n_bonds if h3_net else -1)
                 hb_wire_noxy.append(len(wire) if wire else 0)
                 hb_wire_oo.append(wire_oo_distance(wire, O[i], box[i]) if wire else np.nan)
-                if t % hbond_anim_stride == 0:
-                    anim_frames.append(dict(
-                        frame=t, O=O[i].copy(), H=H[i].copy(),
-                        oh_idx=oh_i, h3o_idx=h3_i,
-                        oh_edges=(oh_net.edges if oh_net else []),
-                        h3o_edges=(h3_net.edges if h3_net else []),
-                        wire=(list(wire) if wire else None),
-                        trans_h3o=(transition_state_structure(bonds, h3_i, h2o[i])
-                                   if h3_i >= 0 else None),
-                        trans_oh=(transition_state_structure(bonds, oh_i, h2o[i])
-                                  if oh_i >= 0 else None),
-                    ))
 
         local = msd_idx[(msd_idx >= a) & (msd_idx < b)] - a
         if local.size:
@@ -318,10 +306,9 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
     np.savetxt(out / "msd_oxygen.csv",
                np.column_stack([msd.t, msd.msd]),
                delimiter=",", header="t_ps,msd_ang2", comments="")
-    fig, ax = plotting.plot_msd(msd, diffusion_coefficient=D,
-                                title=f"Oxygen MSD (D={D:.4f} +/- {D_err:.4f} A^2/ps)")
-    fig.savefig(out / "msd_oxygen.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+    fig, _ = vplots.plot_msd(msd, diffusion_coefficient=D, diffusion_error=D_err,
+                             label="oxygen MSD", style=plot_style, title="Oxygen MSD")
+    save_figure(fig, out / "msd_oxygen.png", plot_style, close=True)
 
     # -------------------------------------------------- Recombination / ions
     has_ion = (n_oh > 0) | (n_h3o > 0)
@@ -344,20 +331,11 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
                np.column_stack([np.arange(T), t_axis, n_oh, n_h3o]),
                delimiter=",", header="frame,t_ps,n_OH,n_H3O", comments="", fmt="%.6g")
 
-    fig, ax = plt.subplots(figsize=(9, 4))
-    # Downsample the scatter for a readable figure; CSV keeps full resolution.
-    ds = max(1, T // 20000)
-    ax.plot(t_axis[::ds], n_oh[::ds], lw=0.6, label="OH- count", color="tab:blue")
-    ax.plot(t_axis[::ds], n_h3o[::ds], lw=0.6, label="H3O+ count", color="tab:red", alpha=0.8)
-    if recomb.recombined:
-        ax.axvline(recomb.frame * timestep_ps, ls="--", color="k",
-                   label=f"recomb @ {recomb.frame*timestep_ps:.2f} ps")
-    ax.set_xlabel("time (ps)")
-    ax.set_ylabel("instantaneous ion count")
-    ax.set_title("Ion population over time (nearest-O coordination)")
-    ax.legend()
-    fig.savefig(out / "ion_counts.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+    # Down-sampled for display (<= 20000 points); the CSV keeps full resolution.
+    fig, _ = vplots.plot_ion_counts(
+        t_axis, n_oh, n_h3o, style=plot_style,
+        recombination_time=recomb.frame * timestep_ps if recomb.recombined else None)
+    save_figure(fig, out / "ion_counts.png", plot_style, close=True)
 
     # ------------------------------------------------------ Ion-pair distance
     ion_dist_info = {"n_pair_frames": 0}
@@ -367,13 +345,9 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
         np.savetxt(out / "ion_pair_distance.csv",
                    np.column_stack([np.array(paired), np.array(paired) * timestep_ps, dist]),
                    delimiter=",", header="frame,t_ps,oh_h3o_distance_ang", comments="", fmt="%.6g")
-        fig, ax = plt.subplots(figsize=(9, 4))
-        ax.plot(np.array(paired) * timestep_ps, dist, ".", ms=2, color="tab:purple")
-        ax.set_xlabel("time (ps)")
-        ax.set_ylabel("OH- ... H3O+ distance (A)")
-        ax.set_title(f"Ion-pair distance ({len(paired)} co-existing frames)")
-        fig.savefig(out / "ion_pair_distance.png", dpi=140, bbox_inches="tight")
-        plt.close(fig)
+        fig, _ = vplots.plot_ion_pair_distance(np.array(paired) * timestep_ps, dist,
+                                               style=plot_style)
+        save_figure(fig, out / "ion_pair_distance.png", plot_style, close=True)
         ion_dist_info = {"n_pair_frames": len(paired),
                          "min_dist": float(np.nanmin(dist)),
                          "max_dist": float(np.nanmax(dist))}
@@ -455,10 +429,9 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
         log(f"O-O RDF over {oo.n_frames} frames")
 
     if rdf_results:
-        fig, ax = plotting.plot_rdf(rdf_results, sems=rdf_sems,
-                                    title="Radial distribution functions (band = block SEM)")
-        fig.savefig(out / "rdf.png", dpi=140, bbox_inches="tight")
-        plt.close(fig)
+        fig, _ = vplots.plot_rdf(rdf_results, sems=rdf_sems, sem_label="block SEM",
+                                 style=plot_style)
+        save_figure(fig, out / "rdf.png", plot_style, close=True)
 
     # --- ion trace for the MSD mechanism decomposition -------------------
     # Written unconditionally (FINDINGS F13): the tracked identity/position
@@ -498,96 +471,37 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
                    header="frame,t_ps,oh_cluster_bonds,h3o_cluster_bonds,wire_n_oxy,wire_oo_ang",
                    comments="", fmt="%.6g")
 
-        def _save(figpair, name):
-            fig, _ = figpair
-            fig.savefig(out / name, dpi=140, bbox_inches="tight")
-            plt.close(fig)
+        def _save2d(figpair, name):
+            save_figure(figpair[0], out / name, plot_style, close=True)
 
         # OH- vs H3O+ local (depth-limited) H-bond cluster size over time.
-        fig, ax = plt.subplots(figsize=(9, 4))
-        ax.plot(tHB, oh_c, lw=0.7, color="tab:blue", alpha=0.5, label="OH- cluster")
-        ax.plot(tHB, h3_c, lw=0.7, color="tab:red", alpha=0.5, label="H3O+ cluster")
-        ax.plot(tHB, plotting.hull_moving_average(oh_c.astype(float), win),
-                lw=2.2, color="darkblue", ls="--", label="OH- (HMA)")
-        ax.plot(tHB, plotting.hull_moving_average(h3_c.astype(float), win),
-                lw=2.2, color="darkred", ls="--", label="H3O+ (HMA)")
-        if recomb_x is not None:
-            ax.axvline(recomb_x, color="k", ls="--", lw=1.5, label="recombination")
-        ax.set(xlabel="time (ps)", ylabel=f"H-bonds within depth {hbond_network_depth} of ion",
-               title="Ion-local H-bond cluster size")
-        ax.margins(x=0); ax.grid(alpha=0.3); ax.legend(loc="best")
-        fig.tight_layout(); _save((fig, ax), "hbond_cluster_size.png")
-
-        _save(plotting.plot_hbond_count_timeseries(
-                (oh_c + h3_c).astype(float), frame_indices=tHB, n_water=nO,
-                smooth_window=win), "hbond_participation.png")
-        _save(plotting.plot_wire_length_timeseries(wnoxy, time=tHB,
-              recombination_x=recomb_x, smooth_window=win), "wire_length.png")
-        _save(plotting.plot_wire_oo_distance(woo, time=tHB,
-              recombination_x=recomb_x), "wire_oo_distance.png")
+        _save2d(vplots.plot_ion_cluster_size(
+                    tHB, oh_c, h3_c, smooth_window=win, depth=hbond_network_depth,
+                    recombination_x=recomb_x, style=plot_style), "hbond_cluster_size.png")
+        _save2d(vplots.plot_hbond_count_timeseries(
+                    (oh_c + h3_c).astype(float), frame_indices=tHB, n_water=nO,
+                    smooth_window=win, style=plot_style, xlabel="$t$ (ps)"),
+                "hbond_participation.png")
+        _save2d(vplots.plot_wire_length_timeseries(
+                    wnoxy, time=tHB, recombination_x=recomb_x, smooth_window=win,
+                    style=plot_style), "wire_length.png")
+        _save2d(vplots.plot_wire_oo_distance(
+                    woo, time=tHB, recombination_x=recomb_x, style=plot_style),
+                "wire_oo_distance.png")
 
         pj = proton_jump_analysis(first_h3o[:end], h3o_ion_pos[:end], box_full[:end],
                                   min_residence=jump_min_residence)
         pj_oh = proton_jump_analysis(first_oh[:end], oh_ion_pos[:end], box_full[:end],
                                      min_residence=jump_min_residence)
-        _save(plotting.plot_proton_jump_summary(pj, timestep_ps=timestep_ps,
-              title="H3O+ motion: Grotthuss jumps vs vehicular drift"),
-              "proton_jumps_h3o.png")
+        _save2d(vplots.plot_proton_jump_summary(
+                    pj, timestep_ps=timestep_ps, style=plot_style,
+                    title="H3O+ committed hops vs vehicular drift"), "proton_jumps_h3o.png")
         if pj.jump_frames.size:
             np.savetxt(out / "proton_jumps_h3o.csv",
                        np.column_stack([pj.jump_frames, pj.jump_frames * timestep_ps,
                                         pj.jump_displacements]),
                        delimiter=",", header="frame,t_ps,jump_distance_ang",
                        comments="", fmt="%.6g")
-
-        # 3D static figures + interactive HTML animations (sampled frames).
-        rep = None
-        if anim_frames:
-            wired = [af for af in anim_frames if af["wire"]]
-            rep = wired[-1] if wired else anim_frames[-1]
-        bc = box_full[0]
-        if rep is not None:
-            _save(plotting.plot_ion_hbond_network_3d(
-                    rep["O"], oh_edges=rep["oh_edges"], h3o_edges=rep["h3o_edges"],
-                    oh_idx=rep["oh_idx"], h3o_idx=rep["h3o_idx"], wire=rep["wire"],
-                    box=bc, title=f"Ion H-bond network @ t={rep['frame']*timestep_ps:.2f} ps"),
-                  "ion_network_3d.png")
-            if rep["trans_h3o"] is not None:
-                _save(plotting.plot_transition_structure_3d(
-                        rep["trans_h3o"], rep["O"], rep["H"], box=bc,
-                        title=f"H3O+ transition structure @ t={rep['frame']*timestep_ps:.2f} ps"),
-                      "transition_h3o_3d.png")
-            labels = [f"t={af['frame']*timestep_ps:.2f} ps" for af in anim_frames]
-            try:
-                O_st = np.stack([af["O"] for af in anim_frames])
-                ani = plotting.animate_ion_network_3d(
-                    O_st,
-                    [af["oh_edges"] for af in anim_frames],
-                    [af["h3o_edges"] for af in anim_frames],
-                    oh_idx_per_frame=[af["oh_idx"] for af in anim_frames],
-                    h3o_idx_per_frame=[af["h3o_idx"] for af in anim_frames],
-                    wire_per_frame=[af["wire"] for af in anim_frames],
-                    box=bc, frame_labels=labels)
-                # to_jshtml embeds every frame as base64 -> one portable file.
-                (out / "ion_network_animation.html").write_text(ani.to_jshtml())
-                plt.close("all")
-                log(f"wrote ion_network_animation.html ({len(anim_frames)} frames)")
-            except Exception as exc:
-                log(f"network animation failed: {exc}")
-            try:
-                tf = [af for af in anim_frames if af["trans_h3o"] is not None]
-                if tf:
-                    ani = plotting.animate_transition_structure_3d(
-                        [af["trans_h3o"] for af in tf],
-                        np.stack([af["O"] for af in tf]),
-                        np.stack([af["H"] for af in tf]),
-                        box=bc,
-                        frame_labels=[f"t={af['frame']*timestep_ps:.2f} ps" for af in tf])
-                    (out / "transition_h3o_animation.html").write_text(ani.to_jshtml())
-                    plt.close("all")
-                    log("wrote transition_h3o_animation.html")
-            except Exception as exc:
-                log(f"transition animation failed: {exc}")
 
         win_stats = hbond_window_stats(hbf, oh_nb, h3_nb, wnoxy, end, hbond_stride)
         hb_summary = {
@@ -607,7 +521,6 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
             "oh_committed_hops": int(pj_oh.n_jumps),
             "oh_net_displacement_ang": float(pj_oh.net_distance),
             "oh_hop_contribution": float(pj_oh.jump_contribution),
-            "anim_frames": len(anim_frames),
         }
         log(f"H-bond network: mean H3O cluster bonds {hb_summary['mean_h3o_cluster_bonds']:.2f}, "
             f"wire present {100*hb_summary['wire_present_fraction']:.1f}% of ion lifetime, "
@@ -717,8 +630,6 @@ def _write_markdown(path: Path, s: dict) -> None:
             "- `*_hop_contribution` in summary.json is a diagnostic projection on the run's "
             "net displacement (ill-conditioned, FINDINGS F14); the mechanism fraction is "
             "`hop_fraction` = D_hop/D_total in msd_decomposition_summary.json",
-            f"- interactive: `ion_network_animation.html`, `transition_h3o_animation.html` "
-            f"({hb['anim_frames']} sampled frames)",
         ]
         lines.append("- MSD mechanism decomposition (vehicular vs Grotthuss + cross, "
                      "with jackknife error bars): run `decompose_ion_msd.py` on "
@@ -762,9 +673,6 @@ def main() -> None:
                    help="compute the (costly) H-bond network/wire every Nth frame (default 5)")
     p.add_argument("--hbond-network-depth", type=int, default=3,
                    help="BFS depth for the ion-local H-bond cluster descriptor (default 3)")
-    p.add_argument("--hbond-anim-stride", type=int, default=400,
-                   help="store a full snapshot every Nth frame for 3D figures/animations "
-                        "(should be a multiple of --hbond-stride)")
     p.add_argument("--jump-min-residence", type=int, default=20,
                    help="frames a new ion identity must persist to count as a committed "
                         "proton hop (de-rattle threshold; default 20 = 10 fs)")
@@ -772,6 +680,8 @@ def main() -> None:
                    help="max per-frame ion displacement (A) accepted as the same ion; "
                         "beyond this the track is broken rather than teleported "
                         "(default 3.5 = one O-O shell)")
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis",
+                   help="2D figure preset (mdwater.viz.style); thesis writes PDF + PNG")
     args = p.parse_args()
 
     atom_types = AtomTypes(hydrogen=args.hydrogen_type, oxygen=args.oxygen_type)
@@ -789,9 +699,9 @@ def main() -> None:
             hbond_min_angle=args.hbond_min_angle,
             hbond_stride=args.hbond_stride,
             hbond_network_depth=args.hbond_network_depth,
-            hbond_anim_stride=args.hbond_anim_stride,
             jump_min_residence=args.jump_min_residence,
-            ion_max_hop_ang=args.ion_max_hop_ang)
+            ion_max_hop_ang=args.ion_max_hop_ang,
+            plot_style=args.plot_style)
 
 
 if __name__ == "__main__":

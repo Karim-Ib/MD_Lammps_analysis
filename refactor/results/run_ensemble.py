@@ -83,7 +83,6 @@ def process_run(name: str, source: Path, hdf5: Path, out: Path,
             do_hbond_network=True, hbond_cutoff=args.hbond_cutoff,
             hbond_min_angle=args.hbond_min_angle, hbond_stride=args.hbond_stride,
             hbond_network_depth=args.hbond_network_depth,
-            hbond_anim_stride=args.hbond_anim_stride,
             jump_min_residence=args.jump_min_residence)
         log(f"[{name}] analysis done in {(time.time()-t0)/60:.1f} min")
     status["stages"]["analyze"] = "ok"
@@ -162,7 +161,6 @@ def main() -> None:
     p.add_argument("--hbond-min-angle", type=float, default=150.0)
     p.add_argument("--hbond-stride", type=int, default=5)
     p.add_argument("--hbond-network-depth", type=int, default=3)
-    p.add_argument("--hbond-anim-stride", type=int, default=400)
     p.add_argument("--jump-min-residence", type=int, default=20)
     p.add_argument("--n-blocks", type=int, default=8)
     p.add_argument("--fit-range", type=float, nargs=2, default=(0.01, 0.05))

@@ -43,7 +43,9 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
 
 from results.analyze_wire_compression import (
     length_controlled_residuals,
@@ -119,7 +121,7 @@ def _bin(tau, values, edges, how="mean"):
 
 def build(runs: list[Path], out: Path, window_fs: float, bin_fs: float,
           dt_ps: float, resid_bin_fs: float = 100.0,
-          min_runs: int = 2) -> dict:
+          min_runs: int = 2, plot_style: str = "thesis") -> dict:
     series = [s for s in (per_run_series(r, dt_ps) for r in runs) if s]
     if not series:
         raise SystemExit("no recombining runs among the inputs")
@@ -187,80 +189,10 @@ def build(runs: list[Path], out: Path, window_fs: float, bin_fs: float,
 
 
 def _figure(t, t2, series, resid, r_m, r_e, r_n, p_m, p_e, d_m, d_e,
-            out, window_fs, min_runs):
-    fig, ax = plt.subplots(3, 1, figsize=(9, 9), sharex=True,
-                           gridspec_kw={"height_ratios": [1.5, 1, 1]},
-                           constrained_layout=True)
-    n = len(series)
-
-    # --- (a) the result -------------------------------------------------
-    for i, s in enumerate(series):
-        ax[0].plot(t, resid[i], lw=0.9, alpha=0.45, color="grey",
-                   label="individual events" if i == 0 else None)
-    ax[0].axhline(0, c="k", lw=1.2)
-    ax[0].plot(t, r_m, lw=2.6, color="tab:red", label=f"mean of {n} events")
-    ok = np.isfinite(r_m) & np.isfinite(r_e)
-    ax[0].fill_between(t[ok], (r_m - r_e)[ok], (r_m + r_e)[ok],
-                       color="tab:red", alpha=0.25,
-                       label="jackknife over events")
-    ax[0].set_ylabel("wire O–O relative to a\ntypical wire of the same length (Å)",
-                     fontsize=10)
-    ax[0].annotate("compressed", xy=(0.015, 0.08), xycoords="axes fraction",
-                   fontsize=9, color="tab:red", style="italic")
-    ax[0].annotate("ordinary", xy=(0.015, 0.88), xycoords="axes fraction",
-                   fontsize=9, color="dimgrey", style="italic")
-
-    # Mark the region where the mean sits >2 jackknife errors below baseline,
-    # and label how deep it gets -- that is the measurement, and leaving it to be
-    # eyeballed off the axis invites over-reading the noisy earlier bins.
-    sig = np.isfinite(r_m) & np.isfinite(r_e) & (r_e > 0) & (r_m < -2 * r_e)
-    if sig.any():
-        onset_t = float(t[np.flatnonzero(sig).min()])
-        ax[0].axvspan(onset_t - (t[1] - t[0]) / 2, 0, color="tab:red", alpha=0.10,
-                      zorder=0)
-        deep = int(np.nanargmin(r_m))
-        ax[0].annotate(f"{r_m[deep]:.3f} ± {r_e[deep]:.3f} Å",
-                       xy=(t[deep], r_m[deep]), xytext=(-120, -28),
-                       textcoords="offset points", fontsize=9, color="tab:red",
-                       arrowprops=dict(arrowstyle="->", color="tab:red", lw=1.2))
-        ax[0].set_title(f"Compression is confined to the last "
-                        f"{abs(onset_t) + (t[1] - t[0]) / 2:.0f} fs — flat "
-                        f"(\"ordinary\") before that", fontsize=12, pad=10)
-    else:
-        ax[0].set_title("No significant compression detected in this window",
-                        fontsize=12, pad=10)
-    ax[0].legend(fontsize=8, loc="lower left")
-    ax[0].grid(alpha=0.25)
-
-    # --- (b) is a bridge even there? ------------------------------------
-    ax[1].plot(t2, p_m, lw=2.2, color="tab:blue")
-    ok = np.isfinite(p_m) & np.isfinite(p_e)
-    ax[1].fill_between(t2[ok], np.clip((p_m - p_e)[ok], 0, 1),
-                       np.clip((p_m + p_e)[ok], 0, 1),
-                       color="tab:blue", alpha=0.25)
-    ax[1].set_ylabel("P(continuous\nH₃O⁺→OH⁻ wire)", fontsize=10)
-    ax[1].set_ylim(0, 1.02); ax[1].grid(alpha=0.25)
-    ax[1].set_title("…and the bridge is far more likely to exist at all",
-                    fontsize=10)
-
-    # --- (c) how far apart are the ions? --------------------------------
-    ax[2].plot(t2, d_m, lw=2.2, color="tab:green")
-    ok = np.isfinite(d_m) & np.isfinite(d_e)
-    ax[2].fill_between(t2[ok], (d_m - d_e)[ok], (d_m + d_e)[ok],
-                       color="tab:green", alpha=0.25)
-    ax[2].set_ylabel("OH⁻ ··· H₃O⁺\nseparation (Å)", fontsize=10)
-    ax[2].grid(alpha=0.25)
-    ax[2].set_title("…while the ions themselves close in", fontsize=10)
-    ax[2].set_xlabel("time before recombination (fs)      "
-                     "→  0 = neutralisation", fontsize=11)
-
-    for a in ax:
-        a.axvline(0, ls="--", c="k", lw=1.4)
-        a.set_xlim(-window_fs, 0)
-    fig.suptitle(f"Water-wire compression preceding recombination "
-                 f"({n} independent events, n=608 NNP)", fontsize=13)
-    fig.savefig(out / "ensemble_compression.png", dpi=150, bbox_inches="tight")
-    plt.close(fig)
+            out, window_fs, min_runs, plot_style="thesis"):
+    fig, _ = plots.plot_compression_ensemble(t, t2, resid, r_m, r_e, p_m, p_e, d_m, d_e,
+                                             window_fs=window_fs, style=plot_style)
+    save_figure(fig, out / "ensemble_compression.png", plot_style, close=True)
 
 
 def main() -> None:
@@ -277,10 +209,11 @@ def main() -> None:
     p.add_argument("--min-events", type=int, default=2,
                    help="minimum events contributing to a bin before it is drawn")
     p.add_argument("--timestep-ps", type=float, default=5e-4)
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     s = build(a.runs, a.out, a.window_fs, a.bin_fs, a.timestep_ps,
-              a.resid_bin_fs, a.min_events)
+              a.resid_bin_fs, a.min_events, plot_style=a.plot_style)
     print(f"{s['n_events']} events aligned: "
           + ", ".join(f"{e['run']} ({e['recomb_time_ps']:.1f} ps)"
                       for e in s["events"]))
