@@ -1,9 +1,9 @@
-verified against f7e76dd, 2026-12-19
+verified against a819e85, 2026-12-19
 
 # Status
 
 ## Done (in code at f7e76dd)
-- Modular `mdwater` package replacing `src/` legacy; 167 tests pass (py3.9 venv).
+- Modular `mdwater` package replacing `src/` legacy; 181 tests pass at a819e85 (py3.9 venv).
 - Streaming dump → HDF5 and chunked production driver (`run_full_analysis.py`) that fits in RAM.
 - NPT-correct unwrap and RDF bin grid (fixed 2026-07-25 per memory).
 - Continuity-preserving ion tracking with chunk seeding (`track_continuous`), recombination
@@ -14,10 +14,8 @@ verified against f7e76dd, 2026-12-19
 
 ## Open — suggested order
 1. **F1 done** (retro, commit 45ebe7e; decomposition outputs regenerated 2026-12-19, see table below).
-2. **F2 fixed in code (directed, commit 45ebe7e)** — regenerate wire statistics
-   (run_full_analysis H-bond stage; hours per run, reads HDF5 on Z:) and the compression
-   pipeline (analyze_wire_compression, link_resolved_compression, ensemble_compression, proton_position).
-3. **F3, F4 fixed in code (a819e85).** Outputs regenerate together with F2 (one run_full_analysis pass).
+2. **F2, F3, F4 fixed (45ebe7e, a819e85); all outputs regenerated 2026-12-19** at a819e85
+   (runs 0–4 full re-analysis + every ensemble stage). Results in the table below.
 4. F14: report D_hop/D_total as the mechanism fraction instead of jump_contribution.
 5. F5 window/lifetime fix, F13 trace outside the H-bond block (cheap, latent).
 6. C-level hygiene: F6, F7, F8, F9, F10, F11, F15–F19.
@@ -28,19 +26,29 @@ verified against f7e76dd, 2026-12-19
    are a different state point and must not be pooled with runs 0–4 unless decided.
 9. Protocol note P1: runs start at 0 K; decide whether to discard the first ps.
 
-## Stale results (regenerate after the fixes above)
-| output | produced | why stale |
+## Stale results
+None known for runs 0–4 (all regenerated 2026-12-19 at a819e85; pre-fix copies in
+`results/outputs/pre_F2_F4_fix_45ebe7e/` and `pre_F1_fix_f7e76dd/`, kept outside `outputs_ensemble/`
+because the aggregator globs recursively). Run 0 `recomb_window.json`/HTML visualisation not regenerated.
+
+## Regenerated results (2026-12-19, a819e85; ensemble = runs 1–4, jackknife)
+| quantity | before | after |
 |---|---|---|
-| `results/outputs*/neutral_run_*/summary.json` | 2026-07-25/26 | pre-f7e76dd: no `ion_ever_present`; OH- commits differ by the tail rule (run_1 97 vs 98); wire stats undirected (F2); ion distance constant box (F4) |
-| `results/outputs*/neutral_run_*/ion_trace.npz` | 2026-07-25/26 | lowest-index reducer (no `tracking` key); contamination measured ~1e-5 → usable as is |
-| `ensemble/ensemble_overview.json` wire/hop scalars | 2026-07-26 | F2, F3, F14 |
-| `ensemble/ensemble_compression*`, `link_resolved_*`, `proton_position*` | 2026-07-26 | F2 (wire set), F4 (approach distance) |
-| Memory notes `n608-ensemble-results`, `wire-compression-result` | 2026-07-26 | quote the numbers above; treat as provisional |
+| wire_present_fraction | 0.077 ± 0.011 | 0.047 ± 0.011 (F2) |
+| mean wire length (O) | 7.9 ± 0.8 | 6.4 ± 0.5 |
+| mean wire lifetime (frames) | 28 ± 3 | 37 ± 4 |
+| ensemble compression deepest residual | −0.083 ± 0.038 Å at −50 fs | unchanged (terminal wire identical in every run) |
+| link-resolved frac_compressed last bin | 0.85 ± 0.05 | unchanged |
+| proton position windows | d_OH/d_HO/d_OO | ≤ 0.002 Å change; `oriented` = 1 by construction |
+| h3o_hop_contribution | 0.94 ± 0.13 | 0.93 ± 0.11 (F3; run_2 0.960→0.992, run_4 1.296→1.202) |
+| ion-pair max distance per run | | −0.12 … 0 Å (F4) |
+| H3O+ D_tot / veh / hop / cross (Å²/ps) | 0.8275 / 0.2082 / 0.6777 / −0.0585 | 0.8281 ± 0.2112 / 0.2083 ± 0.0174 / 0.6783 ± 0.1524 / −0.0585 ± 0.0793 |
+| OH- decomposition | 0.3068 / 0.1636 / 0.1710 / −0.0278 | unchanged |
 
-Regenerated 2026-12-19 at 45ebe7e (retro, `hop_labelling` key): per-run `msd_decomp_*` (runs 0–4),
-`ensemble/ensemble_msd_decomp_*`, `ensemble_summary.json`, `min_residence_scan.*`. H3O+ pooled: D_tot 0.8275 ± 0.2110 =
-veh 0.2082 ± 0.0175 + hop 0.6777 ± 0.1522 + cross −0.0585 ± 0.0792 Å²/ps; OH- unchanged (0.3068 / 0.1636 / 0.1710 / −0.0278).
-Pre-fix copies: `results/outputs/pre_F1_fix_f7e76dd/` (kept outside `outputs_ensemble/`: the aggregator globs recursively).
+The small H3O+ shift is from the ion traces: the old runs 1–4 `ion_trace.npz` predated f7e76dd
+(reused by the 45ebe7e decomposition regen); the re-analysis changes 2 (run_2) and 10 (run_3) startup frames.
+Min-residence scan re-run: D_total invariant (spread 1e-15).
 
-Not stale: oxygen D (0.3181 ± 0.0091 Å²/ps), RDFs, recombination times / KM survival
-(F4–F5 do not touch them; P1 adds ≤ 0.5 ps).
+Oxygen D: runs 1–4 bit-identical (0.3181 ± 0.0091 Å²/ps). Run 0 moved 0.311 → 0.327 because its old
+summary (2026-07-20) predated the NPT unwrap fix (2026-07-25); not a new defect. RDFs, recombination
+times / KM survival unchanged.

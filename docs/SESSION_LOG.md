@@ -17,3 +17,10 @@ verified against f7e76dd, 2026-12-19
 - Implemented F1 (retro `hop_step_labels` + conserving `_cumulative_split`) and F2 (`connecting_wire` directed default)
   + provenance keys; 10 new/rewritten regression tests (fail on f7e76dd); suite 177 passed. Outputs not regenerated.
 - Committed 3c69ae5 (docs/workflow) + 45ebe7e (F1/F2); regenerated decomposition outputs: H3O+ D_cross −0.0863 → −0.0585 ± 0.0792.
+
+## 2026-12-19 (cont.) — F3/F4 fixes + F2–F4 output regeneration
+- F3 (retro attribution in `proton_jump_analysis` via `hop_step_labels`) and F4 (per-frame box ion distance) in a819e85; 181 tests pass.
+- Full re-analysis of runs 0–4 + all ensemble stages; backups in results/outputs/pre_F2_F4_fix_45ebe7e/.
+- Directed wires: present 0.077→0.047 ± 0.011, length 7.9→6.4 O; compression headline −0.083 ± 0.038 Å unchanged (terminal wires identical).
+- Found: old runs 1–4 ion traces predated f7e76dd; re-tracking shifts H3O+ D_tot 0.8275→0.8281 (≪ ±0.21).
+- Run 0 oxygen D 0.311→0.327: old summary predated the NPT unwrap fix; runs 1–4 bit-identical. Next: F14, F5, F13.
