@@ -261,6 +261,35 @@ def wire_lifetimes(has_wire: NDArray[np.bool_],
     return mean, arr
 
 
+def wire_episodes(has_wire: NDArray[np.bool_], *, gap_merge: int = 50) -> list[tuple[int, int]]:
+    """All connecting-wire episodes as half-open ``[start, end)``, in time order.
+
+    The Grotthuss wire flickers on/off, so frames where a wire exists are merged
+    across gaps of up to ``gap_merge`` absent frames: two wire frames ``a < b``
+    with ``b - a - 1 <= gap_merge`` absent frames between them belong to one
+    episode. ``start`` is the first and ``end - 1`` the last wire frame of the
+    episode (no padding). Gap frames inside an episode keep ``has_wire = False``;
+    merging only groups frames, it never creates a wire.
+
+    Returns ``[]`` if no wire is ever present.
+    """
+    present = np.flatnonzero(np.asarray(has_wire, dtype=bool))
+    if present.size == 0:
+        return []
+    episodes: list[tuple[int, int]] = []
+    ep_start = ep_end = int(present[0])
+    ep_end += 1                               # half-open
+    for f in present[1:]:
+        f = int(f)
+        if f - ep_end <= gap_merge:
+            ep_end = f + 1
+        else:
+            episodes.append((ep_start, ep_end))
+            ep_start, ep_end = f, f + 1
+    episodes.append((ep_start, ep_end))
+    return episodes
+
+
 def last_wire_episode(has_wire: NDArray[np.bool_],
                       *,
                       gap_merge: int = 50,
@@ -268,50 +297,21 @@ def last_wire_episode(has_wire: NDArray[np.bool_],
                       end_limit: int | None = None) -> tuple[int, int] | None:
     """Locate the final connecting-wire episode as a half-open ``[start, end)``.
 
-    The Grotthuss wire flickers on/off (see ``REPORT.md``: ~130 short events over
-    the ion lifetime), so a raw contiguous run is too short to watch the ions
-    approach. Frames where a wire exists are first **merged** across gaps of up to
-    ``gap_merge`` absent frames into one episode; the *last* merged episode is then
-    padded by ``pad`` frames on each side. This yields the window over which the
-    two ions are effectively bridged right up to recombination.
+    The last episode of :func:`wire_episodes` (flicker merged across
+    ``gap_merge`` absent frames), padded by ``pad`` frames on each side and
+    clamped to ``[0, T)`` or ``[0, end_limit)`` (e.g. the recombination frame, so
+    the window never runs past the event).
 
-    Parameters
-    ----------
-    has_wire : (T,) bool -- True on frames with a continuous H3O+->OH- wire. Index
-        is a local frame index into whatever series the caller built.
-    gap_merge : absent-frame gaps up to this length do not split an episode.
-    pad : frames added before/after the merged episode (clamped to [0, T) or
-        ``end_limit``).
-    end_limit : optional hard cap on the returned ``end`` (e.g. the recombination
-        frame, so the window never runs past the event). Defaults to ``T``.
-
-    Returns
-    -------
-    ``(start, end)`` half-open, or ``None`` if no wire is ever present.
+    Returns ``(start, end)`` half-open, or ``None`` if no wire is ever present.
     """
     mask = np.asarray(has_wire, dtype=bool)
     T = mask.size
     cap = T if end_limit is None else int(min(end_limit, T))
-    present = np.flatnonzero(mask)
-    if present.size == 0:
+    episodes = wire_episodes(mask, gap_merge=gap_merge)
+    if not episodes:
         return None
-
-    # Walk episodes forward, merging across <= gap_merge absent frames; keep last.
-    ep_start = int(present[0])
-    ep_end = int(present[0]) + 1              # half-open
-    last: tuple[int, int] = (ep_start, ep_end)
-    for f in present[1:]:
-        f = int(f)
-        if f - ep_end <= gap_merge:
-            ep_end = f + 1
-        else:
-            last = (ep_start, ep_end)
-            ep_start, ep_end = f, f + 1
-    last = (ep_start, ep_end)
-
-    start = max(0, last[0] - pad)
-    end = min(cap, last[1] + pad)
-    return start, end
+    first, last = episodes[-1]
+    return max(0, first - pad), min(cap, last + pad)
 
 
 # ---------------------------------------------------------------------------

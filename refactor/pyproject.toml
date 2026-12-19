@@ -29,6 +29,8 @@ dependencies = [
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
+# 3D scenes -> PNG/MP4. pyvista 0.46.x is the last line for Python 3.9 (VIZ_SPEC §3).
+viz3d = ["pyvista>=0.46,<0.47", "imageio>=2.30", "imageio-ffmpeg>=0.4"]
 test = ["pytest>=7.4", "pytest-cov>=4.1"]
 dev = [
     "mdwater[test,plot]",
@@ -38,7 +40,7 @@ dev = [
 
 [tool.setuptools]
 packages = ["mdwater", "mdwater.io", "mdwater.geometry", "mdwater.ions",
-            "mdwater.observables", "mdwater.water_box"]
+            "mdwater.observables", "mdwater.viz", "mdwater.viz.backends", "mdwater.water_box"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
