@@ -1070,7 +1070,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`notebook`** (refactor/notebooks/_build_mechanism_notebook.py:31)
   - calls: —
   - called by: `notebooks._build_mechanism_notebook.main`
-- **`main`** (refactor/notebooks/_build_mechanism_notebook.py:502)
+- **`main`** (refactor/notebooks/_build_mechanism_notebook.py:500)
   - calls: `notebooks._build_mechanism_notebook.notebook`
   - called by: `notebooks._build_mechanism_notebook.<module>`
 - **`<module>`**

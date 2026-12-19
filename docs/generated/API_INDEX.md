@@ -599,7 +599,7 @@ Build ``03_ensemble_evaluation.ipynb``.
 | def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_ensemble_notebook.py:30 |  |
 | def | `main() -> None` | refactor/notebooks/_build_ensemble_notebook.py:434 |  |
 
-### `notebooks._build_mechanism_notebook` — refactor/notebooks/_build_mechanism_notebook.py (511 lines)
+### `notebooks._build_mechanism_notebook` — refactor/notebooks/_build_mechanism_notebook.py (509 lines)
 Build ``04_mechanism_and_pipeline.ipynb``.
 
 | kind | signature | location | summary |
@@ -607,9 +607,9 @@ Build ``04_mechanism_and_pipeline.ipynb``.
 | def | `md(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:21 |  |
 | def | `code(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:26 |  |
 | def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:31 |  |
-| def | `main() -> None` | refactor/notebooks/_build_mechanism_notebook.py:502 |  |
+| def | `main() -> None` | refactor/notebooks/_build_mechanism_notebook.py:500 |  |
 
-### `notebooks._build_notebooks` — refactor/notebooks/_build_notebooks.py (2169 lines)
+### `notebooks._build_notebooks` — refactor/notebooks/_build_notebooks.py (2149 lines)
 Programmatically build the two notebooks so we don't hand-edit JSON.
 
 | kind | signature | location | summary |
