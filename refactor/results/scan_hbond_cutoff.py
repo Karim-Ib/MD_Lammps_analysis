@@ -41,6 +41,7 @@ from mdwater import constants
 from mdwater.config import AtomTypes, HBondConfig
 from mdwater.observables.hbond import find_hydrogen_bonds
 from mdwater.observables.hbond_network import (
+    WIRE_DEFINITION_DIRECTED,
     connecting_wire,
     ion_hbond_network,
     wire_oo_distance,
@@ -171,7 +172,8 @@ def main() -> None:
                 a.hbond_network_depth,
                 AtomTypes(hydrogen=a.hydrogen_type, oxygen=a.oxygen_type))
     (a.out / "hbond_cutoff_scan.json").write_text(
-        json.dumps({"source": str(a.hdf5), "rows": rows}, indent=2),
+        json.dumps({"source": str(a.hdf5), "wire_definition": WIRE_DEFINITION_DIRECTED,
+                    "rows": rows}, indent=2),
         encoding="utf-8")
     plot(rows, a.out)
     print(f"wrote {a.out/'hbond_cutoff_scan.json'} and .png")

@@ -50,6 +50,7 @@ from mdwater.ions.recombination import detect_recombination
 from mdwater.ions.tracker import IonFrame, IonTrajectory
 from mdwater.observables.hbond import find_hydrogen_bonds
 from mdwater.observables.hbond_network import (
+    WIRE_DEFINITION_DIRECTED,
     connecting_wire,
     ion_hbond_network,
     proton_jump_analysis,
@@ -553,6 +554,7 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
             "hbond_min_angle_deg": hbond_min_angle,
             "hbond_stride": hbond_stride,
             "hbond_network_depth": hbond_network_depth,
+            "wire_definition": WIRE_DEFINITION_DIRECTED,
             "frames_in_ion_lifetime": int(end),
             "sampled_frames": int(hbf.size),
             "mean_oh_cluster_bonds": oh_cb_m, "mean_oh_cluster_bonds_sem": oh_cb_e,

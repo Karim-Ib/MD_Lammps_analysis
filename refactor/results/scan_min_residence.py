@@ -39,7 +39,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from mdwater.observables.ion_msd import ion_msd_decomposition, jackknife_diffusion
+from mdwater.observables.ion_msd import HOP_LABELLING, ion_msd_decomposition, jackknife_diffusion
 
 SPECIES = (("H3O", "first_h3o", "h3o_pos"), ("OH", "first_oh", "oh_pos"))
 KEYS = ("D_total", "D_vehicular", "D_hop", "D_cross")
@@ -139,6 +139,7 @@ def main() -> None:
 
     res = scan(a.runs, a.values, tuple(a.fit_lag_ps))
     res["timestep_ps"] = a.timestep_ps
+    res["hop_labelling"] = HOP_LABELLING
     (a.out / "min_residence_scan.json").write_text(json.dumps(res, indent=2))
     _figure(res, a.out, a.timestep_ps)
 

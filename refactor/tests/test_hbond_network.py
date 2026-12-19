@@ -7,6 +7,7 @@ from mdwater.observables.hbond_network import (
     committed_identity,
     committed_identity_flags,
     connecting_wire,
+    hop_step_labels,
     ion_hbond_network,
     proton_jump_analysis,
     transition_state_structure,
@@ -59,6 +60,60 @@ def test_connecting_wire_prefers_shorter():
 def test_connecting_wire_disconnected():
     bonds = [_bond(0, 1), _bond(2, 3)]   # two components
     assert connecting_wire(bonds, 0, 3) is None
+
+
+# --- directed wire (FINDINGS F2) -------------------------------------------
+# Index convention: 0 = H3O+ oxygen (source), last = OH- oxygen (target).
+
+def test_wire_against_proton_flow_is_not_a_wire():
+    """H3O+ -> W <- OH-: the OH- donates to W, so no proton can be relayed
+    H3O+ -> OH- along this chain. Only the undirected definition calls it a wire."""
+    bonds = [_bond(0, 1, 10), _bond(2, 1, 11)]
+    assert connecting_wire(bonds, 0, 2) is None
+    assert connecting_wire(bonds, 0, 2, directed=False) == [0, 1, 2]
+
+
+def test_wire_along_proton_flow():
+    bonds = [_bond(0, 1, 10), _bond(1, 2, 11)]
+    assert connecting_wire(bonds, 0, 2) == [0, 1, 2]
+    assert connecting_wire(bonds, 0, 2, directed=False) == [0, 1, 2]
+
+
+def test_reversing_every_bond_kills_directed_wire():
+    reversed_chain = [_bond(b.acceptor_o_idx, b.donor_o_idx, b.hydrogen_idx)
+                      for b in CHAIN]
+    assert connecting_wire(reversed_chain, 0, 4) is None
+    assert connecting_wire(reversed_chain, 0, 4, directed=False) == [0, 1, 2, 3, 4]
+    # ...while the proton could flow the other way.
+    assert connecting_wire(reversed_chain, 4, 0) == [4, 3, 2, 1, 0]
+
+
+def test_directed_wire_skips_misoriented_shortcut():
+    """A shorter chain with one link donated backwards loses to a longer,
+    correctly oriented one."""
+    bonds = [_bond(0, 3, 10), _bond(4, 3, 11),               # 0 -> 3 <- 4
+             _bond(0, 1, 12), _bond(1, 2, 13), _bond(2, 4, 14)]
+    assert connecting_wire(bonds, 0, 4, directed=False) == [0, 3, 4]
+    assert connecting_wire(bonds, 0, 4) == [0, 1, 2, 4]
+
+
+# --- retro hop labelling (FINDINGS F1) --------------------------------------
+
+def test_hop_step_labels_retro():
+    # committed hop 0 -> 2 via a short stay on 1: both steps are hop.
+    raw = np.array([0, 0, 1, 2, 2])
+    com = np.array([0, 0, 0, 2, 2])
+    assert list(hop_step_labels(com, raw)) == [False, False, True, True, False]
+    # rattle 0 -> 1 -> 0: both steps vehicular.
+    raw = np.array([0, 1, 1, 0, 0])
+    com = np.zeros(5, dtype=int)
+    assert not hop_step_labels(com, raw).any()
+    # excursion still open at the segment end stays vehicular.
+    raw = np.array([0, 0, 0, 1, 1])
+    assert not hop_step_labels(np.zeros(5, dtype=int), raw).any()
+    # no de-rattling: hop iff the identity changed.
+    raw = np.array([3, 3, 4, 4, 5])
+    assert list(hop_step_labels(raw, raw)) == [False, False, True, False, True]
 
 
 def test_wire_oo_distance():

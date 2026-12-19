@@ -48,7 +48,7 @@ import matplotlib.pyplot as plt
 
 from mdwater.config import AtomTypes, HBondConfig
 from mdwater.observables.hbond import find_hydrogen_bonds
-from mdwater.observables.hbond_network import connecting_wire
+from mdwater.observables.hbond_network import WIRE_DEFINITION_DIRECTED, connecting_wire
 from mdwater.pbc import minimum_image
 from mdwater.trajectory import Trajectory
 
@@ -191,7 +191,7 @@ def build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float,
                delimiter=",", fmt="%.6g", comments="",
                header=("tau_fs,d_OH,d_OH_err,d_HO,d_HO_err,d_OO,d_OO_err,"
                        "delta,delta_err,frac_oriented,n_links"))
-    res = {"n_events": len(series), "bin_fs": bin_fs,
+    res = {"n_events": len(series), "bin_fs": bin_fs, "wire_definition": WIRE_DEFINITION_DIRECTED,
            "approach_ps": approach_ps, "windows": table, "reference": REFERENCE}
     (out / "proton_position.json").write_text(json.dumps(res, indent=2))
     return res

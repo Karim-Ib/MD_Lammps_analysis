@@ -27,6 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from mdwater.observables.ion_msd import (
+    HOP_LABELLING,
     block_decomposition,
     block_msd_sem,
     ion_msd_decomposition,
@@ -45,6 +46,7 @@ def run(trace: Path, out: Path, n_blocks: int, min_residence: int | None,
     mr = int(z["min_residence"]) if min_residence is None else min_residence
 
     summary: dict = {"timestep_ps": dt, "min_residence": mr, "n_blocks": n_blocks,
+                     "hop_labelling": HOP_LABELLING,
                      "species": {}}
     for sp, idx_key, pos_key in (("H3O", "first_h3o", "h3o_pos"),
                                  ("OH", "first_oh", "oh_pos")):

@@ -24,7 +24,11 @@ Design notes
   the legacy code's 2.9 A wire cutoff.
 * The *connecting wire* is the shortest H-bond path H3O+ -> OH-. It exists only
   when a continuous chain of H-bonds bridges the two ions; its formation and
-  rupture over time is the physically interesting Grotthuss signal.
+  rupture over time is the physically interesting Grotthuss signal. By default
+  the wire is **directed**: every link must be donated in the proton-flow
+  direction (H3O+ donates to the first water, ..., the last water donates to
+  OH-), so it is a path a proton could actually relay along. The undirected
+  variant (``directed=False``) is kept for comparison only.
 """
 from __future__ import annotations
 
@@ -42,12 +46,18 @@ from mdwater.pbc import minimum_image
 # ---------------------------------------------------------------------------
 # Graph helpers
 # ---------------------------------------------------------------------------
-def build_adjacency(bonds: Sequence[HBond]) -> dict[int, set[int]]:
-    """Undirected oxygen adjacency from a list of :class:`HBond`."""
+def build_adjacency(bonds: Sequence[HBond],
+                    directed: bool = False) -> dict[int, set[int]]:
+    """Oxygen adjacency from a list of :class:`HBond`.
+
+    ``directed=False`` (default): undirected, one edge per donor/acceptor pair.
+    ``directed=True``: edges point donor -> acceptor only.
+    """
     adj: dict[int, set[int]] = {}
     for b in bonds:
         adj.setdefault(b.donor_o_idx, set()).add(b.acceptor_o_idx)
-        adj.setdefault(b.acceptor_o_idx, set()).add(b.donor_o_idx)
+        if not directed:
+            adj.setdefault(b.acceptor_o_idx, set()).add(b.donor_o_idx)
     return adj
 
 
@@ -113,19 +123,30 @@ def ion_hbond_network(bonds: Sequence[HBond],
 # ---------------------------------------------------------------------------
 # Grotthuss connecting wire (one frame)
 # ---------------------------------------------------------------------------
+WIRE_DEFINITION_DIRECTED = "directed donor->acceptor H3O+ -> OH-"
+WIRE_DEFINITION_UNDIRECTED = "undirected"
+
+
 def connecting_wire(bonds: Sequence[HBond],
                     source_o: int,
-                    target_o: int) -> list[int] | None:
+                    target_o: int,
+                    directed: bool = True) -> list[int] | None:
     """Shortest H-bond path (list of oxygen indices) ``source_o`` -> ``target_o``.
 
-    Returns ``None`` if the two ions are not connected by a continuous chain of
-    H-bonds in this frame. ``[source_o]`` is returned if source == target.
+    Pass the H3O+ oxygen as ``source_o`` and the OH- oxygen as ``target_o``.
+    With ``directed=True`` (default) every link must be an H-bond donated from
+    the path's earlier oxygen to its later one, i.e. a chain along which the
+    excess proton can be relayed H3O+ -> ... -> OH-. ``directed=False`` accepts
+    links in either direction (the pre-2026-12 definition; comparison only).
+
+    Returns ``None`` if no such chain exists in this frame. ``[source_o]`` is
+    returned if source == target.
     """
     if source_o < 0 or target_o < 0:
         return None
     if source_o == target_o:
         return [source_o]
-    adj = build_adjacency(bonds)
+    adj = build_adjacency(bonds, directed=directed)
     if source_o not in adj:
         return None
 
@@ -394,6 +415,47 @@ def committed_identity_flags(ion_o_index_series: NDArray[np.integer],
             truncated[t] = (end - t) < min_residence
         out[t] = cur
     return out, truncated
+
+
+def hop_step_labels(committed: NDArray[np.integer],
+                    raw: NDArray[np.integer]) -> NDArray[np.bool_]:
+    """Label every step ``i-1 -> i`` of one ion-present segment as hop (True)
+    or vehicular (False), "retro" scheme.
+
+    The label is only a label: callers book each step's displacement at the
+    frame it happens, so hop + vehicular always equals the raw pivot path and
+    ``D_total`` cannot depend on ``min_residence``.
+
+    * committed identity changes in the step -> hop;
+    * raw pivot on the committed pivot at both ends -> vehicular;
+    * otherwise the step belongs to an *excursion* (raw pivot away from the
+      committed one). Its steps are labelled retroactively once it resolves:
+      hop if it ends in a committed change (a hop through a short-lived
+      intermediate A -> B -> C puts both A->B and B->C in the hop channel),
+      vehicular if the raw pivot returns to the committed pivot (a rattle:
+      its steps telescope to ~0). An excursion still open at the segment end
+      stays vehicular (at most ``min_residence`` frames).
+
+    ``raw == committed`` (``min_residence <= 1``) reduces to "hop iff the
+    identity changed".
+    """
+    committed = np.asarray(committed)
+    raw = np.asarray(raw)
+    m = committed.size
+    is_hop = np.zeros(m, dtype=bool)
+    pending: list[int] = []
+    for i in range(1, m):
+        if committed[i] != committed[i - 1]:
+            pending.append(i)
+            is_hop[pending] = True
+            pending = []
+        elif raw[i] == committed[i] and raw[i - 1] == committed[i - 1]:
+            continue
+        else:
+            pending.append(i)
+            if raw[i] == committed[i]:      # back on the pivot: rattle, vehicular
+                pending = []
+    return is_hop
 
 
 def proton_jump_analysis(ion_o_index_series: NDArray[np.integer],

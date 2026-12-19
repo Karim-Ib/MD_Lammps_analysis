@@ -2,8 +2,9 @@
 
 The charge-carrying ion (pivot oxygen) moves two ways: the molecule it lives on
 drifts (**vehicular**), and the charge relocates to a neighbour via proton
-transfer (**hopping / structural / Grotthuss**). Splitting each per-step
-displacement by whether the committed ion identity changed and accumulating,
+transfer (**hopping / structural / Grotthuss**). Labelling each per-step
+displacement hop or vehicular (committed identity change, with excursions
+labelled retroactively -- see ``hop_step_labels``) and accumulating,
 
     R(t) = R_hop(t) + R_veh(t)            (exact, by construction)
 
@@ -45,12 +46,15 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import NDArray
 
-from mdwater.observables.hbond_network import committed_identity
+from mdwater.observables.hbond_network import committed_identity, hop_step_labels
 # The windowed-MSD estimator lives in `observables.msd` so the plain oxygen MSD
 # and this decomposition share one implementation. Re-exported here because
 # callers and tests have always imported it from this module.
 from mdwater.observables.msd import msd_sum_fft
 from mdwater.pbc import minimum_image
+
+#: Provenance tag written next to every decomposition output (FINDINGS F1).
+HOP_LABELLING = "retro"
 
 
 # ---------------------------------------------------------------------------
@@ -219,40 +223,28 @@ def _cumulative_split(committed: NDArray[np.int64],
                       ) -> tuple[NDArray, NDArray, NDArray, int]:
     """Cumulative hop/veh/total displacement over one contiguous present segment.
 
-    ``pos`` is the position of the *raw* pivot oxygen, while the hop/drift split
-    branches on the *de-rattled* ``committed`` identity. During a rattle that
-    ``committed_identity`` filters out, the two disagree: ``committed`` says the
-    ion never left, but ``pos`` has followed the rattle oxygen out and back. The
-    resulting ~2.5 A round trip is not vehicular drift and must not be booked as
-    such. Passing ``raw`` (the un-de-rattled series) lets those steps be
-    identified and skipped, so vehicular displacement only ever accumulates
-    while the trace is genuinely sitting on the committed pivot.
+    ``pos`` is the position of the *raw* pivot oxygen; ``committed`` is the
+    de-rattled identity and ``raw`` the un-de-rattled one (``None`` = same as
+    ``committed``). Every step's minimum-image displacement is booked, in full
+    and at the frame it happens, into exactly one channel chosen by
+    :func:`~mdwater.observables.hbond_network.hop_step_labels` ("retro"
+    labelling). Hence ``r_hop + r_veh`` is the raw unwrapped pivot path at every
+    frame and the total MSD / ``D_total`` are independent of ``min_residence``;
+    only the hop/vehicular split depends on it.
 
-    With ``min_residence <= 1`` nothing is de-rattled, ``raw == committed``, and
-    the behaviour is identical to branching on ``committed`` alone.
+    ``n_hops`` counts committed identity changes.
     """
+    committed = np.asarray(committed)
+    raw = committed if raw is None else np.asarray(raw)
     m = committed.size
-    r_hop = np.zeros((m, 3))
-    r_veh = np.zeros((m, 3))
-    n_hops = 0
+    dr = np.zeros((m, 3))
     for i in range(1, m):
         L = box if box.ndim == 1 else box[i]
-        dr = minimum_image(pos[i] - pos[i - 1], L)
-        if committed[i] != committed[i - 1]:
-            r_hop[i] = r_hop[i - 1] + dr
-            r_veh[i] = r_veh[i - 1]
-            n_hops += 1
-        elif raw is None or (raw[i] == raw[i - 1] == committed[i]):
-            r_veh[i] = r_veh[i - 1] + dr
-            r_hop[i] = r_hop[i - 1]
-        else:
-            # Inside a filtered rattle: `pos` is on an oxygen the committed
-            # picture says the ion never occupied. Carry both channels forward
-            # rather than attributing the excursion to drift. (The committed
-            # pivot's own drift over those few frames is ~1e-3 A and is the
-            # error this approximation makes.)
-            r_veh[i] = r_veh[i - 1]
-            r_hop[i] = r_hop[i - 1]
+        dr[i] = minimum_image(pos[i] - pos[i - 1], L)
+    is_hop = hop_step_labels(committed, raw)
+    r_hop = np.cumsum(np.where(is_hop[:, None], dr, 0.0), axis=0)
+    r_veh = np.cumsum(np.where(is_hop[:, None], 0.0, dr), axis=0)
+    n_hops = int(np.count_nonzero(committed[1:] != committed[:-1]))
     return r_hop + r_veh, r_hop, r_veh, n_hops
 
 

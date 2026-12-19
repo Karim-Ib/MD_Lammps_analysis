@@ -54,7 +54,8 @@ import matplotlib.pyplot as plt
 
 from mdwater.config import AtomTypes, HBondConfig
 from mdwater.observables.hbond import find_hydrogen_bonds
-from mdwater.observables.hbond_network import connecting_wire, wire_bond_distances
+from mdwater.observables.hbond_network import (WIRE_DEFINITION_DIRECTED, connecting_wire,
+                                               wire_bond_distances)
 from mdwater.pbc import minimum_image
 from mdwater.stats import block_average
 from mdwater.trajectory import Trajectory
@@ -277,6 +278,7 @@ def run(args) -> dict:
         "recomb_frame": args.recomb_frame,
         "timestep_ps": dt,
         "hbond_cutoff_ang": args.hbond_cutoff,
+        "wire_definition": WIRE_DEFINITION_DIRECTED,
         "n_wire_episodes": len(episodes),
         "length_control_reference_median_oo_by_n_oxy":
             {str(k): round(v, 4) for k, v in sorted(reference.items())},

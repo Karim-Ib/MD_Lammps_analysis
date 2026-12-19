@@ -116,13 +116,13 @@ def test_save_load_roundtrip(tmp_path):
     assert np.allclose((acc + back).s_hop, 2 * acc.s_hop)
 
 
-def test_rattle_does_not_leak_into_vehicular_msd():
-    """A filtered rattle must be invisible to the vehicular channel.
+def test_rattle_telescopes_and_never_reaches_hop_channel():
+    """A filtered rattle (A -> B -> A within min_residence) is booked in place.
 
-    The identity flips to a neighbour and back well within `min_residence`, so
-    `committed_identity` filters it out entirely -- but the stored position
-    follows the rattle oxygen out and back. Booking that ~2.5 A round trip as
-    drift is what `_cumulative_split` must not do.
+    Retro labelling (FINDINGS F1): the excursion returns to the committed
+    pivot, so its steps are vehicular; they telescope, so after the rattle the
+    vehicular displacement equals that of the rattle-free trajectory exactly,
+    the hop channel stays empty, and r_tot is the raw pivot path throughout.
     """
     T = 200
     box = np.array([1000.0] * 3)
@@ -130,45 +130,109 @@ def test_rattle_does_not_leak_into_vehicular_msd():
 
     drift = np.cumsum(rng.standard_normal((T, 3)) * 0.01, axis=0)
     idx_clean = np.zeros(T, dtype=int)
-    pos_clean = drift.copy()
-
-    # Insert a 3-frame excursion to a neighbour 2.5 A away (min_residence=20
-    # filters it, so the committed identity never changes).
     idx_rattle = idx_clean.copy()
-    pos_rattle = pos_clean.copy()
+    pos_rattle = drift.copy()
     for t in (100, 101, 102):
         idx_rattle[t] = 1
         pos_rattle[t] = drift[t] + np.array([2.5, 0.0, 0.0])
 
-    kw = dict(box=box, timestep_ps=1.0, min_residence=20)
-    clean = ion_msd_decomposition(idx_clean, pos_clean, **kw)
-    rattled = ion_msd_decomposition(idx_rattle, pos_rattle, **kw)
-
-    # The rattle is filtered, so no hop is committed in either case.
-    assert clean.n_hops == 0 and rattled.n_hops == 0
-
     committed = committed_identity(idx_rattle, 20)
     assert np.all(committed == 0)               # the rattle really is filtered
 
-    # Reference: the same drift with no rattle inserted at all.
-    _, _, r_veh_ref, _ = _cumulative_split(idx_clean, pos_clean, box,
-                                           raw=idx_clean)
-    # Old behaviour -- branch on `committed` alone, so the excursion lands in
-    # the vehicular channel. Kept as the control the fix has to beat.
-    _, _, r_veh_old, _ = _cumulative_split(committed, pos_rattle, box)
-    _, _, r_veh_new, _ = _cumulative_split(committed, pos_rattle, box,
-                                           raw=idx_rattle)
-    # The 2.5 A round trip lands in full in the old vehicular displacement...
-    assert np.abs(r_veh_old - r_veh_ref).max() > 2.0
-    # ...and is absent from the new one, whose only deviation from the
-    # rattle-free reference is the drift over the 3 skipped frames.
-    assert np.abs(r_veh_new - r_veh_ref).max() < 0.05
+    _, _, r_veh_ref, _ = _cumulative_split(idx_clean, drift, box)
+    r_tot, r_hop, r_veh, n_hops = _cumulative_split(committed, pos_rattle, box,
+                                                    raw=idx_rattle)
+    assert n_hops == 0
+    assert np.allclose(r_hop, 0.0)
+    assert np.allclose(r_tot, pos_rattle - pos_rattle[0])
+    outside = np.r_[0:100, 103:T]
+    assert np.allclose(r_veh[outside], r_veh_ref[outside], atol=1e-12)
 
-    # End to end: the vehicular MSD now matches the un-rattled trajectory to
-    # within that same small drift, instead of being contaminated by ~6 A^2.
-    m = (clean.n > 0) & (rattled.n > 0)
-    contamination = np.abs(clean.msd_veh[m] - rattled.msd_veh[m]).max()
-    assert contamination < 0.05
+
+def _shell_walk(T, mr_max, box, seed):
+    """Pivot-oxygen walk with committed hops, rattles and hops through a
+    short-lived intermediate; each new site is one 2.5 A shell from the last.
+    Returns (idx, wrapped positions, unwrapped positions)."""
+    rng = np.random.default_rng(seed)
+    idx = np.zeros(T, dtype=int)
+    unwrapped = np.zeros((T, 3))
+    site, site_pos, next_id = 0, np.zeros(3), 1
+    t = 1
+
+    def shell():
+        v = rng.standard_normal(3)
+        return 2.5 * v / np.linalg.norm(v)
+
+    while t < T:
+        site_pos = site_pos + rng.standard_normal(3) * 0.03      # vehicular drift
+        r = rng.random()
+        if r < 0.03:                                             # rattle
+            k = int(rng.integers(1, mr_max))
+            nb = site_pos + shell()
+            for _ in range(k):
+                if t >= T:
+                    break
+                idx[t], unwrapped[t] = next_id, nb
+                t += 1
+            next_id += 1
+            continue
+        if r < 0.06:                                             # committed hop,
+            if rng.random() < 0.5:                               # maybe via B
+                k = int(rng.integers(1, mr_max))
+                mid = site_pos + shell()
+                for _ in range(k):
+                    if t >= T:
+                        break
+                    idx[t], unwrapped[t] = next_id, mid
+                    t += 1
+                next_id += 1
+                site_pos = mid
+            site, site_pos = next_id, site_pos + shell()
+            next_id += 1
+        if t < T:
+            idx[t], unwrapped[t] = site, site_pos
+            t += 1
+    return idx, np.mod(unwrapped, box), unwrapped
+
+
+@pytest.mark.parametrize("mr", [1, 5, 20, 80])
+def test_total_displacement_and_msd_invariant_under_min_residence(mr):
+    """D_total is a property of the trajectory, not of the hop labels.
+
+    For every min_residence, r_hop + r_veh must reproduce the unwrapped raw
+    pivot path at every frame (also across periodic boundaries), so the total
+    MSD accumulator equals the plain windowed MSD of that path. Regression
+    test for FINDINGS F1 (the f7e76dd split dropped excursion steps).
+    """
+    box = np.array([12.0, 12.0, 12.0])
+    idx, pos, unwrapped = _shell_walk(3000, 100, box, seed=5)
+    ref = unwrapped - unwrapped[0]
+    committed = committed_identity(idx, mr)
+    r_tot, r_hop, r_veh, _ = _cumulative_split(committed, pos, box, raw=idx)
+    assert np.allclose(r_tot, ref, atol=1e-9)
+    assert np.allclose(r_hop + r_veh, ref, atol=1e-9)
+
+    acc = ion_msd_decomposition(idx, pos, box, timestep_ps=1.0, min_residence=mr)
+    s_ref, n_ref = msd_sum_fft(ref)
+    assert np.allclose(acc.n, n_ref)
+    assert np.allclose(acc.s_tot, s_ref, rtol=1e-9, atol=1e-6)
+
+
+def test_hop_through_intermediate_is_all_hop():
+    """A -> B (shorter than min_residence) -> C is one committed hop whose full
+    two-shell relocation (5.0 A) lands in the hop channel, none in vehicular."""
+    idx = np.array([0, 0, 0, 1, 2, 2, 2, 2])
+    pos = np.zeros((8, 3))
+    pos[3] = [2.5, 0, 0]
+    pos[4:] = [5.0, 0, 0]
+    box = np.array([100.0] * 3)
+    committed = committed_identity(idx, 3)
+    assert list(committed) == [0, 0, 0, 0, 2, 2, 2, 2]
+    r_tot, r_hop, r_veh, n_hops = _cumulative_split(committed, pos, box, raw=idx)
+    assert n_hops == 1
+    assert np.allclose(r_hop[-1], [5.0, 0, 0])
+    assert np.allclose(r_veh, 0.0)
+    assert np.allclose(r_tot[-1], [5.0, 0, 0])
 
 
 def test_pure_hopping_is_not_vehicular():
