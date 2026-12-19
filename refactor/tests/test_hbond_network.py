@@ -97,6 +97,39 @@ def test_directed_wire_skips_misoriented_shortcut():
     assert connecting_wire(bonds, 0, 4) == [0, 1, 2, 4]
 
 
+# --- proton_jump_analysis with retro labelling (FINDINGS F3) ---------------
+
+def test_jump_through_intermediate_is_one_full_hop():
+    """A A B C C C C, mr=3: one committed hop whose whole 5 A relocation is
+    jump displacement, so the jump fraction of the net displacement is 1."""
+    idx = np.array([0, 0, 1, 2, 2, 2, 2])
+    pos = np.zeros((7, 3))
+    pos[2] = [2.5, 0, 0]
+    pos[3:] = [5.0, 0, 0]
+    res = proton_jump_analysis(idx, pos, np.array([100.0] * 3), min_residence=3)
+    assert res.n_jumps == 1
+    assert list(res.jump_frames) == [3]
+    assert res.jump_displacements[0] == pytest.approx(5.0)
+    assert np.allclose(res.R_jump, [5.0, 0, 0])
+    assert np.allclose(res.R_vehicular, 0.0)
+    assert res.jump_contribution == pytest.approx(1.0)
+
+
+def test_jump_vector_matches_ion_msd_hop_channel():
+    """proton_jump_analysis and the ion-MSD split must agree on the hop
+    displacement of the same trajectory (same labelling, same steps)."""
+    from mdwater.observables.ion_msd import _cumulative_split
+    from tests.test_ion_msd import _shell_walk
+    box = np.array([12.0] * 3)
+    idx, pos, unwrapped = _shell_walk(3000, 100, box, seed=7)
+    for mr in (1, 20, 80):
+        res = proton_jump_analysis(idx, pos, box, min_residence=mr)
+        _, r_hop, _, n_hops = _cumulative_split(committed_identity(idx, mr), pos, box, raw=idx)
+        assert res.n_jumps == n_hops
+        assert np.allclose(res.R_jump, r_hop[-1], atol=1e-9)
+        assert np.allclose(res.R_total, unwrapped[-1] - unwrapped[0], atol=1e-9)
+
+
 # --- retro hop labelling (FINDINGS F1) --------------------------------------
 
 def test_hop_step_labels_retro():

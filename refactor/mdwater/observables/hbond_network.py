@@ -370,12 +370,12 @@ def committed_identity(ion_o_index_series: NDArray[np.integer],
     are flagged in the companion mask from :func:`committed_identity_flags`
     because they rest on fewer frames of evidence than a full window.
 
-    Known limitation: a multi-step hop through a short-lived intermediate
-    (0 -> 1 for a few frames -> 2, with the stay on 1 below ``min_residence``)
-    commits as a single 0 -> 2 transition, so the recorded hop displacement is
-    one frame of pivot motion rather than the full two-shell relocation.
-    Committing to each intermediate under a reduced threshold is a design
-    decision, not a bug fix, and is deliberately left open.
+    A multi-step hop through a short-lived intermediate (0 -> 1 for a few
+    frames -> 2, with the stay on 1 below ``min_residence``) commits as a single
+    0 -> 2 transition: it is *counted* as one hop. Its displacement is handled
+    by :func:`hop_step_labels`, which books both steps as hop, so consumers
+    that use it (``proton_jump_analysis``, ``ion_msd``) see the full two-shell
+    relocation.
     """
     out, _ = committed_identity_flags(ion_o_index_series, min_residence)
     return out
@@ -475,11 +475,17 @@ def proton_jump_analysis(ion_o_index_series: NDArray[np.integer],
     min_residence : frames a new identity must persist to count as a committed
         hop (de-rattle threshold). ``1`` counts every flip.
 
+    Steps are labelled with :func:`hop_step_labels` (retro scheme), so a hop
+    through a short-lived intermediate contributes its whole relocation to
+    ``R_jump``; ``jump_displacements`` is the length of each committed hop's
+    summed hop-labelled steps (one step for a direct hop).
+
     Returns
     -------
     ProtonJumpResult.
     """
-    committed = committed_identity(ion_o_index_series, min_residence)
+    idx = np.asarray(ion_o_index_series, dtype=np.int64)
+    committed = committed_identity(idx, min_residence)
     pos = np.asarray(ion_positions, dtype=np.float64)
     box = np.asarray(box, dtype=np.float64)
     T = committed.size
@@ -489,17 +495,32 @@ def proton_jump_analysis(ion_o_index_series: NDArray[np.integer],
     R_total = np.zeros(3)
     R_jump = np.zeros(3)
     n_steps = 0
-    for t in range(1, T):
-        if committed[t] < 0 or committed[t - 1] < 0:
+    present = committed >= 0
+    t = 0
+    while t < T:                         # contiguous ion-present segments
+        if not present[t]:
+            t += 1
             continue
-        L = box if box.ndim == 1 else box[t]
-        disp = minimum_image(pos[t] - pos[t - 1], L)
-        R_total += disp
-        n_steps += 1
-        if committed[t] != committed[t - 1]:
-            jump_frames.append(t)
-            jump_d.append(float(np.linalg.norm(disp)))
-            R_jump += disp
+        a = t
+        while t < T and present[t]:
+            t += 1
+        b = t
+        # Retro labelling (FINDINGS F1/F3): a hop through a short-lived
+        # intermediate books every step of the relocation as hop.
+        is_hop = hop_step_labels(committed[a:b], idx[a:b])
+        hop_vec = np.zeros(3)
+        for i in range(a + 1, b):
+            L = box if box.ndim == 1 else box[i]
+            disp = minimum_image(pos[i] - pos[i - 1], L)
+            R_total += disp
+            n_steps += 1
+            if is_hop[i - a]:
+                R_jump += disp
+                hop_vec += disp
+                if committed[i] != committed[i - 1]:
+                    jump_frames.append(i)
+                    jump_d.append(float(np.linalg.norm(hop_vec)))
+                    hop_vec = np.zeros(3)
 
     return ProtonJumpResult(
         committed_index=committed,

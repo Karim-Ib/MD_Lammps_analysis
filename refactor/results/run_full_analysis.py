@@ -87,6 +87,25 @@ def _oxygen_D_error(oxy, box, cfg, n_blocks=8):
     return err
 
 
+def paired_ion_separation(ion_oxy: dict, paired: list[int],
+                          first_oh: np.ndarray, first_h3o: np.ndarray) -> np.ndarray:
+    """OH-...H3O+ minimum-image distance on each frame in ``paired``.
+
+    ``ion_oxy[t] = (oxygen_positions, box)`` holds each sampled frame's own box;
+    under NPT the minimum image must use that per-frame box (FINDINGS F4: a
+    single reference box mis-images pairs that straddle a face).
+    """
+    oh_pos = np.empty((len(paired), 3))
+    h3_pos = np.empty((len(paired), 3))
+    boxes = np.empty((len(paired), 3))
+    for k, t in enumerate(paired):
+        O_t, box_t = ion_oxy[t]
+        oh_pos[k] = O_t[first_oh[t]]
+        h3_pos[k] = O_t[first_h3o[t]]
+        boxes[k] = box_t
+    return ion_pair_distance(oh_pos, h3_pos, boxes)
+
+
 def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
@@ -311,14 +330,7 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
     ion_dist_info = {"n_pair_frames": 0}
     paired = [t for t in sorted(ion_oxy) if first_oh[t] >= 0 and first_h3o[t] >= 0]
     if paired:
-        oh_pos = np.full((len(paired), 3), np.nan)
-        h3_pos = np.full((len(paired), 3), np.nan)
-        box_ref = ion_oxy[paired[0]][1]
-        for k, t in enumerate(paired):
-            O_t, _ = ion_oxy[t]
-            oh_pos[k] = O_t[first_oh[t]]
-            h3_pos[k] = O_t[first_h3o[t]]
-        dist = ion_pair_distance(oh_pos, h3_pos, box_ref)
+        dist = paired_ion_separation(ion_oxy, paired, first_oh, first_h3o)
         np.savetxt(out / "ion_pair_distance.csv",
                    np.column_stack([np.array(paired), np.array(paired) * timestep_ps, dist]),
                    delimiter=",", header="frame,t_ps,oh_h3o_distance_ang", comments="", fmt="%.6g")
