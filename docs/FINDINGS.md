@@ -49,6 +49,8 @@ up to 24 Å; intermediate hop 2.5 Å instead of 5.0). Repro re-run: package outp
 the "retro" column (H3O+ D_tot 0.8275 at mr 1/20/80/320; mr=20: D_veh 0.2082, D_hop 0.6777,
 D_cross −0.0585). Pre-fix output kept as `F1_ion_msd_displacement_leak.f7e76dd.out`.
 Replaced test: `test_rattle_does_not_leak_into_vehicular_msd` encoded the dropped-step design.
+Outputs regenerated 2026-12-19 (H3O+ pooled D_cross −0.0863 → −0.0585 ± 0.0792; only runs 2 and 4
+changed, the runs with intermediate hops at mr=20; OH- unchanged; s_tot bit-identical in every run).
 
 **Where:** `refactor/mdwater/observables/ion_msd.py:219` `_cumulative_split`, "filtered rattle" branch
 (added in f7e76dd as P0-2).

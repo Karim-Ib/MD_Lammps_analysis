@@ -61,10 +61,10 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 | script | role | reads → writes | pitfalls |
 |---|---|---|---|
 | `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, figures | F4 constant box; F5 window; F13 trace only with H-bond stage |
-| `decompose_ion_msd.py` | ion-MSD decomposition + block jackknife per run | ion_trace.npz → msd_decomp_*.{npz,csv,png}, msd_decomposition_summary.json | inherits F1 |
+| `decompose_ion_msd.py` | ion-MSD decomposition + block jackknife per run | ion_trace.npz → msd_decomp_*.{npz,csv,png}, msd_decomposition_summary.json | per-run default fit window is 1–5 % of the run (differs per run); the ensemble uses 1–5 ps |
 | `run_ensemble.py` | orchestrates convert → analyze → decompose → wire compression per run; stages skipped if output exists | Z:/…/trjwater.lammpstrj → outputs_ensemble/<run>/ | skip-if-exists means code fixes do **not** propagate; `--force` also re-converts the HDF5 — delete the stage outputs instead |
 | `ensemble_aggregate.py` | across-run jackknife pooling, Kaplan-Meier survival | per-run summary/CSVs → ensemble_overview.json, ensemble_*.csv | pools wire_present_fraction (F2), hop_contribution (F3/F14) |
-| `aggregate_msd_decomposition.py` | sums per-run accumulators | msd_decomp_*.npz → ensemble_msd_decomp_* | inherits F1 |
+| `aggregate_msd_decomposition.py` | sums per-run accumulators | msd_decomp_*.npz → ensemble_msd_decomp_* | `rglob`s `--root`: any copy of msd_decomp_*.npz below it is pooled (keep backups elsewhere) |
 | `scan_min_residence.py` | sensitivity of the split to min_residence | ion_trace.npz → min_residence_scan.json | D_total invariant by construction (true since the F1 fix; was false at f7e76dd) |
 | `scan_hbond_cutoff.py` | wire statistics vs O-O cutoff | HDF5 + ion re-tracking | inherits F2 |
 | `analyze_wire_compression.py`, `link_resolved_compression.py`, `ensemble_compression.py`, `proton_position.py`, `visualize_recombination.py` | pre-recombination wire geometry, per link, event-aligned; animation | HDF5 + ion_trace.npz (+ ion_pair_distance.csv) | inherit F2; ensemble_compression inherits F4 |

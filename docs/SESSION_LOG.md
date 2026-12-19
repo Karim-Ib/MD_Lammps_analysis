@@ -16,3 +16,4 @@ verified against f7e76dd, 2026-12-19
   skills session-start / session-end / reindex / audit. Next: implement F1 + F2 fixes with regression tests.
 - Implemented F1 (retro `hop_step_labels` + conserving `_cumulative_split`) and F2 (`connecting_wire` directed default)
   + provenance keys; 10 new/rewritten regression tests (fail on f7e76dd); suite 177 passed. Outputs not regenerated.
+- Committed 3c69ae5 (docs/workflow) + 45ebe7e (F1/F2); regenerated decomposition outputs: H3O+ D_cross −0.0863 → −0.0585 ± 0.0792.

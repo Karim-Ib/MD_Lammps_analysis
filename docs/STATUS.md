@@ -13,13 +13,10 @@ verified against f7e76dd, 2026-12-19
   Kaplan–Meier recombination survival; wire-compression and link-resolved analyses.
 
 ## Open — suggested order
-1. **F1 fixed in code (retro, working tree, 2026-12-19)** — regenerate: `decompose_ion_msd` →
-   `aggregate_msd_decomposition` → `scan_min_residence` (seconds; reads existing ion_trace.npz).
-   Expected from the repro: H3O+ D_cross −0.086 → −0.0585, D_veh 0.2173 → 0.2082, D_hop 0.6965 → 0.6777.
-2. **F2 fixed in code (directed, working tree, 2026-12-19)** — regenerate wire statistics
+1. **F1 done** (retro, commit 45ebe7e; decomposition outputs regenerated 2026-12-19, see table below).
+2. **F2 fixed in code (directed, commit 45ebe7e)** — regenerate wire statistics
    (run_full_analysis H-bond stage; hours per run, reads HDF5 on Z:) and the compression
    pipeline (analyze_wire_compression, link_resolved_compression, ensemble_compression, proton_position).
-   Commit the F1/F2 code first so outputs can cite a commit.
 3. F4 per-frame box for ion-pair distance; re-run `ensemble_compression` approach curve.
 4. F3 attribution (one-line change: use `hop_step_labels` in `proton_jump_analysis`) and F14: report D_hop/D_total as the mechanism fraction.
 5. F5 window/lifetime fix, F13 trace outside the H-bond block (cheap, latent).
@@ -36,10 +33,14 @@ verified against f7e76dd, 2026-12-19
 |---|---|---|
 | `results/outputs*/neutral_run_*/summary.json` | 2026-07-25/26 | pre-f7e76dd: no `ion_ever_present`; OH- commits differ by the tail rule (run_1 97 vs 98); wire stats undirected (F2); ion distance constant box (F4) |
 | `results/outputs*/neutral_run_*/ion_trace.npz` | 2026-07-25/26 | lowest-index reducer (no `tracking` key); contamination measured ~1e-5 → usable as is |
-| `msd_decomp_*`, `ensemble/ensemble_msd_decomp_*`, `ensemble/min_residence_scan.json` | 2026-07-26 | old labelling (F1); scan predates the current code, its "D_total invariant" row says nothing about current code |
 | `ensemble/ensemble_overview.json` wire/hop scalars | 2026-07-26 | F2, F3, F14 |
 | `ensemble/ensemble_compression*`, `link_resolved_*`, `proton_position*` | 2026-07-26 | F2 (wire set), F4 (approach distance) |
 | Memory notes `n608-ensemble-results`, `wire-compression-result` | 2026-07-26 | quote the numbers above; treat as provisional |
+
+Regenerated 2026-12-19 at 45ebe7e (retro, `hop_labelling` key): per-run `msd_decomp_*` (runs 0–4),
+`ensemble/ensemble_msd_decomp_*`, `ensemble_summary.json`, `min_residence_scan.*`. H3O+ pooled: D_tot 0.8275 ± 0.2110 =
+veh 0.2082 ± 0.0175 + hop 0.6777 ± 0.1522 + cross −0.0585 ± 0.0792 Å²/ps; OH- unchanged (0.3068 / 0.1636 / 0.1710 / −0.0278).
+Pre-fix copies: `results/outputs/pre_F1_fix_f7e76dd/` (kept outside `outputs_ensemble/`: the aggregator globs recursively).
 
 Not stale: oxygen D (0.3181 ± 0.0091 Å²/ps), RDFs, recombination times / KM survival
 (F4–F5 do not touch them; P1 adds ≤ 0.5 ps).
