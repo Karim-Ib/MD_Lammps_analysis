@@ -300,10 +300,15 @@ so $D_\\mathrm{total} = D_\\mathrm{veh} + D_\\mathrm{hop} + D_\\mathrm{cross}$ e
 Pooling several runs upgrades the error from a within-run block jackknife
 (correlated blocks, mild underestimate) to a **leave-one-run-out** jackknife.
 
-Caveat that does not go away with more runs: the hop/vehicular split rests on a
-*discrete* pivot-oxygen charge coordinate and a `min_residence` de-rattling
-threshold. Scan that threshold before trusting $D_\\mathrm{hop}$ — a continuous
-charge coordinate (mCEC) removes the ambiguity entirely."""),
+Steps are booked with **retro labelling** (every step once, as hop or vehicular;
+`04_mechanism_and_pipeline.ipynb` §2), so $D_\\mathrm{total}$ is exactly independent
+of the `min_residence` de-rattling threshold and only the *split* between channels
+moves — the scan below shows how much. The mechanism is reported as
+`hop_fraction` $= D_\\mathrm{hop}/D_\\mathrm{total}$ with a jackknife error.
+
+Caveat that does not go away with more runs: the split rests on a *discrete*
+pivot-oxygen charge coordinate; a continuous charge coordinate (mCEC) would remove
+the threshold altogether."""),
 
     code("""
 dec_files = sorted(ENS.glob("ensemble_msd_decomp_*.csv")) if ENS.exists() else []
@@ -328,8 +333,24 @@ else:
         ax.set_title(f"{sp}: mechanism decomposition"); ax.legend(fontsize=8)
     plt.show()
 
-for f in sorted(ENS.glob("*decomp*summary*.json")) if ENS.exists() else []:
-    print(f.name); print(json.dumps(load_json(f), indent=2)[:1500])
+summ_dec = load_json(ENS / "ensemble_summary.json") if ENS.exists() else None
+if summ_dec:
+    keys = ["D_total", "D_vehicular", "D_hop", "D_cross", "hop_fraction"]
+    print(f"{'':6}" + "".join(f"{k:>20}" for k in keys))
+    for sp in ("H3O", "OH"):
+        d = summ_dec.get(sp)
+        if d:
+            print(f"{sp:6}" + "".join(
+                f"{d[k]['value']:>11.4f} ± {d[k]['error']:<6.4f}" if k in d else f"{'—':>20}"
+                for k in keys))
+    print(f"\\nfit window {summ_dec['H3O']['fit_lag_ps']} ps; errors: {summ_dec['H3O']['error_method']}; "
+          f"Å²/ps (fractions dimensionless)")
+
+scan_png = ENS / "min_residence_scan.png"
+if scan_png.exists():
+    from IPython.display import Image, display
+    print("\\nmin_residence scan (D_total flat by construction; split moves):")
+    display(Image(filename=str(scan_png)))
 """),
 
     md("""## 7. Pre-recombination wire compression
@@ -343,7 +364,8 @@ Per run, the reactive episode is ranked against that run's own non-reactive wire
 episodes.
 
 With several runs this stops being an n=1 anecdote: each run contributes one
-independent reactive episode."""),
+independent reactive episode. Wires are the **directed** H₃O⁺ → OH⁻ relay paths
+(FINDINGS F2); with only 4 events, treat the per-run p-values as weak evidence."""),
 
     code("""
 rows = []
@@ -401,7 +423,8 @@ if summ:
     print("  • NPT runs; this NNP equilibrates near 0.90 g/cm³, not 0.997")
     print("  • no Yeh–Hummer finite-size correction on D")
     print("  • wire statistics are conditional on the 2.85 Å H-bond cutoff")
-    print("  • hop/vehicular split depends on the de-rattle min_residence threshold")
+    print("  • the hop/vehicular split (not D_total) depends on the de-rattle min_residence threshold")
+    print("  • Grotthuss wires are directed donor->acceptor paths H3O+ -> OH- (FINDINGS F2)")
 else:
     print("No ensemble summary yet.")
 """),

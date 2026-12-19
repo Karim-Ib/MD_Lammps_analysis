@@ -326,9 +326,11 @@ class ProtonJumpResult:
     flips (proton rattling) are filtered out first. The ion's net displacement
     over its lifetime is split into the summed hop-vector ``R_jump`` and the
     remaining vehicular part ``R_vehicular = R_total - R_jump``. The jump
-    *contribution* is the projection of ``R_jump`` onto the net displacement,
-    so jump + vehicular contributions sum to 1 -- a physically standard way to
-    say "what fraction of the ion's net travel was carried by proton transfer".
+    *contribution* is the projection of ``R_jump`` onto the net displacement
+    (jump + vehicular = 1). It describes this one realisation only and is
+    ill-conditioned when the net displacement is short (FINDINGS F14); the
+    mechanism fraction is ``hop_fraction`` = D_hop/D_total from
+    :func:`mdwater.observables.ion_msd.jackknife_diffusion`.
     """
     committed_index: NDArray[np.int64]      # (T,) de-rattled ion oxygen identity
     jump_frames: NDArray[np.int64]          # frames of committed identity changes

@@ -23,7 +23,7 @@ refactor/                    the live code (installable package "mdwater", py>=3
     plotting.py              presentation only; never imports Trajectory
   results/                   drivers (scripts, imported as `results.<name>`), outputs*/ are gitignored data
   tests/                     pytest suite (167 tests), synthetic fixtures in conftest.py
-  notebooks/                 01 tutorial, 02 test-suite walkthrough, 03 ensemble evaluation; _build_*.py generate them
+  notebooks/                 01 tutorial, 02 test-suite walkthrough, 03 ensemble evaluation, 04 mechanism + pipeline; _build_*.py generate them
 src/ hist/ testing/          LEGACY pre-refactor code. Frozen, superseded. Do not edit or import.
 docs/                        this documentation; docs/generated/ is machine-written by docs/tools/gen_index.py
 ```

@@ -32,3 +32,12 @@ verified against f7e76dd, 2026-12-19
 - F13: ion_trace.npz written without the H-bond stage (end-to-end synthetic test).
 - 6 new tests (fail on pre-fix code); suite 187 passed. Re-ran per-run decomposition + ensemble aggregation.
 - Next: C-level hygiene (F6–F11, F15–F19) or physics follow-ups (STATUS 7–9).
+
+## 2026-12-19 (cont.) — user-facing docs and notebooks
+- Root README: banner pointing to refactor/mdwater (legacy text kept below). REPORT.md marked historical (2026-08-01).
+- refactor/README: track_continuous, §6.9.6 hbond_network, §6.9.7 ion_msd, §10 production pipeline (commands, traps,
+  reading outputs), §11 audit fixes F1–F14; test table regenerated (187); notebook tour incl. 03/04.
+- New notebooks/_build_mechanism_notebook.py → 04_mechanism_and_pipeline.ipynb (synthetic hand-checkable cases,
+  tiny end-to-end pipeline run, real outputs if present). 03 shows hop_fraction + min_residence scan.
+- 02 walkthrough asserted the pre-f7e76dd "pure water recombines at t=0" — corrected. All 4 notebooks executed clean.
+- ProtonJumpResult docstring no longer calls jump_contribution a mechanism measure (F14).

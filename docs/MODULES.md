@@ -72,12 +72,14 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 | `make_subset.py` | first N frames of a dump | — | — |
 
 ## notebooks/
-`_build_notebooks.py` / `_build_ensemble_notebook.py` generate `01_tutorial`, `02_test_suite_walkthrough`,
-`03_ensemble_evaluation` (code lives in strings, so the call graph does not see it; the
-`.ipynb` imports are indexed in IMPORTS.md).
+`_build_notebooks.py` (01, 02), `_build_ensemble_notebook.py` (03), `_build_mechanism_notebook.py` (04
+mechanism + pipeline) generate the notebooks (code lives in strings, so the call graph does not see it; the
+`.ipynb` imports are indexed in IMPORTS.md). After editing a builder: run it, then
+`jupyter nbconvert --to notebook --execute --inplace <nb>.ipynb` (all four executed clean 2026-12-19;
+02 = 64 PASS). 03 and 04 §7 read `results/outputs_ensemble/` and degrade gracefully if absent.
 
 ## tests/
-167 tests; synthetic fixtures (`conftest.py` builds water boxes). Import-based coverage map in
+187 tests; synthetic fixtures (`conftest.py` builds water boxes). Import-based coverage map in
 `generated/IMPORTS.md`: no direct tests for `geometry.distances`, `geometry.neighbors`,
 `observables.ion_distance`, `logging_utils`. D_total invariance (F1), directed wires (F2), intermediate-hop jumps (F3) and NPT ion
 distance (F4) are tested since 2026-12-19.

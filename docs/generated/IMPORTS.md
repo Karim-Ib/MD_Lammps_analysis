@@ -34,6 +34,7 @@ graph LR
   n6 --> n3
   n6 --> n4
   n6 --> n5
+  n6 --> n7
   n7 --> n0
   n7 --> n2
   n7 --> n3
@@ -84,7 +85,9 @@ graph LR
 | `notebooks.01_tutorial` | `mdwater`, `mdwater.config`, `mdwater.constants`, `mdwater.errors`, `mdwater.geometry`, `mdwater.geometry.com`, `mdwater.geometry.distances`, `mdwater.geometry.neighbors`, `mdwater.io.hdf5_backend`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.ions`, `mdwater.ions.displacement`, `mdwater.ions.recombination`, `mdwater.ions.tracker`, `mdwater.observables`, `mdwater.observables.hbond`, `mdwater.observables.ion_distance`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.observables.rotational`, `mdwater.pbc`, `mdwater.plotting`, `mdwater.species`, `mdwater.trajectory`, `mdwater.water_box`, `mdwater.water_box.generator` |
 | `notebooks.02_test_suite_walkthrough` | `mdwater`, `mdwater.config`, `mdwater.errors`, `mdwater.geometry.com`, `mdwater.geometry.neighbors`, `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.ions`, `mdwater.ions.recombination`, `mdwater.ions.tracker`, `mdwater.observables`, `mdwater.observables.hbond`, `mdwater.observables.ion_distance`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.pbc`, `mdwater.species`, `mdwater.trajectory`, `mdwater.water_box`, `mdwater.water_box.generator` |
 | `notebooks.03_ensemble_evaluation` | — |
+| `notebooks.04_mechanism_and_pipeline` | `mdwater`, `mdwater.config`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.observables.ion_msd`, `results.decompose_ion_msd`, `results.run_full_analysis` |
 | `notebooks._build_ensemble_notebook` | — |
+| `notebooks._build_mechanism_notebook` | — |
 | `notebooks._build_notebooks` | — |
 | `results.aggregate_msd_decomposition` | `mdwater.observables.ion_msd`, `mdwater.plotting` |
 | `results.analyze_wire_compression` | `mdwater.config`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.pbc`, `mdwater.stats`, `mdwater.trajectory` |
@@ -105,8 +108,8 @@ graph LR
 
 | module | imported by (non-test) | test files |
 |---|---|---|
-| `mdwater` | `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough` | test_hdf5_partial_load, test_integration |
-| `mdwater.config` | `mdwater`, `mdwater.ions.recombination`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.species`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.analyze_wire_compression`, `results.link_resolved_compression`, `results.proton_position`, `results.run_ensemble`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond, test_integration, test_ion_trace_written, test_msd, test_rdf, test_recombination, test_species |
+| `mdwater` | `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `notebooks.04_mechanism_and_pipeline` | test_hdf5_partial_load, test_integration |
+| `mdwater.config` | `mdwater`, `mdwater.ions.recombination`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.species`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `notebooks.04_mechanism_and_pipeline`, `results.analyze_wire_compression`, `results.link_resolved_compression`, `results.proton_position`, `results.run_ensemble`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond, test_integration, test_ion_trace_written, test_msd, test_rdf, test_recombination, test_species |
 | `mdwater.constants` | `mdwater`, `mdwater.config`, `mdwater.geometry.com`, `mdwater.ions.displacement`, `mdwater.water_box.generator`, `notebooks.01_tutorial`, `results.generate_ion_inputs_n608`, `results.run_full_analysis`, `results.scan_hbond_cutoff` | test_com, test_displacement, test_water_box |
 | `mdwater.errors` | `mdwater`, `mdwater.config`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.ions.displacement`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.observables.rotational`, `mdwater.species`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough` | test_displacement, test_hbond, test_msd, test_species, test_triclinic_headers |
 | `mdwater.geometry` | `notebooks.01_tutorial` | — |
@@ -117,18 +120,18 @@ graph LR
 | `mdwater.io.hdf5_backend` | `mdwater.io`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis` | test_streaming_parity |
 | `mdwater.io.lammps_data` | `mdwater.io`, `mdwater.trajectory`, `notebooks.02_test_suite_walkthrough` | test_lammps_data |
 | `mdwater.io.lammpstrj` | `mdwater.io`, `mdwater.io.lammpstrj_stream`, `mdwater.trajectory`, `notebooks.02_test_suite_walkthrough` | test_streaming_parity, test_triclinic_headers |
-| `mdwater.io.lammpstrj_stream` | `mdwater.io`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_ensemble`, `results.run_full_analysis` | test_hdf5_partial_load, test_ion_trace_written, test_streaming_parity |
-| `mdwater.io.writers` | `mdwater.io`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.generate_ion_inputs_n608` | test_hdf5_partial_load, test_integration, test_ion_trace_written, test_streaming_parity |
+| `mdwater.io.lammpstrj_stream` | `mdwater.io`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `notebooks.04_mechanism_and_pipeline`, `results.run_ensemble`, `results.run_full_analysis` | test_hdf5_partial_load, test_ion_trace_written, test_streaming_parity |
+| `mdwater.io.writers` | `mdwater.io`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `notebooks.04_mechanism_and_pipeline`, `results.generate_ion_inputs_n608` | test_hdf5_partial_load, test_integration, test_ion_trace_written, test_streaming_parity |
 | `mdwater.ions` | `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.generate_ion_inputs_n608` | test_displacement |
 | `mdwater.ions.displacement` | `mdwater.ions`, `notebooks.01_tutorial`, `results.generate_ion_inputs_n608` | test_displacement |
 | `mdwater.ions.recombination` | `mdwater.ions`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis` | test_recombination |
-| `mdwater.ions.tracker` | `mdwater.ions`, `mdwater.ions.recombination`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.generate_ion_inputs_n608`, `results.run_full_analysis`, `results.visualize_recombination` | test_displacement, test_ion_tracker, test_recombination |
+| `mdwater.ions.tracker` | `mdwater.ions`, `mdwater.ions.recombination`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `notebooks.04_mechanism_and_pipeline`, `results.generate_ion_inputs_n608`, `results.run_full_analysis`, `results.visualize_recombination` | test_displacement, test_ion_tracker, test_recombination |
 | `mdwater.logging_utils` | `mdwater.io.lammpstrj_stream`, `mdwater.trajectory` | — |
 | `mdwater.observables` | `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough` | — |
-| `mdwater.observables.hbond` | `mdwater.observables`, `mdwater.observables.hbond_network`, `mdwater.plotting`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.analyze_wire_compression`, `results.proton_position`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond, test_hbond_network, test_plotting |
-| `mdwater.observables.hbond_network` | `mdwater.observables`, `mdwater.observables.ion_msd`, `mdwater.plotting`, `results.analyze_wire_compression`, `results.proton_position`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond_network, test_ion_msd |
+| `mdwater.observables.hbond` | `mdwater.observables`, `mdwater.observables.hbond_network`, `mdwater.plotting`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `notebooks.04_mechanism_and_pipeline`, `results.analyze_wire_compression`, `results.proton_position`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond, test_hbond_network, test_plotting |
+| `mdwater.observables.hbond_network` | `mdwater.observables`, `mdwater.observables.ion_msd`, `mdwater.plotting`, `notebooks.04_mechanism_and_pipeline`, `results.analyze_wire_compression`, `results.proton_position`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond_network, test_ion_msd |
 | `mdwater.observables.ion_distance` | `mdwater.observables`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis`, `results.visualize_recombination` | test_ion_distance |
-| `mdwater.observables.ion_msd` | `mdwater.observables`, `mdwater.plotting`, `results.aggregate_msd_decomposition`, `results.decompose_ion_msd`, `results.scan_min_residence` | test_hbond_network, test_ion_msd, test_stats |
+| `mdwater.observables.ion_msd` | `mdwater.observables`, `mdwater.plotting`, `notebooks.04_mechanism_and_pipeline`, `results.aggregate_msd_decomposition`, `results.decompose_ion_msd`, `results.scan_min_residence` | test_hbond_network, test_ion_msd, test_stats |
 | `mdwater.observables.msd` | `mdwater.observables`, `mdwater.observables.ion_msd`, `mdwater.observables.rotational`, `mdwater.plotting`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis` | test_ion_msd, test_msd, test_plotting |
 | `mdwater.observables.rdf` | `mdwater.observables`, `mdwater.plotting`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis` | test_plotting, test_rdf |
 | `mdwater.observables.rotational` | `mdwater.observables`, `notebooks.01_tutorial` | test_rotational |
@@ -140,10 +143,11 @@ graph LR
 | `mdwater.water_box` | `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.generate_ion_inputs_n608` | conftest, test_displacement, test_integration, test_water_box |
 | `mdwater.water_box.generator` | `mdwater.water_box`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.generate_ion_inputs_n608` | conftest, test_displacement, test_integration, test_water_box |
 | `notebooks._build_ensemble_notebook` | — | — |
+| `notebooks._build_mechanism_notebook` | — | — |
 | `notebooks._build_notebooks` | — | — |
 | `results.aggregate_msd_decomposition` | `results.run_ensemble` | — |
 | `results.analyze_wire_compression` | `results.ensemble_compression`, `results.link_resolved_compression`, `results.run_ensemble` | — |
-| `results.decompose_ion_msd` | `results.run_ensemble` | — |
+| `results.decompose_ion_msd` | `notebooks.04_mechanism_and_pipeline`, `results.run_ensemble` | — |
 | `results.ensemble_aggregate` | `results.run_ensemble` | — |
 | `results.ensemble_compression` | — | — |
 | `results.generate_ion_inputs_n608` | — | — |
@@ -151,7 +155,7 @@ graph LR
 | `results.make_subset` | — | — |
 | `results.proton_position` | — | — |
 | `results.run_ensemble` | — | — |
-| `results.run_full_analysis` | `results.run_ensemble` | — |
+| `results.run_full_analysis` | `notebooks.04_mechanism_and_pipeline`, `results.run_ensemble` | — |
 | `results.scan_hbond_cutoff` | — | — |
 | `results.scan_min_residence` | — | — |
 | `results.visualize_recombination` | — | — |
@@ -201,24 +205,26 @@ Which test files import each mdwater module (directly or via a re-exported name)
 
 | package | stdlib | imported by |
 |---|---|---|
-| IPython | **no** | notebooks: 1 module(s) |
+| IPython | **no** | notebooks: 2 module(s) |
 | argparse | yes | results: 14 module(s) |
 | collections | yes | mdwater: `mdwater.observables.hbond_network` |
 | dataclasses | yes | mdwater: `mdwater.config`, `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.ions.displacement`, `mdwater.ions.recombination`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.observables.ion_msd`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.plotting`, `mdwater.trajectory`, `mdwater.water_box.generator` |
 | datetime | yes | results: 1 module(s) |
 | h5py | **no** | mdwater: `mdwater.io.hdf5_backend`, `mdwater.io.lammpstrj_stream` |
 | importlib | yes | mdwater: `mdwater` |
-| json | yes | notebooks: 3 module(s); results: 13 module(s) |
+| json | yes | notebooks: 5 module(s); results: 13 module(s) |
 | logging | yes | mdwater: `mdwater.logging_utils` |
-| matplotlib | **no** | mdwater: `mdwater.plotting`; notebooks: 3 module(s); results: 11 module(s); tests: 1 module(s) |
+| matplotlib | **no** | mdwater: `mdwater.plotting`; notebooks: 4 module(s); results: 11 module(s); tests: 1 module(s) |
 | mpl_toolkits | **no** | mdwater: `mdwater.plotting` |
-| numpy | **no** | mdwater: `mdwater.geometry.com`, `mdwater.geometry.distances`, `mdwater.geometry.neighbors`, `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.ions.displacement`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.observables.ion_distance`, `mdwater.observables.ion_msd`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.observables.rotational`, `mdwater.pbc`, `mdwater.plotting`, `mdwater.species`, `mdwater.stats`, `mdwater.trajectory`, `mdwater.water_box.generator`; notebooks: 3 module(s); results: 13 module(s); tests: 24 module(s) |
-| pathlib | yes | mdwater: `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.plotting`, `mdwater.trajectory`; notebooks: 5 module(s); results: 14 module(s); tests: 4 module(s) |
+| numpy | **no** | mdwater: `mdwater.geometry.com`, `mdwater.geometry.distances`, `mdwater.geometry.neighbors`, `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.ions.displacement`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.observables.ion_distance`, `mdwater.observables.ion_msd`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.observables.rotational`, `mdwater.pbc`, `mdwater.plotting`, `mdwater.species`, `mdwater.stats`, `mdwater.trajectory`, `mdwater.water_box.generator`; notebooks: 4 module(s); results: 13 module(s); tests: 24 module(s) |
+| pathlib | yes | mdwater: `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.plotting`, `mdwater.trajectory`; notebooks: 7 module(s); results: 14 module(s); tests: 4 module(s) |
 | platform | yes | results: 1 module(s) |
 | pytest | **no** | tests: 19 module(s) |
 | re | yes | mdwater: `mdwater.io.lammps_data` |
+| results | **no** | notebooks: 1 module(s) |
 | scipy | **no** | mdwater: `mdwater.geometry.neighbors`, `mdwater.observables.rdf`, `mdwater.water_box.generator`; notebooks: 1 module(s); tests: 1 module(s) |
-| tempfile | yes | notebooks: 1 module(s) |
+| sys | yes | notebooks: 1 module(s) |
+| tempfile | yes | notebooks: 2 module(s) |
 | time | yes | notebooks: 1 module(s); results: 4 module(s) |
 | traceback | yes | results: 1 module(s) |
 | typing | yes | mdwater: `mdwater.config`, `mdwater.geometry.com`, `mdwater.geometry.neighbors`, `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.writers`, `mdwater.ions.displacement`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.observables.rdf`, `mdwater.plotting`, `mdwater.species`, `mdwater.stats`, `mdwater.trajectory`, `mdwater.water_box.generator` |

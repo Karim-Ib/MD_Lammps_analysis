@@ -326,46 +326,46 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`ProtonJumpResult`** (refactor/mdwater/observables/hbond_network.py:321)
   - calls: —
   - called by: `mdwater.observables.hbond_network.proton_jump_analysis`
-- **`ProtonJumpResult.R_vehicular`** (refactor/mdwater/observables/hbond_network.py:342)
+- **`ProtonJumpResult.R_vehicular`** (refactor/mdwater/observables/hbond_network.py:344)
   - calls: —
   - called by: `mdwater.observables.hbond_network.ProtonJumpResult.vehicular_vector_distance`, tests/test_hbond_network.py (2)
-- **`ProtonJumpResult.net_distance`** (refactor/mdwater/observables/hbond_network.py:346)
+- **`ProtonJumpResult.net_distance`** (refactor/mdwater/observables/hbond_network.py:348)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`, ~`results.run_full_analysis.analyze`, tests/test_hbond_network.py (1)
-- **`ProtonJumpResult.jump_vector_distance`** (refactor/mdwater/observables/hbond_network.py:350)
+- **`ProtonJumpResult.jump_vector_distance`** (refactor/mdwater/observables/hbond_network.py:352)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`
-- **`ProtonJumpResult.vehicular_vector_distance`** (refactor/mdwater/observables/hbond_network.py:354)
+- **`ProtonJumpResult.vehicular_vector_distance`** (refactor/mdwater/observables/hbond_network.py:356)
   - calls: `mdwater.observables.hbond_network.ProtonJumpResult.R_vehicular`
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`
-- **`ProtonJumpResult.jump_contribution`** (refactor/mdwater/observables/hbond_network.py:358)
+- **`ProtonJumpResult.jump_contribution`** (refactor/mdwater/observables/hbond_network.py:360)
   - calls: —
   - called by: `mdwater.observables.hbond_network.ProtonJumpResult.vehicular_contribution`, ~`results.run_full_analysis.analyze`, tests/test_hbond_network.py (2)
-- **`ProtonJumpResult.vehicular_contribution`** (refactor/mdwater/observables/hbond_network.py:371)
+- **`ProtonJumpResult.vehicular_contribution`** (refactor/mdwater/observables/hbond_network.py:373)
   - calls: `mdwater.observables.hbond_network.ProtonJumpResult.jump_contribution`
   - called by: tests/test_hbond_network.py (1)
-- **`ProtonJumpResult.jump_rate_per_frame`** (refactor/mdwater/observables/hbond_network.py:375)
+- **`ProtonJumpResult.jump_rate_per_frame`** (refactor/mdwater/observables/hbond_network.py:377)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`, tests/test_hbond_network.py (1)
-- **`ProtonJumpResult.mean_jump_distance`** (refactor/mdwater/observables/hbond_network.py:379)
+- **`ProtonJumpResult.mean_jump_distance`** (refactor/mdwater/observables/hbond_network.py:381)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`, ~`results.run_full_analysis.analyze`
-- **`committed_identity`** (refactor/mdwater/observables/hbond_network.py:383)
+- **`committed_identity`** (refactor/mdwater/observables/hbond_network.py:385)
   - calls: `mdwater.observables.hbond_network.committed_identity_flags`
   - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd.ion_msd_decomposition`, tests/test_hbond_network.py (3), tests/test_ion_msd.py (3)
-- **`committed_identity_flags`** (refactor/mdwater/observables/hbond_network.py:411)
+- **`committed_identity_flags`** (refactor/mdwater/observables/hbond_network.py:413)
   - calls: —
   - called by: `mdwater.observables.hbond_network.committed_identity`, tests/test_hbond_network.py (2)
-- **`hop_step_labels`** (refactor/mdwater/observables/hbond_network.py:447)
+- **`hop_step_labels`** (refactor/mdwater/observables/hbond_network.py:449)
   - calls: —
   - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd._cumulative_split`, tests/test_hbond_network.py (1)
-- **`proton_jump_analysis`** (refactor/mdwater/observables/hbond_network.py:488)
+- **`proton_jump_analysis`** (refactor/mdwater/observables/hbond_network.py:490)
   - calls: `mdwater.observables.hbond_network.ProtonJumpResult`, `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.hbond_network.hop_step_labels`, `mdwater.pbc.minimum_image`
   - called by: `results.run_full_analysis.analyze`, tests/test_hbond_network.py (5)
-- **`TransitionStructure`** (refactor/mdwater/observables/hbond_network.py:567)
+- **`TransitionStructure`** (refactor/mdwater/observables/hbond_network.py:569)
   - calls: —
   - called by: `mdwater.observables.hbond_network.transition_state_structure`
-- **`transition_state_structure`** (refactor/mdwater/observables/hbond_network.py:579)
+- **`transition_state_structure`** (refactor/mdwater/observables/hbond_network.py:581)
   - calls: `mdwater.observables.hbond_network.TransitionStructure`
   - called by: `results.run_full_analysis.analyze`, tests/test_hbond_network.py (1)
 
@@ -1053,11 +1053,28 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`notebook`** (refactor/notebooks/_build_ensemble_notebook.py:30)
   - calls: —
   - called by: `notebooks._build_ensemble_notebook.main`
-- **`main`** (refactor/notebooks/_build_ensemble_notebook.py:411)
+- **`main`** (refactor/notebooks/_build_ensemble_notebook.py:434)
   - calls: `notebooks._build_ensemble_notebook.notebook`
   - called by: `notebooks._build_ensemble_notebook.<module>`
 - **`<module>`**
   - calls: `notebooks._build_ensemble_notebook.code`, `notebooks._build_ensemble_notebook.main`, `notebooks._build_ensemble_notebook.md`
+
+### `notebooks._build_mechanism_notebook`
+
+- **`md`** (refactor/notebooks/_build_mechanism_notebook.py:21)
+  - calls: —
+  - called by: `notebooks._build_mechanism_notebook.<module>`
+- **`code`** (refactor/notebooks/_build_mechanism_notebook.py:26)
+  - calls: —
+  - called by: `notebooks._build_mechanism_notebook.<module>`
+- **`notebook`** (refactor/notebooks/_build_mechanism_notebook.py:31)
+  - calls: —
+  - called by: `notebooks._build_mechanism_notebook.main`
+- **`main`** (refactor/notebooks/_build_mechanism_notebook.py:502)
+  - calls: `notebooks._build_mechanism_notebook.notebook`
+  - called by: `notebooks._build_mechanism_notebook.<module>`
+- **`<module>`**
+  - calls: `notebooks._build_mechanism_notebook.code`, `notebooks._build_mechanism_notebook.main`, `notebooks._build_mechanism_notebook.md`
 
 ### `notebooks._build_notebooks`
 

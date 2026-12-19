@@ -1,5 +1,23 @@
 # MD_Lammps_analysis_class
 
+> **Start here — the live code is `refactor/mdwater`, not `src/`.**
+> Everything below this box documents the **legacy** `src/` `Trajectory` class, kept frozen
+> for reference (never edit or import it). For current work:
+>
+> | want to… | read |
+> |---|---|
+> | install, API reference, production pipeline commands | [`refactor/README.md`](refactor/README.md) |
+> | learn by running code | `refactor/notebooks/01_tutorial.ipynb` (basics) → `04_mechanism_and_pipeline.ipynb` (ion tracking, hop/vehicular decomposition, Grotthuss wires, pipeline) → `03_ensemble_evaluation.ipynb` (n=608 results) |
+> | current results, open work | [`docs/STATUS.md`](docs/STATUS.md) |
+> | known defects and their fixes | [`docs/FINDINGS.md`](docs/FINDINGS.md) |
+> | architecture, on-disk formats | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MODULES.md`](docs/MODULES.md) |
+>
+> Tests: `cd refactor && python -m pytest -q` (Python 3.9 venv).
+
+---
+
+*Legacy documentation (`src/`) follows.*
+
 A Python analysis framework for molecular dynamics trajectories of liquid water, developed for the study of autoionization and ion recombination kinetics using neural network potentials (HDNN/n2p2). Built around a central `Trajectory` class that handles parsing, species identification, ion tracking, and computation of structural and dynamical observables from LAMMPS simulations.
 
 ---

@@ -206,7 +206,7 @@ Hydrogen bond detection (Luzar-Chandler geometric criterion).
 | def | `find_hydrogen_bonds(hydrogen_positions: NDArray[np.floating], oxygen_positions: NDArray[np.floating], hydrogen_to_oxygen: NDArray[np.integer], box: NDArray[np.floating], config: HBondConfig \| None = None) -> list[HBond]` | refactor/mdwater/observables/hbond.py:46 | Return every hydrogen bond present in a single frame. |
 | def | `build_hbond_wire(seed_oxygen: int, bonds: Sequence[HBond], max_depth: int = 8) -> list[list[int]]` | refactor/mdwater/observables/hbond.py:130 | BFS the H-bond graph outward from a seed oxygen. |
 
-### `mdwater.observables.hbond_network` — refactor/mdwater/observables/hbond_network.py (609 lines)
+### `mdwater.observables.hbond_network` — refactor/mdwater/observables/hbond_network.py (611 lines)
 Ion-centric hydrogen-bond network, Grotthuss wire, and proton-dynamics.
 
 | kind | signature | location | summary |
@@ -224,20 +224,20 @@ Ion-centric hydrogen-bond network, Grotthuss wire, and proton-dynamics.
 | def | `wire_lifetimes(has_wire: NDArray[np.bool_], frames: NDArray[np.integer] \| None = None, stride: int = 1) -> tuple[float, NDArray[np.int64]]` | refactor/mdwater/observables/hbond_network.py:222 | Lengths of each contiguous run where a wire exists. |
 | def | `last_wire_episode(has_wire: NDArray[np.bool_], *, gap_merge: int = 50, pad: int = 100, end_limit: int \| None = None) -> tuple[int, int] \| None` | refactor/mdwater/observables/hbond_network.py:264 | Locate the final connecting-wire episode as a half-open ``[start, end)``. |
 | class | `ProtonJumpResult` @dataclass | refactor/mdwater/observables/hbond_network.py:321 | Decomposition of ion motion into Grotthuss jumps vs vehicular drift. |
-| method | `ProtonJumpResult.R_vehicular(self) -> NDArray[np.float64]` @property | refactor/mdwater/observables/hbond_network.py:342 |  |
-| method | `ProtonJumpResult.net_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:346 |  |
-| method | `ProtonJumpResult.jump_vector_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:350 |  |
-| method | `ProtonJumpResult.vehicular_vector_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:354 |  |
-| method | `ProtonJumpResult.jump_contribution(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:358 | Projection of R_jump onto the net displacement (jump+veh = 1). |
-| method | `ProtonJumpResult.vehicular_contribution(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:371 |  |
-| method | `ProtonJumpResult.jump_rate_per_frame(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:375 |  |
-| method | `ProtonJumpResult.mean_jump_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:379 |  |
-| def | `committed_identity(ion_o_index_series: NDArray[np.integer], min_residence: int = 1) -> NDArray[np.int64]` | refactor/mdwater/observables/hbond_network.py:383 | De-rattle an ion-identity time series. |
-| def | `committed_identity_flags(ion_o_index_series: NDArray[np.integer], min_residence: int = 1) -> tuple[NDArray[np.int64], NDArray[np.bool_]]` | refactor/mdwater/observables/hbond_network.py:411 | :func:`committed_identity` plus a per-frame "tail-truncated" mask. |
-| def | `hop_step_labels(committed: NDArray[np.integer], raw: NDArray[np.integer]) -> NDArray[np.bool_]` | refactor/mdwater/observables/hbond_network.py:447 | Label every step ``i-1 -> i`` of one ion-present segment as hop (True) |
-| def | `proton_jump_analysis(ion_o_index_series: NDArray[np.integer], ion_positions: NDArray[np.floating], box: NDArray[np.floating], min_residence: int = 1) -> ProtonJumpResult` | refactor/mdwater/observables/hbond_network.py:488 | Split an ion's motion into committed proton hops vs vehicular drift. |
-| class | `TransitionStructure` @dataclass | refactor/mdwater/observables/hbond_network.py:567 | First-shell H-bonded structure around an ion (single frame). |
-| def | `transition_state_structure(bonds: Sequence[HBond], ion_o_idx: int, hydrogen_to_oxygen: NDArray[np.integer]) -> TransitionStructure` | refactor/mdwater/observables/hbond_network.py:579 | Extract the ion's first H-bond shell and the protons around it. |
+| method | `ProtonJumpResult.R_vehicular(self) -> NDArray[np.float64]` @property | refactor/mdwater/observables/hbond_network.py:344 |  |
+| method | `ProtonJumpResult.net_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:348 |  |
+| method | `ProtonJumpResult.jump_vector_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:352 |  |
+| method | `ProtonJumpResult.vehicular_vector_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:356 |  |
+| method | `ProtonJumpResult.jump_contribution(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:360 | Projection of R_jump onto the net displacement (jump+veh = 1). |
+| method | `ProtonJumpResult.vehicular_contribution(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:373 |  |
+| method | `ProtonJumpResult.jump_rate_per_frame(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:377 |  |
+| method | `ProtonJumpResult.mean_jump_distance(self) -> float` @property | refactor/mdwater/observables/hbond_network.py:381 |  |
+| def | `committed_identity(ion_o_index_series: NDArray[np.integer], min_residence: int = 1) -> NDArray[np.int64]` | refactor/mdwater/observables/hbond_network.py:385 | De-rattle an ion-identity time series. |
+| def | `committed_identity_flags(ion_o_index_series: NDArray[np.integer], min_residence: int = 1) -> tuple[NDArray[np.int64], NDArray[np.bool_]]` | refactor/mdwater/observables/hbond_network.py:413 | :func:`committed_identity` plus a per-frame "tail-truncated" mask. |
+| def | `hop_step_labels(committed: NDArray[np.integer], raw: NDArray[np.integer]) -> NDArray[np.bool_]` | refactor/mdwater/observables/hbond_network.py:449 | Label every step ``i-1 -> i`` of one ion-present segment as hop (True) |
+| def | `proton_jump_analysis(ion_o_index_series: NDArray[np.integer], ion_positions: NDArray[np.floating], box: NDArray[np.floating], min_residence: int = 1) -> ProtonJumpResult` | refactor/mdwater/observables/hbond_network.py:490 | Split an ion's motion into committed proton hops vs vehicular drift. |
+| class | `TransitionStructure` @dataclass | refactor/mdwater/observables/hbond_network.py:569 | First-shell H-bonded structure around an ion (single frame). |
+| def | `transition_state_structure(bonds: Sequence[HBond], ion_o_idx: int, hydrogen_to_oxygen: NDArray[np.integer]) -> TransitionStructure` | refactor/mdwater/observables/hbond_network.py:581 | Extract the ion's first H-bond shell and the protons around it. |
 
 ### `mdwater.observables.ion_distance` — refactor/mdwater/observables/ion_distance.py (33 lines)
 Ion-ion distance tracking under PBC.
@@ -589,7 +589,7 @@ Fine-resolution 3D animation of the two ions approaching recombination.
 
 ## notebooks
 
-### `notebooks._build_ensemble_notebook` — refactor/notebooks/_build_ensemble_notebook.py (419 lines)
+### `notebooks._build_ensemble_notebook` — refactor/notebooks/_build_ensemble_notebook.py (442 lines)
 Build ``03_ensemble_evaluation.ipynb``.
 
 | kind | signature | location | summary |
@@ -597,9 +597,19 @@ Build ``03_ensemble_evaluation.ipynb``.
 | def | `md(text: str) -> dict` | refactor/notebooks/_build_ensemble_notebook.py:20 |  |
 | def | `code(text: str) -> dict` | refactor/notebooks/_build_ensemble_notebook.py:25 |  |
 | def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_ensemble_notebook.py:30 |  |
-| def | `main() -> None` | refactor/notebooks/_build_ensemble_notebook.py:411 |  |
+| def | `main() -> None` | refactor/notebooks/_build_ensemble_notebook.py:434 |  |
 
-### `notebooks._build_notebooks` — refactor/notebooks/_build_notebooks.py (2156 lines)
+### `notebooks._build_mechanism_notebook` — refactor/notebooks/_build_mechanism_notebook.py (511 lines)
+Build ``04_mechanism_and_pipeline.ipynb``.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `md(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:21 |  |
+| def | `code(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:26 |  |
+| def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:31 |  |
+| def | `main() -> None` | refactor/notebooks/_build_mechanism_notebook.py:502 |  |
+
+### `notebooks._build_notebooks` — refactor/notebooks/_build_notebooks.py (2169 lines)
 Programmatically build the two notebooks so we don't hand-edit JSON.
 
 | kind | signature | location | summary |
@@ -959,6 +969,7 @@ Water-box generator physics.
 | refactor/notebooks/01_tutorial.ipynb | 43 | mdwater tutorial |
 | refactor/notebooks/02_test_suite_walkthrough.ipynb | 23 | Test-suite walkthrough |
 | refactor/notebooks/03_ensemble_evaluation.ipynb | 9 | Ensemble evaluation — n=608 neutral runs |
+| refactor/notebooks/04_mechanism_and_pipeline.ipynb | 15 | Ion transport mechanism and the production pipeline |
 
 ## legacy (frozen, superseded by refactor/mdwater — file level only)
 

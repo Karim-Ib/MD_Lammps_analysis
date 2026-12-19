@@ -646,8 +646,14 @@ tutorial_cells.append(md(r"""
 ### 9d. H-bond wire (BFS from a seed oxygen)
 
 Given a list of hydrogen bonds, `build_hbond_wire` enumerates all outward
-paths (up to `max_depth` edges) rooted at a seed oxygen — useful for
-tracking Grotthuss shuttling wires around an ion.
+paths (up to `max_depth` edges) rooted at a seed oxygen — a quick way to look
+at the H-bond neighbourhood of an ion.
+
+For the **Grotthuss wire between the two ions** use
+`hbond_network.connecting_wire(bonds, h3o_idx, oh_idx)` instead: the shortest
+*directed* donor→acceptor path from H₃O⁺ to OH⁻ (the agreed definition, FINDINGS
+F2). That, ion tracking and the hop/vehicular decomposition are covered in
+`04_mechanism_and_pipeline.ipynb`.
 """))
 
 tutorial_cells.append(code(r"""
@@ -1230,7 +1236,7 @@ if HAS_REAL_DATA:
 tutorial_cells.append(md(r"""
 ## Recap
 
-Every module of the refactor has been exercised:
+The building blocks of the refactor have been exercised:
 
 - `pbc` / `geometry` / `species` for coordinate handling and grouping.
 - `io/*` for LAMMPS data, `.lammpstrj`, and HDF5 (eager + streaming).
@@ -1240,9 +1246,14 @@ Every module of the refactor has been exercised:
 - `plotting` for every result on both synthetic and real data.
 - `water_box` for randomised initial configurations.
 
-The corresponding regression suite is
-`notebooks/02_test_suite_walkthrough.ipynb`, which pins each observable
-against synthetic reference data and the same real trajectory.
+**Next:** `04_mechanism_and_pipeline.ipynb` — the thesis analysis built on these
+blocks (continuity ion tracking, de-rattling and retro hop/vehicular labels, the
+ion-MSD decomposition with errors and hop fraction, directed Grotthuss wires,
+`observables.hbond_network` / `observables.ion_msd`) and the production pipeline
+in `results/`. Then `03_ensemble_evaluation.ipynb` for the n=608 results.
+
+`notebooks/02_test_suite_walkthrough.ipynb` is a narrated version of the core
+checks of the regression suite (the full suite is `python -m pytest -q`).
 """))
 
 # =============================================================================
@@ -1593,8 +1604,10 @@ check("sustained ion-free window accepted at t = 5",
 
 # Case C: pure water throughout.
 res = detect_recombination(flags_to_traj([False]*20), RecombinationConfig(min_dwell_frames=3))
-check("never-ionised trajectory recombines at t = 0",
-      res.recombined is True and res.frame == 0)
+# A system that never ionises has nothing to recombine (fixed in f7e76dd;
+# earlier code reported "recombined at frame 0").
+check("never-ionised trajectory does NOT recombine (ion_ever_present False)",
+      res.recombined is False and res.ion_ever_present is False)
 
 # Case D: never recombines.
 res = detect_recombination(flags_to_traj([True]*20), RecombinationConfig(min_dwell_frames=3))
@@ -2033,8 +2046,8 @@ if HAS_REAL_DATA:
 
     result = trj_real.recombination(RecombinationConfig(min_dwell_frames=10))
     print(f"recombination result: recombined={result.recombined}, frame={result.frame}")
-    check("recombination detector accepts pure water at frame 0",
-          result.recombined is True and result.frame == 0)
+    check("pure water: no recombination reported, ion_ever_present False",
+          result.recombined is False and result.ion_ever_present is False)
 """))
 
 test_cells.append(md(r"""
@@ -2129,10 +2142,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check("RDF has a first-shell-like peak in [2, 5] A", 2.0 <= peak <= 5.0,
           extra=f"peak at {peak:.2f} A")
 
-    # Pure water throughout -> recombination detected at frame 0.
+    # Pure water throughout -> no ion ever seen, so nothing recombines.
     # Trajectory is only 4 frames long, so lower the dwell requirement.
     result = trj.recombination(RecombinationConfig(min_dwell_frames=2))
-    check("pure-water trajectory reports recombined = True", result.recombined is True)
+    check("pure-water trajectory reports recombined = False", result.recombined is False)
 
 print("All integration checks completed.")
 """))
