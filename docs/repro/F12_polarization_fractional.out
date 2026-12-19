@@ -1,0 +1,2 @@
+true dipole direction [0, 1, 0]; fractional-space result [0. 1. 0.] (only correct because the vector is axis-aligned)
+true direction [0.    0.707 0.707] fractional result [0.    0.447 0.894]

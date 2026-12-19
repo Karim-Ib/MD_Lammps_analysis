@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(/docs/**)",
+      "Edit(/CLAUDE.md)",
+      "Bash(python docs/tools/gen_index.py *)",
+      "Bash(python -m pytest *)",
+      "Bash(git log *)", "Bash(git diff *)", "Bash(git status *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PROJECT_DIR}/docs/tools/gen_index.py\" --check",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PROJECT_DIR}/docs/tools/gen_index.py\" --quiet",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

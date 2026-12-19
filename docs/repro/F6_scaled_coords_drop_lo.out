@@ -1,0 +1,2 @@
+atoms at rest; box 32.0->30.0 A about centre: apparent displacement of every atom = [-1. -1. -1.] A (= -dlo = 1.0 per axis); pair distance unchanged: True
+production run_1 (assuming centre-fixed rescaling): spurious MSD term 3<dlo^2> at 1 ps = 0.0104 A^2 vs oxygen MSD ~1.9 A^2

@@ -1,0 +1,83 @@
+verified against f7e76dd, 2026-12-19
+
+# Modules
+
+Per module: purpose, the entry points that are actually used, pitfalls (→ finding IDs in
+FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_INDEX.md`,
+`CALL_GRAPH.md`, `IMPORTS.md`. Paths are under `refactor/`.
+
+## mdwater core
+
+| module | purpose | real entry points | pitfalls |
+|---|---|---|---|
+| `constants.py` | CODATA constants, masses, rigid-water geometry, H-bond cutoffs (3.5 Å structural vs 2.85 Å hop-ready), RDF defaults | `HBOND_OO_HOPREADY_ANGSTROM`, `water_density_to_number_density` | F19 mass label; `WATER_DENSITY_G_PER_CM3` = 0.997 ≠ NNP equilibrium 0.90 |
+| `config.py` | frozen config dataclasses; all defaults live here | `AtomTypes`, `HBondConfig`, `RDFConfig`, `MSDConfig`, `RecombinationConfig` | `MSDConfig.timestep_ps` is the *frame* spacing; `RecombinationConfig` has no validation; thresholds in frames |
+| `errors.py` | exception hierarchy (`MDWaterError` base) | `TriclinicNotSupportedError`, `ConfigError` | — |
+| `logging_utils.py` | package logger with NullHandler | `get_logger` | — |
+| `pbc.py` | the only minimum-image / wrap / unwrap / circular-mean code | `minimum_image`, `unwrap_trajectory`, `clip_for_ckdtree`, `circular_mean` | orthorhombic only; `unwrap_trajectory` warns if a step > 0.25 L |
+| `species.py` | split (T,N,5) into H/O slices by type | `split_species` | checks index stability on 3 frames only |
+| `stats.py` | block average, blocking curve, jackknife, `format_pm` | `block_average`, `jackknife` | `n_blocks=8` is a convention — check `blocking_curve` |
+| `trajectory.py` | facade for in-RAM use: constructors + cached species/ions + observable shortcuts | `Trajectory.from_hdf5(mode="full", snapshot_range=…)`, `.oxygen_positions`, `.box_size`, `.ion_trajectory()`, `.hydrogen_to_oxygen` | F6 lo dropped; F9 cache ignores config; F16 ion RDF via lowest index; `mode="lazy"` still materialises (use snapshot_range) |
+| `plotting.py` | figures only, returns (fig, ax) / animations | `plot_msd`, `plot_rdf`, `plot_msd_decomposition`, `animate_ion_network_3d` | none physics-relevant |
+
+## mdwater.geometry
+| module | purpose | entry points | pitfalls |
+|---|---|---|---|
+| `distances.py` | dense min-image distance matrices | `cross_pairwise_distances` (no internal callers) | O(N²) memory |
+| `neighbors.py` | periodic cKDTree with clipping | `build_kdtree`, `nearest_species` | — |
+| `com.py` | PBC circular-mean CoM, dipole vector, rotation increment | `com_water`, `com_dynamic`, `delta_phi` | F12 fractional-space dipole (non-cubic only) |
+
+## mdwater.io
+| module | purpose | entry points | pitfalls |
+|---|---|---|---|
+| `lammpstrj.py` | eager dump reader, header meta, snapshot counter, id sort | `read_lammpstrj`, `count_snapshots`, `sort_atoms_by_id` | F6 `_apply_scale`; F15 fixed header layout, timesteps discarded; prefers `xs` over `x` when both present |
+| `lammpstrj_stream.py` | batched dump → HDF5 (schema: ARCHITECTURE §5.1) | `stream_lammpstrj_to_hdf5` | idempotent: existing output is returned untouched (even if stale) |
+| `hdf5_backend.py` | open HDF5, optional frame window | `load_hdf5_trajectory` | F7 `_RangeView` indexing (lazy + range) |
+| `lammps_data.py` | LAMMPS data reader (atomic/charge/full) | `read_lammps_data` | F8 blank line; rows not sorted by id |
+| `writers.py` | dump / data writers | `write_lammpstrj`, `write_lammps_data_snapshot` | fake timesteps |
+
+## mdwater.ions
+| module | purpose | entry points | pitfalls |
+|---|---|---|---|
+| `tracker.py` | per-frame ion identification; continuous single-ion track | `track_ions`, `identify_ions`, `IonTrajectory.track_continuous`, `assign_hydrogen_to_oxygen` | `first_oh/first_h3o` are diagnostic (lowest index) — never difference them; F17 re-seed by lowest index after a gap |
+| `recombination.py` | first sustained ion-free window after an ion existed | `detect_recombination` | must be run on the whole trajectory (driver does), not per chunk |
+| `displacement.py` | seed an OH-/H3O+ pair by moving one H (pyramidal placement) | `displace_hydrogen_to_neighbour` | always moves the donor's first H |
+
+## mdwater.observables
+| module | purpose | entry points | pitfalls |
+|---|---|---|---|
+| `hbond.py` | per-frame Luzar-Chandler-style H-bonds | `find_hydrogen_bonds` (~100 ms/frame at n=608) | criterion is O-O + D-H…A ≥ 150°, not the H-O_D…O_A ≤ 30° variant; `build_hbond_wire` is an unused BFS |
+| `hbond_network.py` | ion network, connecting wire, wire geometry, de-rattling, hop/vehicular vectors, transition structures | `connecting_wire`, `wire_bond_distances`, `committed_identity(_flags)`, `proton_jump_analysis`, `last_wire_episode`, `wire_lifetimes` | F2 fixed: `connecting_wire` directed by default, pass (H3O+, OH-) in that order; `hop_step_labels` = retro hop/veh step labels; F3 fixed (`proton_jump_analysis` uses retro labels); F10 commit after gap; F14 jump_contribution conditioning |
+| `ion_msd.py` | hop/veh/cross MSD decomposition with additive accumulators, block jackknife | `ion_msd_decomposition`, `block_decomposition`, `jackknife_diffusion`, `save/load_decomposition`, `IonMSDAccumulator` | F1 fixed (retro, conserving; `HOP_LABELLING` provenance); F11 blocks re-derive identity |
+| `msd.py` | windowed FFT MSD + Einstein fit | `compute_msd`, `translational_diffusion`, `msd_sum_fft` | default `fit_range` (0.2, 0.8) is long-lag; drivers fit 1–5 % / explicit ps |
+| `rdf.py` | species and ion-centred RDFs under NPT | `compute_rdf`, `compute_ion_rdf`, `RDFResult.coordination_number` | — |
+| `rotational.py` | rotational MSD (4 D_r t), P1/P2 correlations | `rotational_msd`, `rotational_diffusion` | not run in production |
+| `ion_distance.py` | per-frame min-image ion separation | `ion_pair_distance` | pass a (T,3) box under NPT (F4 fixed in the driver) |
+
+## mdwater.water_box
+| `generator.py` | random rigid-water box: perturbed grid, O-O overlap relaxation, orientation search for H | `generate_water_box`, `WaterBoxSpec`, `write_lammps_data`, `intermolecular_contacts` | check `n_min_OO_violations == 0`; F18 triclinic writer |
+
+## results/ (drivers)
+| script | role | reads → writes | pitfalls |
+|---|---|---|---|
+| `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, figures | F4 fixed (`paired_ion_separation`); F5 window; F13 trace only with H-bond stage |
+| `decompose_ion_msd.py` | ion-MSD decomposition + block jackknife per run | ion_trace.npz → msd_decomp_*.{npz,csv,png}, msd_decomposition_summary.json | per-run default fit window is 1–5 % of the run (differs per run); the ensemble uses 1–5 ps |
+| `run_ensemble.py` | orchestrates convert → analyze → decompose → wire compression per run; stages skipped if output exists | Z:/…/trjwater.lammpstrj → outputs_ensemble/<run>/ | skip-if-exists means code fixes do **not** propagate; `--force` also re-converts the HDF5 — delete the stage outputs instead |
+| `ensemble_aggregate.py` | across-run jackknife pooling, Kaplan-Meier survival | per-run summary/CSVs → ensemble_overview.json, ensemble_*.csv | pools wire_present_fraction (F2), hop_contribution (F3/F14) |
+| `aggregate_msd_decomposition.py` | sums per-run accumulators | msd_decomp_*.npz → ensemble_msd_decomp_* | `rglob`s `--root`: any copy of msd_decomp_*.npz below it is pooled (keep backups elsewhere) |
+| `scan_min_residence.py` | sensitivity of the split to min_residence | ion_trace.npz → min_residence_scan.json | D_total invariant by construction (true since the F1 fix; was false at f7e76dd) |
+| `scan_hbond_cutoff.py` | wire statistics vs O-O cutoff | HDF5 + ion re-tracking | inherits F2 |
+| `analyze_wire_compression.py`, `link_resolved_compression.py`, `ensemble_compression.py`, `proton_position.py`, `visualize_recombination.py` | pre-recombination wire geometry, per link, event-aligned; animation | HDF5 + ion_trace.npz (+ ion_pair_distance.csv) | inherit F2; ensemble_compression inherits F4 |
+| `generate_ion_inputs_n608.py` | net-neutral input generation with SeedSequence scheme | → .data + manifest.json | default density 0.997 (see STATUS decision) |
+| `make_subset.py` | first N frames of a dump | — | — |
+
+## notebooks/
+`_build_notebooks.py` / `_build_ensemble_notebook.py` generate `01_tutorial`, `02_test_suite_walkthrough`,
+`03_ensemble_evaluation` (code lives in strings, so the call graph does not see it; the
+`.ipynb` imports are indexed in IMPORTS.md).
+
+## tests/
+167 tests; synthetic fixtures (`conftest.py` builds water boxes). Import-based coverage map in
+`generated/IMPORTS.md`: no direct tests for `geometry.distances`, `geometry.neighbors`,
+`observables.ion_distance`, `logging_utils`. D_total invariance (F1), directed wires (F2), intermediate-hop jumps (F3) and NPT ion
+distance (F4) are tested since 2026-12-19.

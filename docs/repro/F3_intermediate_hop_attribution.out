@@ -1,0 +1,13 @@
+minimal A A B C C C C, min_residence=3
+  current: n_jumps=1, R_jump=2.50 A, R_veh=2.50 A, jump_contribution=0.50
+  fix    : jump_contribution=1.00 (two shells = 5.0 A of hop)
+
+production traces, min_residence=20 (production default)
+  neutral_run_1 H3O: commits 520, of which via an uncommitted intermediate 0 (0%); jump_contribution current 0.797 -> fix 0.797
+  neutral_run_1 OH: commits 98, of which via an uncommitted intermediate 0 (0%); jump_contribution current 0.798 -> fix 0.798
+  neutral_run_2 H3O: commits 366, of which via an uncommitted intermediate 2 (1%); jump_contribution current 0.960 -> fix 1.013
+  neutral_run_2 OH: commits 37, of which via an uncommitted intermediate 0 (0%); jump_contribution current 0.189 -> fix 0.189
+  neutral_run_3 H3O: commits 255, of which via an uncommitted intermediate 0 (0%); jump_contribution current 0.710 -> fix 0.710
+  neutral_run_3 OH: commits 69, of which via an uncommitted intermediate 0 (0%); jump_contribution current 1.304 -> fix 1.304
+  neutral_run_4 H3O: commits 750, of which via an uncommitted intermediate 2 (0%); jump_contribution current 1.296 -> fix 1.202
+  neutral_run_4 OH: commits 113, of which via an uncommitted intermediate 0 (0%); jump_contribution current -0.041 -> fix -0.041

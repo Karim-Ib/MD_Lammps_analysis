@@ -1,6 +1,7 @@
 import numpy as np
 from typing import Union
 from scipy.spatial import cKDTree
+import h5py
 
 
 def get_distance(x: Union[list, np.ndarray], y: Union[list, np.ndarray], box: []=None, mode: str='normal') -> float:
@@ -327,92 +328,6 @@ def scale_to_box(data: np.ndarray, box: [], is_1d: bool=False) -> np.ndarray:
         return upscale
 
 
-def get_sphere_volume(r: float) -> float:
-    '''
-    wraper to calculate volume of a sphere
-    :param r: radius of the sphere
-    :return: volume
-    '''
-    return 4 * np.pi * r**3 / 3
-
-
-def init_rdf(data: np.ndarray, box: np.ndarray, n_bins: int, start: float,
-             stop: float=None, data_2: np.ndarray=None, ion: bool=False):
-
-    '''
-    Initializes Objects to calculate the rdf from
-    :param data: input data
-    :param box: x,y,z of the md box
-    :param n_bins: number of bins
-    :param start: start radius
-    :param stop: end radius
-    :param data_2: optional, positions of 2nd particle type
-    :param ion: bool, default false. Sets calculation mode for the rdf incase of ions
-    :return: returns the scaled data, number density, the periodic tree, the bin list and bin volumes
-    '''
-
-    if stop is None:
-        stop = min(box) / 2
-
-    Vol = box[0] * box[1] * box[2]
-
-    upscale = scale_to_box(data[:, 2:], box)
-    number_density = len(upscale[:, 0])/Vol
-    tree = set_ckdtree(upscale, n_leaf=upscale.shape[0], box=box)
-
-    bin_list = np.linspace(start, stop, n_bins)
-    bin_vol = np.zeros(len(bin_list))
-
-
-    for _bin in range(len(bin_vol)):
-        bin_vol[_bin] = get_sphere_volume(bin_list[_bin]) - get_sphere_volume(bin_list[_bin - 1])
-
-    if data_2 is None:
-        return upscale, number_density, tree, bin_list, bin_vol, None
-    else:
-        if not ion:
-            upscale_2 = scale_to_box(data_2[:, 2:], box)
-            return upscale, upscale_2.shape[0]/Vol, tree, bin_list, bin_vol, upscale_2
-        if ion:
-            upscale_2 = scale_to_box(data_2[2:], box, ion)
-            return upscale, number_density, tree, bin_list, bin_vol, upscale_2
-
-
-def calculate_rdf(data: np.ndarray, rho: float, tree: cKDTree, bins: np.ndarray,
-                  bin_v: np.ndarray, n_cores: int=4) -> (np.ndarray, np.ndarray):
-    #todo: check implementation of this method
-    '''
-    Function to calculate the rdf
-    :param data: data to query from the tree
-    :param rho: number density
-    :param tree: periodic tree of neighbours
-    :param bins: list of bins
-    :param bin_v: volumes of the bin shells
-    :param n_cores: number of cores for parallel usage, default 4
-    :return: returns the g_r and bin list
-    '''
-
-    count = np.zeros(len(bins))
-
-    for o_atom in range(data.shape[0]):
-        for ind, _bin in enumerate(bins):
-            temp = tree.query_ball_point(data[o_atom, :], _bin, workers=n_cores,
-                                         return_length=True)
-            count[ind] += temp
-
-    #average over all atoms
-    count /= data.shape[0]
-
-    #subtract count from smaler sphere from larger sphere -> number of atoms in a shell
-    for i in range(len(count) - 1):
-        count[i + 1] -= count[i]
-
-    #normalize by the bin volume
-    count = np.divide(count, bin_v)
-
-    return count/rho, bins
-
-
 def get_all_distances(data: np.ndarray, box: []=None, data_2: np.ndarray=None, is_1d: bool=False) -> np.ndarray:
     '''
     function to calculate distances, using pbc, for all pairs.
@@ -446,49 +361,6 @@ def get_all_distances(data: np.ndarray, box: []=None, data_2: np.ndarray=None, i
                 distances[o_atom] = get_distance(data[o_atom, :], data_2,
                                                          mode="pbc", box=box)
             return distances
-
-
-def count_rdf_hist(distances: np.ndarray, bins: np.ndarray, ion: bool= False) -> np.ndarray:
-    '''
-    Function to count the number of distances at each bin
-    :param distances:array of all distance combinations
-    :param bins: array of bin boundaries
-    :return: array of the binned distances
-    '''
-    counter = np.zeros(bins.shape[0] - 1)
-    if not ion:
-        for atom in range(distances.shape[0]):
-            temp, _ = np.histogram(distances[atom, :], bins=bins, density=False)
-            counter += temp
-
-        return counter / distances.shape[0]
-    if ion:
-        temp, _ = np.histogram(distances.reshape(-1), bins=bins, density=False)
-        counter += temp
-        return counter
-
-
-def calc_rdf_rdist(data: [np.ndarray], box: [np.ndarray], data_2: [np.ndarray]=None, snapshot: int=0,
-                  n_bins: int=50, start: float=0.01, stop: float=None, ion: bool=False)-> (np.ndarray, np.ndarray):
-    '''
-    Wraper to combine the rdf calculation process for the radius distance binning method.
-    :param data: reference data to calculate rdf from
-    :param box: box size
-    :param data_2: optional 2nd set of data for pair correlation
-    :param snapshot: index of the snapshot
-    :param n_bins: number of bins
-    :param start: start radius, default 0.01
-    :param stop: end radius, defaults to min(box size)/2
-    :param ion: bool, default false. Sets calculation mode for the rdf incase of ions
-    :return: returns (gr, r)
-    '''
-    upscale, number_density, _, bin_list, bin_vol, upscale_2 = init_rdf(data[snapshot], box[snapshot],
-                                                             n_bins, start, stop, data_2, ion)
-
-    distance = get_all_distances(upscale, box[snapshot], upscale_2, ion)
-    counter = count_rdf_hist(distance, bins=bin_list, ion=ion)
-    counter = np.divide(counter, bin_vol[1:])
-    return counter / number_density, bin_list[1:]
 
 
 def hbond_ion_check(mol: [float]) -> (bool, bool):
@@ -585,5 +457,225 @@ def check_hbond(traj_O: np.ndarray, traj_H: np.ndarray, current_mol: [int], neig
         return False
 
 
+def count_snapshots(filepath: str) -> int:
+    '''
+    Fast snapshot counting using binary search for marker.
+    Counts occurrences of "ITEM: TIMESTEP" in file.
+
+    :param filepath: path towards lammpstrj file
+    :return: iint number of snapshots in file
+    '''
+
+    chunk_size = 1024 * 1024
+    search_key = b"ITEM: TIMESTEP"
+    counter = 0
+    overlap_size = len(search_key) - 1
+    previous_chunk_end = b''
+
+    with open(filepath, 'rb') as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            # Combine with previous chunk end to catch markers split across chunks
+            searchable = previous_chunk_end + chunk
+            counter += searchable.count(search_key)
+
+            # Save end of chunk for next iteration
+            previous_chunk_end = chunk[-overlap_size:] if len(chunk) >= overlap_size else chunk
+
+    return counter
 
 
+def get_lammpstrj_meta(filepath: str) -> {}:
+    '''
+    Extract metadata from first snapshot of LAMMPS trajectory.
+    Parses only first snapshot to determine file structure.
+
+    :param filepath: Path to lammpstrj file
+    :return: Metadata dictionary {n_atoms: int, box_bound_type: str, atom_columns: [str]}
+    '''
+    metadata = {
+        'n_atoms': None,
+        'box_bounds_type': None,
+        'atom_columns': None,
+    }
+
+    with open(filepath, 'r') as f:
+        for line in f:
+            if line.startswith("ITEM: NUMBER OF ATOMS"):
+                metadata['n_atoms'] = int(f.readline().strip())
+
+            elif line.startswith("ITEM: BOX BOUNDS"):
+                parts = line.split()
+                if 'xy' in parts or 'xz' in parts or 'yz' in parts:
+                    metadata['box_bounds_type'] = 'triclinic'
+                else:
+                    metadata['box_bounds_type'] = 'orthogonal'
+
+            elif line.startswith("ITEM: ATOMS"):
+                metadata['atom_columns'] = line.split()[2:]
+                break
+
+
+    return metadata
+
+def scale_coordinates_batch(atoms_batch: np.ndarray, box_batch: np.ndarray) -> np.ndarray:
+    """
+    Scale coordinates to [0,1] for entire batch at once (vectorized).
+
+    Parameters
+    ----------
+    atoms_batch : np.ndarray, shape (batch_size, n_atoms, 5)
+        Atom data where columns 2:5 are x,y,z coordinates
+    box_batch : np.ndarray, shape (batch_size, 3, 2)
+        Box bounds [dim, (lower, upper)]
+
+    Returns
+    -------
+    atoms_batch : np.ndarray
+        Modified in-place with scaled coordinates
+    """
+    # Extract coordinates (view, not copy)
+    coords = atoms_batch[:, :, 2:5]  # Shape: (batch, atoms, 3)
+
+    # Box dimensions with broadcasting shape
+    lower = box_batch[:, :, 0][:, np.newaxis, :]  # (batch, 1, 3)
+    upper = box_batch[:, :, 1][:, np.newaxis, :]  # (batch, 1, 3)
+    box_len = upper - lower
+
+    # Scale to [0, 1]
+    coords[:] = (coords - lower) / box_len
+
+    # Apply periodic boundary conditions
+    coords[coords >= 1.0] -= 1.0
+    coords[coords < 0.0] += 1.0
+
+    return atoms_batch
+
+
+def read_snapshot_batch(filepath: str, start_idx: int, batch_size: int,
+                        metadata: {}) -> ([np.ndarray, np.ndarray]):
+    """
+    Read a batch of snapshots from LAMMPS trajectory file.
+
+    Parameters
+    ----------
+    filepath : str
+        Path to .lammpstrj file
+    start_idx : int
+        Starting snapshot index (0-based)
+    batch_size : int
+        Number of snapshots to read
+    metadata : dict
+        From parse_lammpstrj_metadata()
+
+    Returns
+    -------
+    atoms_batch : np.ndarray, shape (actual_batch_size, n_atoms, 5)
+        Atom data [id, type, x, y, z]
+    box_batch : np.ndarray, shape (actual_batch_size, 3, 2)
+        Box bounds [[xlo, xhi], [ylo, yhi], [zlo, zhi]]
+
+    Notes
+    -----
+    Returns partial batch if end of file reached.
+    """
+    n_atoms = metadata['n_atoms']
+    lines_per_snapshot = 9 + n_atoms
+
+    # Pre-allocate output arrays
+    atoms_batch = np.zeros((batch_size, n_atoms, 5), dtype=np.float64)
+    box_batch = np.zeros((batch_size, 3, 2), dtype=np.float64)
+
+    with open(filepath, 'r') as f:
+        # Skip to start_idx snapshot
+        lines_to_skip = start_idx * lines_per_snapshot
+
+        # Fast bulk skip using iterator consumption
+        for _ in range(lines_to_skip):
+            try:
+                next(f)
+            except StopIteration:
+                # File smaller than expected
+                return atoms_batch[:0], box_batch[:0]
+
+        # Read batch_size snapshots
+        for snap_idx in range(batch_size):
+            try:
+                # TIMESTEP section (2 lines)
+                line = f.readline()
+                if not line or not line.startswith("ITEM: TIMESTEP"):
+                    # End of file or unexpected format
+                    return atoms_batch[:snap_idx], box_batch[:snap_idx]
+                f.readline()  # timestep number
+
+                # NUMBER OF ATOMS section (2 lines)
+                f.readline()  # "ITEM: NUMBER OF ATOMS"
+                f.readline()  # n_atoms value
+
+                # BOX BOUNDS section (4 lines)
+                f.readline()  # "ITEM: BOX BOUNDS ..."
+                for dim in range(3):
+                    box_line = f.readline().strip().split()
+                    box_batch[snap_idx, dim, 0] = float(box_line[0])  # lower
+                    box_batch[snap_idx, dim, 1] = float(box_line[1])  # upper
+
+                # ATOMS section (header + data)
+                f.readline()  # "ITEM: ATOMS id type xs ys zs ..."
+
+                # Read all atom lines for this snapshot
+                atom_lines = []
+                for _ in range(n_atoms):
+                    atom_line = f.readline()
+                    if not atom_line:
+                        # Unexpected end of file
+                        return atoms_batch[:snap_idx], box_batch[:snap_idx]
+                    atom_lines.append(atom_line)
+
+                # Parse atom data efficiently
+                # Join lines into single string, then parse
+                atom_string = ''.join(atom_lines)
+                atom_data = np.fromstring(atom_string, sep=' ')
+
+                # Reshape and take first 5 columns
+                n_cols = len(atom_data) // n_atoms
+                atom_data = atom_data.reshape(n_atoms, n_cols)
+                atoms_batch[snap_idx] = atom_data[:, :5]
+
+            except (StopIteration, ValueError) as e:
+                # End of file or parsing error
+                return atoms_batch[:snap_idx], box_batch[:snap_idx]
+
+    return atoms_batch, box_batch
+
+
+def get_nearest_neighbors_vectorized(H_positions, O_positions, box_size=None):
+    """
+    Vectorized nearest neighbor search for H-O pairs.
+    Much faster than looping over argwhere.
+
+    Args:
+        H_positions: Hydrogen positions [N_H, 3] (scaled or real)
+        O_positions: Oxygen positions [N_O, 3] (scaled or real)
+        box_size: Box dimensions [3] or None for scaled coords
+
+    Returns:
+        indexlist: Oxygen index for each hydrogen [N_H]
+    """
+    if box_size is None:
+        box_size = np.array([1.0, 1.0, 1.0])
+
+    tree = cKDTree(O_positions, boxsize=box_size)
+    distances, indices = tree.query(H_positions, k=1)
+
+    return indices
+
+def wrap_scaled_coordinates_batch(atoms_batch: np.ndarray,
+                                  coord_slice=slice(2, 5)) -> None:
+    """
+    Wrap already-scaled coordinates into [0,1) using periodic boundaries.
+    Operates in-place.
+    """
+    coords = atoms_batch[:, :, coord_slice]
+    coords[:] = np.mod(coords, 1.0)

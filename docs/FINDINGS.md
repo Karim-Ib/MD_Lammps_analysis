@@ -1,0 +1,294 @@
+verified against f7e76dd, 2026-12-19
+
+# Audit findings
+
+Severity: **A** = can change a thesis number · **B** = wrong in a realistic case ·
+**C** = robustness / hygiene. Status words: **reproduced** = a script in
+`docs/repro/` demonstrates it (output saved next to it as `.out`); **static** = found
+by reading, not executed; **latent** = real defect, measured to have no effect on
+existing results. "Real data" = the production `ion_trace.npz` files in
+`refactor/results/outputs*/` and, where stated, the production HDF5 on `Z:`.
+
+Run any repro from the repo root: `python docs/repro/<file>.py`.
+
+| ID | sev | one line | status | effect on existing results |
+|---|---|---|---|---|
+| F1 | A | ion-MSD hop/veh split drops excursion steps → D_total depends on min_residence | **fixed in working tree** (retro), tests below | f7e76dd code: H3O+ D_tot +0.8 % at mr=20, ±10–15 % at mr 80–320; published (old-code) D_cross −0.086 → −0.059 under a correct split |
+| F2 | A | Grotthuss wire is an *undirected* path; a proton-relay path needs donor→acceptor links H3O+→OH- (code's own stated definition) | **fixed 45ebe7e** (directed default), tests below; outputs regenerated 2026-12-19 (wire fraction 0.077→0.047 ± 0.011, compression headline unchanged; STATUS) | mid-lifetime wire frequency 17.3 % → 13.4 % pooled (runs 1–3: 10.0→4.8, 1.8→0.0, 3.5→0.2 %); final 2 ps 73–100 % of wires survive |
+| F3 | B | hop through an uncommitted intermediate: first step booked vehicular, counted as one hop | **fixed a819e85** (retro); regenerated: run_2 0.960→0.992, run_4 1.296→1.202 (full pipeline, current ion traces) | mr=20: 0–2 of 255–750 commits per run; hop contribution run_2 0.960→1.013, run_4 1.296→1.202 |
+| F4 | B | ion-pair distance uses one box for all frames under NPT | **fixed a819e85**; regenerated (max distance −0.12…0 Å per run) | ~17 % of frames at 3.3 Å separation wrong by ~0.24 Å (mean bias 0.04 Å); feeds ensemble_compression approach curve |
+| F5 | B | wire/cluster stats not windowed to ion lifetime; wire lifetimes ignore sample gaps | reproduced (synthetic) · latent | none: 0 post-recombination samples in runs 0–4; one sample gap (run_2) |
+| F6 | C | scaled→Å conversion drops box origin `lo` (NPT rescales about centre) | reproduced (synthetic + real lo drift) | constant ~0.01 Å² added to MSD, <0.1 % on D |
+| F7 | C | `_RangeView` negative / out-of-window indexing | reproduced · latent | none (no caller) |
+| F8 | C | LAMMPS data reader: blank line in Atoms block → zero row, last atom lost | reproduced | none known |
+| F9 | C | `Trajectory.ion_trajectory/recombination` cache ignores later config | reproduced | notebooks only |
+| F10 | C | after a -1 gap the first frame is committed without residence check | reproduced | traces have ≤2 segments; negligible |
+| F11 | C | block accumulators re-derive committed identity per block (not a partition) | reproduced (real) | hop counts equal at mr=20; 45 vs 47 at mr=320; errors only |
+| F12 | C | `polarization_vector` built in fractional coords | reproduced · latent | none (cubic boxes) |
+| F13 | C | `ion_trace.npz` only written when the H-bond stage runs | static | none |
+| F14 | C | `jump_contribution` (projection on one run's net displacement) is ill-conditioned | evidence in F3 output | per-run values −0.04 … 1.30; prefer D_hop/D_total |
+| F15 | C | `.lammpstrj` reader hardcodes header layout; no timesteps stored or checked | static | none: production = one `run`, dump every step (in.lmp verified) |
+| F16 | C | `Trajectory.rdf("OH_ion"/"H3O_ion")` uses lowest-index ion (diagnostic reducer) | static | none: production uses track_continuous |
+| F17 | C | `track_continuous` re-seeds after a gap/rejection by lowest index, no continuity | static · latent | ≥2 same-species ions in ≤0.005 % of frames |
+| F18 | C | water-box writer emits a tilt line for positions generated orthogonal | static · latent | none (triclinic unsupported anyway) |
+| F19 | C | constants: `M_H = 1.00784` labelled "IUPAC-2021 conventional" (that is 1.008); LAMMPS runs use 1.00794 | static | ~1e-4 relative in density conversions |
+| P1 | info | production runs start at 0 K from an unequilibrated generated box | evidence: log.lammps | T reaches ~300 K within 0.5 ps; ≤0.5 ps offset on 23–57 ps recombination times |
+
+---
+
+## F1 — ion-MSD decomposition does not conserve the total displacement (A, reproduced → fixed)
+
+**Status 2026-12-19: fixed in working tree (uncommitted, base f7e76dd).**
+`hbond_network.hop_step_labels` (retro labelling) + `ion_msd._cumulative_split` now book
+every step in place; provenance `hop_labelling="retro"` in `msd_decomposition_summary.json`
+and `min_residence_scan.json`. Covered by `tests/test_ion_msd.py::
+test_total_displacement_and_msd_invariant_under_min_residence[1,5,20,80]`,
+`::test_hop_through_intermediate_is_all_hop`, `::test_rattle_telescopes_and_never_reaches_hop_channel`,
+`tests/test_hbond_network.py::test_hop_step_labels_retro` (all fail on f7e76dd: r_tot off by
+up to 24 Å; intermediate hop 2.5 Å instead of 5.0). Repro re-run: package output now equals
+the "retro" column (H3O+ D_tot 0.8275 at mr 1/20/80/320; mr=20: D_veh 0.2082, D_hop 0.6777,
+D_cross −0.0585). Pre-fix output kept as `F1_ion_msd_displacement_leak.f7e76dd.out`.
+Replaced test: `test_rattle_does_not_leak_into_vehicular_msd` encoded the dropped-step design.
+Outputs regenerated 2026-12-19 (H3O+ pooled D_cross −0.0863 → −0.0585 ± 0.0792; only runs 2 and 4
+changed, the runs with intermediate hops at mr=20; OH- unchanged; s_tot bit-identical in every run).
+
+**Where:** `refactor/mdwater/observables/ion_msd.py:219` `_cumulative_split`, "filtered rattle" branch
+(added in f7e76dd as P0-2).
+
+**Defect.** Steps where the raw pivot differs from the committed (de-rattled) pivot are
+dropped from *both* channels. That loses (a) the committed pivot's drift during every
+excursion and (b) the whole first step of a hop through a short-lived intermediate
+(A → B for < min_residence → C): the A→B ~2.5 Å relocation vanishes. `r_tot` is then not
+the ion's displacement, so `D_total` — a property of the trajectory, not of the labels —
+depends on `min_residence`. The pre-f7e76dd code ("old") conserved D_total but booked
+excursion steps as vehicular; for intermediate hops that is an unbounded misattribution
+(veh +AB, hop +BC), which inflated D_veh and drove D_cross negative with growing
+min_residence.
+
+**Evidence** (`docs/repro/F1_ion_msd_displacement_leak.py --real`, `.out`):
+- minimal A A A B C C C C, mr=3: true |R| = 5.00 Å, current R_tot = 2.50 Å.
+- synthetic hop/rattle walk: D_tot 9.83 (mr=1) → 12.42 / 8.96 / 7.17 (mr=5/20/80) under current code.
+- production runs 1–4 pooled, fit 1–5 ps:
+
+| H3O+ | D_tot | D_veh | D_hop | D_cross |
+|---|---|---|---|---|
+| mr=1 (all variants agree) | 0.8275 | 0.2077 | 0.6817 | −0.0619 |
+| mr=20 old (= published numbers) | 0.8275 | 0.2173 | 0.6965 | −0.0863 |
+| mr=20 current | 0.8344 | 0.1983 | 0.6965 | −0.0605 |
+| mr=20 retro (fix candidate) | 0.8275 | 0.2082 | 0.6777 | −0.0585 |
+| mr=320 current | 0.7061 | 0.1514 | 0.6271 | −0.0724 |
+| mr=320 old | 0.8275 | 0.9608 | 0.6271 | −0.7605 |
+
+OH- moves less (mr=20: D_cross −0.0278 old/retro, −0.0272 current; mr=320 current D_tot −8.9 %).
+Per-segment endpoint error with current code on real traces: median 0.66 Å (max 2.6) at
+mr=20, up to 23 Å at mr=1200.
+
+**What it changes.** (i) Any decomposition produced with the current code at mr>1
+(nothing published yet: the existing `msd_decomp_*`, `min_residence_scan.json` predate
+f7e76dd). (ii) The *published* D_cross (old code) is itself labelling-dependent: −0.086
+(old) vs −0.059 (retro) vs −0.062 (raw) for H3O+. Its sign survives, its magnitude does
+not; it was already only ~1.1σ. (iii) The `min_residence_scan` "plateau" argument is
+built on the old labelling (D_veh 0.20 → 0.96 with mr is the misattribution, not physics).
+`scan_min_residence.py`'s docstring claim "D_total is invariant by construction" is false
+for the current code.
+
+**Fix spec.** Book every step's displacement *in place* (so `r_hop + r_veh` equals the raw
+cumulative path at every frame), only choose its label. Candidates, both conserving
+(`labelled_split` in the repro): **retro** — excursion steps are hop if the excursion ends in
+a commit, vehicular if it returns to the committed pivot (rattle; telescopes to ~0);
+**raw** — hop iff the raw pivot changed in that step (min_residence then only affects
+hop counting). Deferring excursion steps to the excursion's end conserves endpoints but
+time-shifts displacement and still breaks D_total — do not do that. **Decision (user, 2026-12-19): retro.**
+Then re-run decompose_ion_msd / aggregate / scan_min_residence.
+
+**Regression tests.** (1) For a synthetic hop/rattle walk and for several min_residence,
+`acc.s_tot` is identical to `msd_sum_fft(raw unwrapped path)` and `r_tot[-1]` equals the
+unwrapped displacement (physics: D_total is a property of the trajectory). (2) A→B(short)→C
+with mr=3 puts 5.0 Å in the hop channel. (3) A pure rattle A→B→A puts ≈0 net in both channels.
+
+## F2 — Grotthuss wire ignores H-bond direction (A, reproduced → fixed)
+
+**Status 2026-12-19: fixed in working tree (uncommitted).** `connecting_wire(..., directed=True)`
+is the default (BFS on donor→acceptor edges, H3O+ → OH-); `directed=False` keeps the old
+definition. All callers pass (H3O+, OH-) in that order (checked). Provenance
+`wire_definition` written to summary.json (`hbond_network`), compression_stats.json,
+hbond_cutoff_scan.json, proton_position.json. Covered by `tests/test_hbond_network.py::
+test_wire_against_proton_flow_is_not_a_wire`, `::test_wire_along_proton_flow`,
+`::test_reversing_every_bond_kills_directed_wire`, `::test_directed_wire_skips_misoriented_shortcut`.
+`F2_undirected_wire.out` was captured before the fix: its "connecting_wire (current)" column
+is the undirected definition (re-running it now prints the directed one in both columns).
+
+**Where:** `observables/hbond_network.py:49` `build_adjacency` (undirected) used by
+`connecting_wire:130`; consumers: run_full_analysis (wire_present_fraction,
+mean_wire_n_oxygens, wire lifetimes), analyze_wire_compression, link_resolved_compression,
+ensemble_compression, proton_position, visualize_recombination, scan_hbond_cutoff.
+
+**Defect.** A path H3O+ – W – OH- counts as a wire even when a link is donated against
+the proton-flow direction (e.g. OH- donates to W). Such a chain cannot relay a proton
+H3O+ → OH-; `constants.py` itself defines the hop-ready wire as "a connected path of
+bonds a proton could actually traverse". Whether the undirected definition was a
+deliberate choice is undocumented — this is a *definition* finding: decide, then make it
+explicit.
+
+**Evidence** (`docs/repro/F2_undirected_wire.py --hdf5 neutral_run_1 … _4`, `.out`): synthetic
+H3O+→W←OH- gives `[0, 1, 2]` (current) vs `None` (directed). Production HDF5 (Z:), 2.85 Å / 150°,
+every 10th ion-pair frame in a 2 ps window (400 frames each):
+
+| run | mid-lifetime undirected → directed | final 2 ps undirected → directed |
+|---|---|---|
+| 1 | 10.0 % → 4.8 % | 17.5 % → 12.8 % |
+| 2 | 1.8 % → 0.0 % | 46.9 % → 42.3 % |
+| 3 | 3.5 % → 0.2 % | 19.0 % → 19.0 % |
+| 4 (never recombined; "final" = trajectory end) | 54.0 % → 48.5 % | 32.2 % → 28.0 % |
+
+Where both exist the paths are identical in 612/621 frames. Away from the event, most
+undirected-only "wires" in runs 1–3 are not relay paths; near recombination the two
+definitions mostly agree. These are 2 ps windows, not full-lifetime fractions.
+
+**What it changes.** wire_present_fraction (published 7.7 ± 1.1 %) and mean wire length /
+lifetime are lower under the directed definition by a run-dependent amount (largest away
+from the event). The compression analyses use episodes near recombination, where 73–100 %
+of wire frames survive, so the compression result is likely less affected — but the
+length-controlled *reference* residuals are built from all wire episodes of a run, so it
+must be re-run to know.
+
+**Fix spec.** **Decision (user, 2026-12-19): directed.** Add `directed: bool = True` to `connecting_wire`
+(adjacency donor→acceptor, BFS from H3O+ to OH-), record `wire_definition` in summary.json;
+keep undirected available for comparison. Re-run wire statistics and the
+compression pipeline with both.
+
+**Regression test.** Hand-built bonds H3O+→W←OH- : directed returns None, undirected the
+path; H3O+→W→OH- : both return it; reversing every bond kills the directed wire.
+
+## F3 — hop through an uncommitted intermediate is mis-split in `proton_jump_analysis` (B, reproduced → fixed)
+
+**Status: fixed in a819e85.** `proton_jump_analysis` labels steps with `hop_step_labels`
+(retro) per ion-present segment; `jump_displacements` is now the length of each committed
+hop's summed hop-labelled steps (5.0 Å for A→B→C, one step for a direct hop). Tests:
+`tests/test_hbond_network.py::test_jump_through_intermediate_is_one_full_hop`,
+`::test_jump_vector_matches_ion_msd_hop_channel` (R_jump equals the ion-MSD hop channel for
+mr 1/20/80). The `committed_identity` "known limitation" docstring now points to the fix.
+
+**Where:** `observables/hbond_network.py:461`. Same root cause as F1, but here the total is
+conserved and only the split is biased (documented in `committed_identity` as a "known
+limitation" for the *count*; the displacement attribution is not mentioned).
+
+**Evidence** (`F3_intermediate_hop_attribution.py --real`): A A B C C C C, mr=3: R_jump =
+2.5 Å, R_veh = 2.5 Å, jump_contribution 0.50 (should be 1.00). Real, mr=20: 0, 0, 2, 0, 2
+of 520/366/255/750 H3O+ commits go via an intermediate; h3o_hop_contribution changes
+only in run_2 (0.960 → 1.013) and run_4 (1.296 → 1.202). Grows with min_residence.
+
+**Fix spec.** Use the F1 "retro" labelling for R_jump; optionally report
+`n_commits_via_intermediate`. **Test:** the minimal case gives jump_contribution 1.0 and
+R_jump + R_veh = R_total for random walks.
+
+## F4 — ion-pair distance uses a constant box under NPT (B, reproduced → fixed)
+
+**Status: fixed in a819e85.** `run_full_analysis.paired_ion_separation` passes each sampled
+frame's box. Tests: `tests/test_ion_distance.py` (face-straddling pair with a shrunk box:
+1.0 Å per-frame vs 1.82 Å with the reference box; driver helper checked directly).
+
+**Where:** `results/run_full_analysis.py:315` (`box_ref = ion_oxy[paired[0]][1]`), although
+`ion_oxy[t]` stores each frame's box.
+
+**Defect/evidence** (`F4_ion_distance_constant_box.py`): whenever a pair straddles a box face
+the wrong L is subtracted, error up to |L_t − L_ref| per axis — for close pairs too.
+With the production box range (26.75–27.57 Å): at 3.3 Å true separation 17 % of frames
+wrong, mean error among them 0.24 Å (mean bias 0.04 Å); at 9.5 Å 45 % of frames.
+Feeds `ion_pair_distance.csv` → `ensemble_compression.py` approach curve
+("separation 9.5 → 3.3 Å") and summary `min_dist/max_dist`.
+
+**Fix.** Pass `np.stack([ion_oxy[t][1] for t in paired])`. **Test:** pair straddling a face
+in a box that differs from frame 0 → distance equals the per-frame minimum image.
+
+## F5 — wire/cluster statistics window and lifetime sampling (B, reproduced, latent)
+
+**Where:** `run_full_analysis.py` hb_* lists (filled for all frames with a tracked ion, never
+cut at `end`), `wire_lifetimes(wnoxy > 0)` on the sampled series.
+**Evidence:** `F5_wire_stats_window.py`: two episodes 985 frames apart merge into one.
+Real runs 0–4: 0 samples at/after `end`; one sample gap > stride (run_2). No effect today;
+would bite for runs with post-recombination transient ions.
+**Fix.** Restrict hb arrays to `hbf < end`; compute lifetimes on frame indices (split runs
+where the frame gap > hbond_stride). Note lifetimes are quantised to 5 frames (2.5 fs) by
+sampling. **Test:** synthetic series with a gap → two events.
+
+## F6 — scaled coordinates converted without the box origin (C, reproduced)
+
+**Where:** `trajectory.py:146`, `io/lammpstrj.py:267` `_apply_scale` (both directions).
+LAMMPS NPT rescales about the centre, so `lo` moves (verified: n_608 expanded run lo 0 →
+2.69 Å; production L 26.75–27.57 Å). Every atom gets the same spurious shift −Δlo.
+**Effect** (`F6_scaled_coords_drop_lo.py`): relative quantities unaffected; single-particle
+MSD gains a nearly constant 3⟨Δlo²⟩ ≈ 0.010–0.015 Å² (vs ~1.9 Å² at 1 ps): <0.1 % on D.
+Positions written back with the original box would be offset.
+**Fix.** `x = lo + xs*L` (and `(x - lo)/L`); document the origin convention. **Test:**
+atoms at rest while the box rescales about its centre → zero displacement.
+
+## F7–F12 (C, reproduced)
+- **F7** `io/hdf5_backend.py:156` `_RangeView.__getitem__`: `view[-1]` returns the frame
+  *before* the window; `view[0:10]` reads past it; tuple keys raise. Fix: normalise with
+  `slice.indices(len)`, support tuples by delegating `(start+i, ...)`. Test: window (4,7) → [-1]==6, [0:10]==[4,5,6].
+- **F8** `io/lammps_data.py:186` `i -= 1` inside `for` does nothing: zero row + lost atom.
+  Fix: iterate lines, count parsed atoms. Test: blank line inside Atoms → 3 atoms with ids 1..3.
+- **F9** `trajectory.py:238/248` caches ignore config. Fix: key the cache by config (or drop
+  the cache when config is given). Test: dwell 2 then 3 → different frames.
+- **F10** `hbond_network.py:406` first frame after a gap is committed without the residence
+  check → spurious hop if a segment starts mid-excursion. Fix: apply the residence test
+  (forward window) at segment start too. Test: `[5,5,-1,7,5,5,5]`, mr=3 → no commit to 7.
+- **F11** `ion_msd.py:303` block accumulators re-derive identity per block (real run_1
+  H3O+: hops 520 vs 520 at mr=20, 45 vs 47 at mr=320). Fix: compute committed identity
+  once on the full series, slice afterwards. Test: Σ block n_hops == full n_hops.
+- **F12** `geometry/com.py:123` direction built in fractional space: for a 20×40×20 box a
+  (0, .707, .707) dipole comes out (0, .447, .894). Fix: convert to Å before normalising.
+
+## F13–F19, P1 (static)
+- **F13** `run_full_analysis.py`: `np.savez("ion_trace.npz")` sits inside `if do_hbond_network`; with
+  `--no-hbond-network` the decomposition stage has no input. Move it out of that block.
+- **F14** `jump_contribution = R_jump·R_tot/|R_tot|²` divides by a single trajectory's small net
+  displacement: per-run H3O+/OH- values 0.71–1.30 / −0.04–1.30. Report D_hop/D_total (F1-fixed)
+  as the mechanism fraction; keep jump_contribution as a per-run diagnostic.
+- **F15** `io/lammpstrj.py:222` `_consume_snapshot` assumes TIMESTEP / NUMBER / BOX(3) / ATOMS order
+  (breaks with `dump_modify time yes` / `units yes`); timesteps are discarded, so restart seams
+  (duplicated frames) or a different dump stride would go unnoticed. Production verified
+  unaffected (single `run 200000`, `dump ... 1`, `timestep 0.0005`). Fix: parse ITEM headers
+  generically, store timesteps in HDF5, assert uniform spacing.
+- **F16** `trajectory.py:272` ion RDF via `first_oh/first_h3o`; switch to `track_continuous`.
+- **F17** `ions/tracker.py:136` re-seed `pick = 0`; prefer the candidate nearest the last known
+  position (bounded by a looser radius) and record re-seeds.
+- **F18** `water_box/generator.py:547` writes `xy xz yz` with unsheared positions; raise for triclinic instead.
+- **F19** `constants.py:18` comment/value mismatch; LAMMPS inputs use 1.00794 / 15.9994. Align or document.
+- **P1** (protocol, not code) `in.lmp`: `velocity create` commented out, `ion.data` has no
+  Velocities section → runs start at 0 K; T ≈ 300 K after 0.5 ps (log.lammps). Recombination
+  times (23–57 ps) carry ≤0.5 ps of heating transient; consider discarding the first ps or
+  stating it.
+
+---
+
+## Checked and found correct (2026-12-19)
+
+- `pbc.minimum_image` (round-based, any |x|), `wrap_into_box`, `clip_for_ckdtree`.
+- `pbc.unwrap_trajectory` under NPT: jumps converted with each step's own box before
+  accumulation (no retroactive rescaling). Uses L_t rather than L_{t+1} (von Bülow et al.
+  2020); the difference is |ΔL| per crossing, non-accumulating — negligible.
+- `observables/msd._msd_sums`: prefix/suffix square sums + zero-padded FFT autocorrelation
+  match the windowed definition; lag-0 forced to 0. D unit conversion Å²/ps → cm²/s (×1e-4) correct.
+- Ion identification (nearest-O coordination) and `track_continuous` seeding across chunk
+  boundaries (`seed_position` = last finite position of the previous chunk).
+- Chunk boundaries in run_full_analysis: global frame index used for every stride test; MSD
+  strided buffer filled with local indices correctly; recombination run once on
+  full-resolution counts over the whole trajectory (no per-chunk streak reset).
+- `detect_recombination`: requires a prior ion frame; censored runs return frame = T; dwell
+  window start reported. 200 frames = 100 fs at the verified 0.5 fs/frame.
+- RDF: single bin grid from the smallest selected box, per-frame density, like-pair ×2
+  normalisation, ion RDF density (N−1)/V.
+- H-bond geometry: both vectors from H, angle ≥ 150° accepts linear bonds; global/local index fixed.
+- `IonMSDAccumulator`: additive across runs; `s_cross` identity; jackknife fit window fixed once in ps.
+- `ensemble_aggregate.survival_curve` (Kaplan–Meier risk set with censoring).
+- Box per frame is used everywhere except F4 and 3D-plot centring (cosmetic).
+- Oxygen D error: within-run molecule-block jackknife (0.016) is consistent with the
+  between-run spread (per-run D 0.341/0.321/0.314/0.297, sd ≈ 0.018).
+- Production frame spacing and continuity: `timestep 0.0005`, `dump 1 all atom 1`, single run.
+- Ion-identity contamination of existing traces (lowest-index reducer): 4 anomalous steps in
+  ~500k (measured 2026-08-01, memory) — consistent with ≤1 ion per species per frame in
+  summary.json (`max_simultaneous_* = 1` in run_1).
+- Test suite: 167 passed, 0 failed (2026-12-19, py3.9 venv); warnings are water-box
+  non-convergence in small test boxes.

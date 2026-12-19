@@ -1,0 +1,2 @@
+raw      : [5, 5, -1, 7, 5, 5, 5, 5, 5]
+committed: [5, 5, -1, 7, 5, 5, 5, 5, 5]  -> spurious 7->5 hop at frame 4
