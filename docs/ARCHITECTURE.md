@@ -137,11 +137,12 @@ diffusion_coefficient_ang2_per_ps(_sem), diffusion_coefficient_cm2_per_s, msd_fi
 fraction_frames_with_ion, total_OH_detections, total_H3O_detections, max_simultaneous_OH/H3O,
 coordination_histogram`. `ion_pair_distance`: `n_pair_frames, min_dist, max_dist`.
 `rdf_pair_types`. `hbond_network`: cutoff/angle/stride/depth, `wire_definition` (new with F2 fix), `frames_in_ion_lifetime,
-sampled_frames, mean_{oh,h3o}_cluster_bonds(_sem), wire_present_fraction(_sem),
+sampled_frames (in lifetime since F5), sampled_frames_after_end (F5; absent = pre-fix), mean_{oh,h3o}_cluster_bonds(_sem), wire_present_fraction(_sem),
 mean_wire_n_oxygens(_sem), mean_wire_lifetime_frames, n_wire_events,
 jump_min_residence_frames, h3o_committed_hops, h3o_hop_rate_per_ps, h3o_mean_hop_distance_ang,
 h3o_net_displacement_ang, h3o_hop_contribution, oh_committed_hops, oh_net_displacement_ang,
-oh_hop_contribution, anim_frames`.
+oh_hop_contribution, anim_frames`. `*_hop_contribution` is a diagnostic projection (F14), not
+pooled by ensemble_aggregate; the mechanism fraction is `hop_fraction` below.
 
 ### 5.4 Other per-run files
 `msd_oxygen.csv (t_ps,msd_ang2)`, `ion_counts.csv (frame,t_ps,n_OH,n_H3O)`,
@@ -153,6 +154,9 @@ oh_hop_contribution, anim_frames`.
 n_frames_total, full_{n,s_tot,s_hop,s_veh}` (L,), `block_{n,s_tot,s_hop,s_veh}` (n_blocks, Lb) zero-padded.
 Accumulators are unnormalised sums + origin counts, additive across runs (`IonMSDAccumulator.__add__`).
 `msd_decomposition_summary.json` and `min_residence_scan.json` carry `hop_labelling` ("retro"; absent = pre-fix).
+`msd_decomposition_summary.json` and `ensemble_summary.json` carry per species
+`{hop,vehicular,cross}_fraction` = D_x/D_total `{value,error}`, jackknifed jointly (F14; sum to 1).
+`ion_trace.npz` is written whether or not the H-bond stage runs (F13).
 
 ## 6. Where each key algorithm lives
 

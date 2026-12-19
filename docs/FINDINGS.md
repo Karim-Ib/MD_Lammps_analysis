@@ -17,7 +17,7 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 | F2 | A | Grotthuss wire is an *undirected* path; a proton-relay path needs donor→acceptor links H3O+→OH- (code's own stated definition) | **fixed 45ebe7e** (directed default), tests below; outputs regenerated 2026-12-19 (wire fraction 0.077→0.047 ± 0.011, compression headline unchanged; STATUS) | mid-lifetime wire frequency 17.3 % → 13.4 % pooled (runs 1–3: 10.0→4.8, 1.8→0.0, 3.5→0.2 %); final 2 ps 73–100 % of wires survive |
 | F3 | B | hop through an uncommitted intermediate: first step booked vehicular, counted as one hop | **fixed a819e85** (retro); regenerated: run_2 0.960→0.992, run_4 1.296→1.202 (full pipeline, current ion traces) | mr=20: 0–2 of 255–750 commits per run; hop contribution run_2 0.960→1.013, run_4 1.296→1.202 |
 | F4 | B | ion-pair distance uses one box for all frames under NPT | **fixed a819e85**; regenerated (max distance −0.12…0 Å per run) | ~17 % of frames at 3.3 Å separation wrong by ~0.24 Å (mean bias 0.04 Å); feeds ensemble_compression approach curve |
-| F5 | B | wire/cluster stats not windowed to ion lifetime; wire lifetimes ignore sample gaps | reproduced (synthetic) · latent | none: 0 post-recombination samples in runs 0–4; one sample gap (run_2) |
+| F5 | B | wire/cluster stats not windowed to ion lifetime; wire lifetimes ignore sample gaps | **fixed** (`hbond_window_stats`, frame-aware `wire_lifetimes`) | measured from CSVs: run_2 wire events 85→86, mean lifetime 43.4→42.9 frames; runs 0,1,3,4 unchanged; 0 post-end / absent-ion samples |
 | F6 | C | scaled→Å conversion drops box origin `lo` (NPT rescales about centre) | reproduced (synthetic + real lo drift) | constant ~0.01 Å² added to MSD, <0.1 % on D |
 | F7 | C | `_RangeView` negative / out-of-window indexing | reproduced · latent | none (no caller) |
 | F8 | C | LAMMPS data reader: blank line in Atoms block → zero row, last atom lost | reproduced | none known |
@@ -25,8 +25,8 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 | F10 | C | after a -1 gap the first frame is committed without residence check | reproduced | traces have ≤2 segments; negligible |
 | F11 | C | block accumulators re-derive committed identity per block (not a partition) | reproduced (real) | hop counts equal at mr=20; 45 vs 47 at mr=320; errors only |
 | F12 | C | `polarization_vector` built in fractional coords | reproduced · latent | none (cubic boxes) |
-| F13 | C | `ion_trace.npz` only written when the H-bond stage runs | static | none |
-| F14 | C | `jump_contribution` (projection on one run's net displacement) is ill-conditioned | evidence in F3 output | per-run values −0.04 … 1.30; prefer D_hop/D_total |
+| F13 | C | `ion_trace.npz` only written when the H-bond stage runs | **fixed** (written unconditionally; end-to-end test) | none |
+| F14 | C | `jump_contribution` (projection on one run's net displacement) is ill-conditioned | **fixed**: `hop_fraction` = D_hop/D_total jackknifed; projection no longer pooled | pooled hop fraction H3O+ 0.819 ± 0.069, OH- 0.557 ± 0.112 (runs 1–4) |
 | F15 | C | `.lammpstrj` reader hardcodes header layout; no timesteps stored or checked | static | none: production = one `run`, dump every step (in.lmp verified) |
 | F16 | C | `Trajectory.rdf("OH_ion"/"H3O_ion")` uses lowest-index ion (diagnostic reducer) | static | none: production uses track_continuous |
 | F17 | C | `track_continuous` re-seeds after a gap/rejection by lowest index, no continuity | static · latent | ≥2 same-species ions in ≤0.005 % of frames |
@@ -201,7 +201,7 @@ Feeds `ion_pair_distance.csv` → `ensemble_compression.py` approach curve
 **Fix.** Pass `np.stack([ion_oxy[t][1] for t in paired])`. **Test:** pair straddling a face
 in a box that differs from frame 0 → distance equals the per-frame minimum image.
 
-## F5 — wire/cluster statistics window and lifetime sampling (B, reproduced, latent)
+## F5 — wire/cluster statistics window and lifetime sampling (B, reproduced, latent → fixed)
 
 **Where:** `run_full_analysis.py` hb_* lists (filled for all frames with a tracked ion, never
 cut at `end`), `wire_lifetimes(wnoxy > 0)` on the sampled series.
@@ -211,6 +211,10 @@ would bite for runs with post-recombination transient ions.
 **Fix.** Restrict hb arrays to `hbf < end`; compute lifetimes on frame indices (split runs
 where the frame gap > hbond_stride). Note lifetimes are quantised to 5 frames (2.5 fs) by
 sampling. **Test:** synthetic series with a gap → two events.
+**Fixed:** `run_full_analysis.hbond_window_stats` windows to `[0, end)`, lifetimes via
+`wire_lifetimes(frames=, stride=)`; cluster means also skip samples where that ion is absent
+(previously clipped −1 → 0; 0 such samples in runs 0–4). Tests: `test_hbond_window.py`,
+`test_wire_lifetimes_split_at_sample_gap`. Existing summaries not regenerated (run_2 effect above).
 
 ## F6 — scaled coordinates converted without the box origin (C, reproduced)
 

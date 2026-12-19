@@ -3,7 +3,7 @@ verified against a819e85, 2026-12-19
 # Status
 
 ## Done (in code at f7e76dd)
-- Modular `mdwater` package replacing `src/` legacy; 181 tests pass at a819e85 (py3.9 venv).
+- Modular `mdwater` package replacing `src/` legacy; 187 tests pass (py3.9 venv).
 - Streaming dump → HDF5 and chunked production driver (`run_full_analysis.py`) that fits in RAM.
 - NPT-correct unwrap and RDF bin grid (fixed 2026-07-25 per memory).
 - Continuity-preserving ion tracking with chunk seeding (`track_continuous`), recombination
@@ -16,8 +16,9 @@ verified against a819e85, 2026-12-19
 1. **F1 done** (retro, commit 45ebe7e; decomposition outputs regenerated 2026-12-19, see table below).
 2. **F2, F3, F4 fixed (45ebe7e, a819e85); all outputs regenerated 2026-12-19** at a819e85
    (runs 0–4 full re-analysis + every ensemble stage). Results in the table below.
-4. F14: report D_hop/D_total as the mechanism fraction instead of jump_contribution.
-5. F5 window/lifetime fix, F13 trace outside the H-bond block (cheap, latent).
+4. **F14, F5, F13 fixed** (2026-12-19). Hop fraction D_hop/D_total (runs 1–4):
+   H3O+ 0.819 ± 0.069, OH- 0.557 ± 0.112. F5 changes only run_2 (wire events 85→86, lifetime 43.4→42.9
+   frames, measured from CSV); its summary.json was not re-run for that. F13 no output effect.
 6. C-level hygiene: F6, F7, F8, F9, F10, F11, F15–F19.
 7. Physics follow-ups not started: Yeh–Hummer finite-size correction for D; continuous charge
    coordinate (mCEC) for the decomposition; more runs (n=4 jackknife errors are ~50 % uncertain).
@@ -40,7 +41,8 @@ because the aggregator globs recursively). Run 0 `recomb_window.json`/HTML visua
 | ensemble compression deepest residual | −0.083 ± 0.038 Å at −50 fs | unchanged (terminal wire identical in every run) |
 | link-resolved frac_compressed last bin | 0.85 ± 0.05 | unchanged |
 | proton position windows | d_OH/d_HO/d_OO | ≤ 0.002 Å change; `oriented` = 1 by construction |
-| h3o_hop_contribution | 0.94 ± 0.13 | 0.93 ± 0.11 (F3; run_2 0.960→0.992, run_4 1.296→1.202) |
+| h3o_hop_contribution (diagnostic, no longer pooled, F14) | 0.94 ± 0.13 | 0.93 ± 0.11 (F3; run_2 0.960→0.992, run_4 1.296→1.202) |
+| hop_fraction D_hop/D_tot (new, F14) | — | H3O+ 0.819 ± 0.069, OH- 0.557 ± 0.112 |
 | ion-pair max distance per run | | −0.12 … 0 Å (F4) |
 | H3O+ D_tot / veh / hop / cross (Å²/ps) | 0.8275 / 0.2082 / 0.6777 / −0.0585 | 0.8281 ± 0.2112 / 0.2083 ± 0.0174 / 0.6783 ± 0.1524 / −0.0585 ± 0.0793 |
 | OH- decomposition | 0.3068 / 0.1636 / 0.1710 / −0.0278 | unchanged |

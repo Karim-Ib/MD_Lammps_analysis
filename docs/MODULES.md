@@ -47,7 +47,7 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 | module | purpose | entry points | pitfalls |
 |---|---|---|---|
 | `hbond.py` | per-frame Luzar-Chandler-style H-bonds | `find_hydrogen_bonds` (~100 ms/frame at n=608) | criterion is O-O + D-H…A ≥ 150°, not the H-O_D…O_A ≤ 30° variant; `build_hbond_wire` is an unused BFS |
-| `hbond_network.py` | ion network, connecting wire, wire geometry, de-rattling, hop/vehicular vectors, transition structures | `connecting_wire`, `wire_bond_distances`, `committed_identity(_flags)`, `proton_jump_analysis`, `last_wire_episode`, `wire_lifetimes` | F2 fixed: `connecting_wire` directed by default, pass (H3O+, OH-) in that order; `hop_step_labels` = retro hop/veh step labels; F3 fixed (`proton_jump_analysis` uses retro labels); F10 commit after gap; F14 jump_contribution conditioning |
+| `hbond_network.py` | ion network, connecting wire, wire geometry, de-rattling, hop/vehicular vectors, transition structures | `connecting_wire`, `wire_bond_distances`, `committed_identity(_flags)`, `proton_jump_analysis`, `last_wire_episode`, `wire_lifetimes` | F2 fixed: `connecting_wire` directed by default, pass (H3O+, OH-) in that order; `hop_step_labels` = retro hop/veh step labels; F3 fixed (`proton_jump_analysis` uses retro labels); F10 commit after gap; `jump_contribution` is a diagnostic only (F14) — use `hop_fraction`; `wire_lifetimes(frames=, stride=)` splits at sample gaps (F5) |
 | `ion_msd.py` | hop/veh/cross MSD decomposition with additive accumulators, block jackknife | `ion_msd_decomposition`, `block_decomposition`, `jackknife_diffusion`, `save/load_decomposition`, `IonMSDAccumulator` | F1 fixed (retro, conserving; `HOP_LABELLING` provenance); F11 blocks re-derive identity |
 | `msd.py` | windowed FFT MSD + Einstein fit | `compute_msd`, `translational_diffusion`, `msd_sum_fft` | default `fit_range` (0.2, 0.8) is long-lag; drivers fit 1–5 % / explicit ps |
 | `rdf.py` | species and ion-centred RDFs under NPT | `compute_rdf`, `compute_ion_rdf`, `RDFResult.coordination_number` | — |
@@ -60,10 +60,10 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 ## results/ (drivers)
 | script | role | reads → writes | pitfalls |
 |---|---|---|---|
-| `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, figures | F4 fixed (`paired_ion_separation`); F5 window; F13 trace only with H-bond stage |
+| `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, figures | F4 fixed (`paired_ion_separation`); F5 fixed (`hbond_window_stats`); F13 fixed (trace always written) |
 | `decompose_ion_msd.py` | ion-MSD decomposition + block jackknife per run | ion_trace.npz → msd_decomp_*.{npz,csv,png}, msd_decomposition_summary.json | per-run default fit window is 1–5 % of the run (differs per run); the ensemble uses 1–5 ps |
 | `run_ensemble.py` | orchestrates convert → analyze → decompose → wire compression per run; stages skipped if output exists | Z:/…/trjwater.lammpstrj → outputs_ensemble/<run>/ | skip-if-exists means code fixes do **not** propagate; `--force` also re-converts the HDF5 — delete the stage outputs instead |
-| `ensemble_aggregate.py` | across-run jackknife pooling, Kaplan-Meier survival | per-run summary/CSVs → ensemble_overview.json, ensemble_*.csv | pools wire_present_fraction (F2), hop_contribution (F3/F14) |
+| `ensemble_aggregate.py` | across-run jackknife pooling, Kaplan-Meier survival | per-run summary/CSVs → ensemble_overview.json, ensemble_*.csv | pools wire_present_fraction (F2); does not pool hop_contribution (F14) — mechanism fraction is in aggregate_msd_decomposition's ensemble_summary.json |
 | `aggregate_msd_decomposition.py` | sums per-run accumulators | msd_decomp_*.npz → ensemble_msd_decomp_* | `rglob`s `--root`: any copy of msd_decomp_*.npz below it is pooled (keep backups elsewhere) |
 | `scan_min_residence.py` | sensitivity of the split to min_residence | ion_trace.npz → min_residence_scan.json | D_total invariant by construction (true since the F1 fix; was false at f7e76dd) |
 | `scan_hbond_cutoff.py` | wire statistics vs O-O cutoff | HDF5 + ion re-tracking | inherits F2 |

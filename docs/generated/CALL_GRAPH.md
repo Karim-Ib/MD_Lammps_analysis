@@ -14,7 +14,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`AtomTypes`** (refactor/mdwater/config.py:18)
   - calls: —
-  - called by: `results.analyze_wire_compression.run`, `results.link_resolved_compression.main`, `results.proton_position.main`, `results.run_ensemble.process_run`, `results.run_full_analysis.main`, `results.scan_hbond_cutoff.main`, `results.visualize_recombination.main`, tests/test_species.py (1)
+  - called by: `results.analyze_wire_compression.run`, `results.link_resolved_compression.main`, `results.proton_position.main`, `results.run_ensemble.process_run`, `results.run_full_analysis.main`, `results.scan_hbond_cutoff.main`, `results.visualize_recombination.main`, tests/test_ion_trace_written.py (1), tests/test_species.py (1)
 - **`AtomTypes.__post_init__`** (refactor/mdwater/config.py:28)
   - calls: `mdwater.errors.ConfigError`
   - called by: —
@@ -203,7 +203,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`stream_lammpstrj_to_hdf5`** (refactor/mdwater/io/lammpstrj_stream.py:33)
   - calls: `mdwater.errors.ParseError`, `mdwater.io.lammpstrj._column_index_map`, `mdwater.io.lammpstrj._consume_snapshot`, `mdwater.io.lammpstrj.count_snapshots`, `mdwater.io.lammpstrj.read_lammpstrj_meta`, `mdwater.io.lammpstrj.sort_atoms_by_id`
-  - called by: `mdwater.trajectory.Trajectory.from_lammpstrj_streamed`, `results.run_ensemble.process_run`, `results.run_full_analysis.ensure_hdf5`, tests/test_hdf5_partial_load.py (2), tests/test_streaming_parity.py (2)
+  - called by: `mdwater.trajectory.Trajectory.from_lammpstrj_streamed`, `results.run_ensemble.process_run`, `results.run_full_analysis.ensure_hdf5`, tests/test_hdf5_partial_load.py (2), tests/test_ion_trace_written.py (1), tests/test_streaming_parity.py (2)
 - **`<module>`**
   - calls: `mdwater.logging_utils.get_logger`
 
@@ -211,7 +211,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`write_lammpstrj`** (refactor/mdwater/io/writers.py:16)
   - calls: —
-  - called by: tests/test_hdf5_partial_load.py (2), tests/test_integration.py (1), tests/test_streaming_parity.py (1)
+  - called by: tests/test_hdf5_partial_load.py (2), tests/test_integration.py (1), tests/test_ion_trace_written.py (1), tests/test_streaming_parity.py (1)
 - **`write_lammps_data_snapshot`** (refactor/mdwater/io/writers.py:61)
   - calls: —
   - called by: `results.generate_ion_inputs_n608.main`
@@ -319,53 +319,53 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: —
 - **`wire_lifetimes`** (refactor/mdwater/observables/hbond_network.py:222)
   - calls: —
-  - called by: `results.run_full_analysis.analyze`, tests/test_hbond_network.py (1)
-- **`last_wire_episode`** (refactor/mdwater/observables/hbond_network.py:244)
+  - called by: `results.run_full_analysis.hbond_window_stats`, tests/test_hbond_network.py (2)
+- **`last_wire_episode`** (refactor/mdwater/observables/hbond_network.py:264)
   - calls: —
   - called by: `results.visualize_recombination.build`, tests/test_hbond_network.py (2)
-- **`ProtonJumpResult`** (refactor/mdwater/observables/hbond_network.py:301)
+- **`ProtonJumpResult`** (refactor/mdwater/observables/hbond_network.py:321)
   - calls: —
   - called by: `mdwater.observables.hbond_network.proton_jump_analysis`
-- **`ProtonJumpResult.R_vehicular`** (refactor/mdwater/observables/hbond_network.py:322)
+- **`ProtonJumpResult.R_vehicular`** (refactor/mdwater/observables/hbond_network.py:342)
   - calls: —
   - called by: `mdwater.observables.hbond_network.ProtonJumpResult.vehicular_vector_distance`, tests/test_hbond_network.py (2)
-- **`ProtonJumpResult.net_distance`** (refactor/mdwater/observables/hbond_network.py:326)
+- **`ProtonJumpResult.net_distance`** (refactor/mdwater/observables/hbond_network.py:346)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`, ~`results.run_full_analysis.analyze`, tests/test_hbond_network.py (1)
-- **`ProtonJumpResult.jump_vector_distance`** (refactor/mdwater/observables/hbond_network.py:330)
+- **`ProtonJumpResult.jump_vector_distance`** (refactor/mdwater/observables/hbond_network.py:350)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`
-- **`ProtonJumpResult.vehicular_vector_distance`** (refactor/mdwater/observables/hbond_network.py:334)
+- **`ProtonJumpResult.vehicular_vector_distance`** (refactor/mdwater/observables/hbond_network.py:354)
   - calls: `mdwater.observables.hbond_network.ProtonJumpResult.R_vehicular`
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`
-- **`ProtonJumpResult.jump_contribution`** (refactor/mdwater/observables/hbond_network.py:338)
+- **`ProtonJumpResult.jump_contribution`** (refactor/mdwater/observables/hbond_network.py:358)
   - calls: —
-  - called by: `mdwater.observables.hbond_network.ProtonJumpResult.vehicular_contribution`, ~`mdwater.plotting.plot_proton_jump_summary`, ~`results.run_full_analysis.analyze`, tests/test_hbond_network.py (2)
-- **`ProtonJumpResult.vehicular_contribution`** (refactor/mdwater/observables/hbond_network.py:344)
+  - called by: `mdwater.observables.hbond_network.ProtonJumpResult.vehicular_contribution`, ~`results.run_full_analysis.analyze`, tests/test_hbond_network.py (2)
+- **`ProtonJumpResult.vehicular_contribution`** (refactor/mdwater/observables/hbond_network.py:371)
   - calls: `mdwater.observables.hbond_network.ProtonJumpResult.jump_contribution`
   - called by: tests/test_hbond_network.py (1)
-- **`ProtonJumpResult.jump_rate_per_frame`** (refactor/mdwater/observables/hbond_network.py:348)
+- **`ProtonJumpResult.jump_rate_per_frame`** (refactor/mdwater/observables/hbond_network.py:375)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`, tests/test_hbond_network.py (1)
-- **`ProtonJumpResult.mean_jump_distance`** (refactor/mdwater/observables/hbond_network.py:352)
+- **`ProtonJumpResult.mean_jump_distance`** (refactor/mdwater/observables/hbond_network.py:379)
   - calls: —
   - called by: ~`mdwater.plotting.plot_proton_jump_summary`, ~`results.run_full_analysis.analyze`
-- **`committed_identity`** (refactor/mdwater/observables/hbond_network.py:356)
+- **`committed_identity`** (refactor/mdwater/observables/hbond_network.py:383)
   - calls: `mdwater.observables.hbond_network.committed_identity_flags`
   - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd.ion_msd_decomposition`, tests/test_hbond_network.py (3), tests/test_ion_msd.py (3)
-- **`committed_identity_flags`** (refactor/mdwater/observables/hbond_network.py:384)
+- **`committed_identity_flags`** (refactor/mdwater/observables/hbond_network.py:411)
   - calls: —
   - called by: `mdwater.observables.hbond_network.committed_identity`, tests/test_hbond_network.py (2)
-- **`hop_step_labels`** (refactor/mdwater/observables/hbond_network.py:420)
+- **`hop_step_labels`** (refactor/mdwater/observables/hbond_network.py:447)
   - calls: —
   - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd._cumulative_split`, tests/test_hbond_network.py (1)
-- **`proton_jump_analysis`** (refactor/mdwater/observables/hbond_network.py:461)
+- **`proton_jump_analysis`** (refactor/mdwater/observables/hbond_network.py:488)
   - calls: `mdwater.observables.hbond_network.ProtonJumpResult`, `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.hbond_network.hop_step_labels`, `mdwater.pbc.minimum_image`
   - called by: `results.run_full_analysis.analyze`, tests/test_hbond_network.py (5)
-- **`TransitionStructure`** (refactor/mdwater/observables/hbond_network.py:540)
+- **`TransitionStructure`** (refactor/mdwater/observables/hbond_network.py:567)
   - calls: —
   - called by: `mdwater.observables.hbond_network.transition_state_structure`
-- **`transition_state_structure`** (refactor/mdwater/observables/hbond_network.py:552)
+- **`transition_state_structure`** (refactor/mdwater/observables/hbond_network.py:579)
   - calls: `mdwater.observables.hbond_network.TransitionStructure`
   - called by: `results.run_full_analysis.analyze`, tests/test_hbond_network.py (1)
 
@@ -424,17 +424,17 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.observables.ion_msd.block_decomposition`, `results.decompose_ion_msd.run`, `results.scan_min_residence.scan`, tests/test_ion_msd.py (8), tests/test_stats.py (1)
 - **`block_decomposition`** (refactor/mdwater/observables/ion_msd.py:303)
   - calls: `mdwater.observables.ion_msd.ion_msd_decomposition`
-  - called by: `results.decompose_ion_msd.run`, tests/test_stats.py (2)
+  - called by: `results.decompose_ion_msd.run`, tests/test_stats.py (4)
 - **`jackknife_diffusion`** (refactor/mdwater/observables/ion_msd.py:339)
   - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`
-  - called by: `results.aggregate_msd_decomposition.aggregate`, `results.decompose_ion_msd.run`, `results.scan_min_residence.scan`, tests/test_stats.py (1)
-- **`block_msd_sem`** (refactor/mdwater/observables/ion_msd.py:378)
+  - called by: `results.aggregate_msd_decomposition.aggregate`, `results.decompose_ion_msd.run`, `results.scan_min_residence.scan`, tests/test_stats.py (3)
+- **`block_msd_sem`** (refactor/mdwater/observables/ion_msd.py:394)
   - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`
   - called by: `results.aggregate_msd_decomposition.aggregate`, `results.decompose_ion_msd.run`
-- **`save_decomposition`** (refactor/mdwater/observables/ion_msd.py:402)
+- **`save_decomposition`** (refactor/mdwater/observables/ion_msd.py:418)
   - calls: —
   - called by: `results.decompose_ion_msd.run`, tests/test_stats.py (1)
-- **`load_decomposition`** (refactor/mdwater/observables/ion_msd.py:418)
+- **`load_decomposition`** (refactor/mdwater/observables/ion_msd.py:434)
   - calls: `mdwater.observables.ion_msd.IonMSDAccumulator`
   - called by: `results.aggregate_msd_decomposition.aggregate`, tests/test_stats.py (1)
 
@@ -606,7 +606,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - calls: `mdwater.plotting._draw_recomb_scene`, `mdwater.plotting._wrap_around`
   - called by: `results.visualize_recombination.build`, tests/test_plotting.py (1)
 - **`plot_proton_jump_summary`** (refactor/mdwater/plotting.py:869)
-  - calls: ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_contribution`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_rate_per_frame`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_vector_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.mean_jump_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.net_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.vehicular_vector_distance`
+  - calls: ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_rate_per_frame`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_vector_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.mean_jump_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.net_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.vehicular_vector_distance`
   - called by: `results.run_full_analysis.analyze`
 - **`plot_transition_structure_3d`** (refactor/mdwater/plotting.py:918)
   - calls: `mdwater.plotting._wrap_around`
@@ -771,7 +771,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`aggregate`** (refactor/results/aggregate_msd_decomposition.py:41)
   - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.observables.ion_msd.block_msd_sem`, `mdwater.observables.ion_msd.jackknife_diffusion`, `mdwater.observables.ion_msd.load_decomposition`, `mdwater.plotting.plot_msd_decomposition`
   - called by: `results.aggregate_msd_decomposition.main`, `results.run_ensemble.main`
-- **`main`** (refactor/results/aggregate_msd_decomposition.py:134)
+- **`main`** (refactor/results/aggregate_msd_decomposition.py:135)
   - calls: `results.aggregate_msd_decomposition.aggregate`
   - called by: `results.aggregate_msd_decomposition.<module>`
 - **`<module>`**
@@ -811,7 +811,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`run`** (refactor/results/decompose_ion_msd.py:40)
   - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.observables.ion_msd.block_decomposition`, `mdwater.observables.ion_msd.block_msd_sem`, `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_msd.jackknife_diffusion`, `mdwater.observables.ion_msd.save_decomposition`, `mdwater.plotting.plot_msd_decomposition`
   - called by: `results.decompose_ion_msd.main`, `results.run_ensemble.process_run`
-- **`main`** (refactor/results/decompose_ion_msd.py:93)
+- **`main`** (refactor/results/decompose_ion_msd.py:94)
   - calls: `results.decompose_ion_msd.run`
   - called by: `results.decompose_ion_msd.<module>`
 - **`<module>`**
@@ -843,13 +843,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`survival_curve`** (refactor/results/ensemble_aggregate.py:231)
   - calls: —
   - called by: `results.ensemble_aggregate.aggregate`
-- **`_dig`** (refactor/results/ensemble_aggregate.py:275)
+- **`_dig`** (refactor/results/ensemble_aggregate.py:277)
   - calls: —
   - called by: `results.ensemble_aggregate.aggregate`
-- **`aggregate`** (refactor/results/ensemble_aggregate.py:283)
+- **`aggregate`** (refactor/results/ensemble_aggregate.py:285)
   - calls: `results.ensemble_aggregate._dig`, `results.ensemble_aggregate._plot_msd`, `results.ensemble_aggregate._plot_rdfs`, `results.ensemble_aggregate._plot_survival`, `results.ensemble_aggregate.jackknife_mean`, `results.ensemble_aggregate.pool_msd`, `results.ensemble_aggregate.pool_rdf`, `results.ensemble_aggregate.survival_curve`
   - called by: `results.ensemble_aggregate.main`, `results.run_ensemble.main`
-- **`main`** (refactor/results/ensemble_aggregate.py:371)
+- **`main`** (refactor/results/ensemble_aggregate.py:373)
   - calls: `results.ensemble_aggregate.aggregate`
   - called by: `results.ensemble_aggregate.<module>`
 - **`<module>`**
@@ -967,26 +967,29 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`_mean_sem`** (refactor/results/run_full_analysis.py:69)
   - calls: `mdwater.stats.block_average`
-  - called by: `results.run_full_analysis.analyze`
+  - called by: `results.run_full_analysis.hbond_window_stats`
 - **`_oxygen_D_error`** (refactor/results/run_full_analysis.py:78)
   - calls: `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `mdwater.stats.jackknife`
   - called by: `results.run_full_analysis.analyze`
 - **`paired_ion_separation`** (refactor/results/run_full_analysis.py:90)
   - calls: `mdwater.observables.ion_distance.ion_pair_distance`
   - called by: `results.run_full_analysis.analyze`
-- **`log`** (refactor/results/run_full_analysis.py:109)
+- **`hbond_window_stats`** (refactor/results/run_full_analysis.py:109)
+  - calls: `mdwater.observables.hbond_network.wire_lifetimes`, `results.run_full_analysis._mean_sem`
+  - called by: `results.run_full_analysis.analyze`
+- **`log`** (refactor/results/run_full_analysis.py:142)
   - calls: —
   - called by: `results.run_full_analysis.analyze`, `results.run_full_analysis.ensure_hdf5`
-- **`ensure_hdf5`** (refactor/results/run_full_analysis.py:113)
+- **`ensure_hdf5`** (refactor/results/run_full_analysis.py:146)
   - calls: `mdwater.io.lammpstrj_stream.stream_lammpstrj_to_hdf5`, `results.run_full_analysis.log`
   - called by: `results.run_full_analysis.main`
-- **`analyze`** (refactor/results/run_full_analysis.py:124)
-  - calls: `mdwater.config.HBondConfig`, `mdwater.config.MSDConfig`, `mdwater.config.RDFConfig`, `mdwater.config.RecombinationConfig`, `mdwater.io.hdf5_backend.load_hdf5_trajectory`, `mdwater.ions.recombination.detect_recombination`, `mdwater.ions.tracker.IonFrame`, `mdwater.ions.tracker.IonTrajectory`, ~`mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, ~`mdwater.observables.hbond_network.IonNetwork.n_bonds`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_contribution`, ~`mdwater.observables.hbond_network.ProtonJumpResult.mean_jump_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.net_distance`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.ion_hbond_network`, `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.hbond_network.transition_state_structure`, `mdwater.observables.hbond_network.wire_lifetimes`, `mdwater.observables.hbond_network.wire_oo_distance`, `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.rdf.compute_rdf`, `mdwater.plotting.animate_ion_network_3d`, `mdwater.plotting.animate_transition_structure_3d`, `mdwater.plotting.hull_moving_average`, `mdwater.plotting.plot_hbond_count_timeseries`, `mdwater.plotting.plot_ion_hbond_network_3d`, `mdwater.plotting.plot_msd`, `mdwater.plotting.plot_proton_jump_summary`, `mdwater.plotting.plot_rdf`, `mdwater.plotting.plot_transition_structure_3d`, `mdwater.plotting.plot_wire_length_timeseries`, `mdwater.plotting.plot_wire_oo_distance`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.ion_trajectory`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `results.run_full_analysis._mean_sem`, `results.run_full_analysis._oxygen_D_error`, `results.run_full_analysis._write_markdown`, `results.run_full_analysis.log`, `results.run_full_analysis.paired_ion_separation`
+- **`analyze`** (refactor/results/run_full_analysis.py:157)
+  - calls: `mdwater.config.HBondConfig`, `mdwater.config.MSDConfig`, `mdwater.config.RDFConfig`, `mdwater.config.RecombinationConfig`, `mdwater.io.hdf5_backend.load_hdf5_trajectory`, `mdwater.ions.recombination.detect_recombination`, `mdwater.ions.tracker.IonFrame`, `mdwater.ions.tracker.IonTrajectory`, ~`mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, ~`mdwater.observables.hbond_network.IonNetwork.n_bonds`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_contribution`, ~`mdwater.observables.hbond_network.ProtonJumpResult.mean_jump_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.net_distance`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.ion_hbond_network`, `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.hbond_network.transition_state_structure`, `mdwater.observables.hbond_network.wire_oo_distance`, `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.rdf.compute_rdf`, `mdwater.plotting.animate_ion_network_3d`, `mdwater.plotting.animate_transition_structure_3d`, `mdwater.plotting.hull_moving_average`, `mdwater.plotting.plot_hbond_count_timeseries`, `mdwater.plotting.plot_ion_hbond_network_3d`, `mdwater.plotting.plot_msd`, `mdwater.plotting.plot_proton_jump_summary`, `mdwater.plotting.plot_rdf`, `mdwater.plotting.plot_transition_structure_3d`, `mdwater.plotting.plot_wire_length_timeseries`, `mdwater.plotting.plot_wire_oo_distance`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.ion_trajectory`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `results.run_full_analysis._oxygen_D_error`, `results.run_full_analysis._write_markdown`, `results.run_full_analysis.hbond_window_stats`, `results.run_full_analysis.log`, `results.run_full_analysis.paired_ion_separation`
   - called by: `results.run_ensemble.process_run`, `results.run_full_analysis.main`
-- **`_write_markdown`** (refactor/results/run_full_analysis.py:637)
+- **`_write_markdown`** (refactor/results/run_full_analysis.py:659)
   - calls: —
   - called by: `results.run_full_analysis.analyze`
-- **`main`** (refactor/results/run_full_analysis.py:705)
+- **`main`** (refactor/results/run_full_analysis.py:729)
   - calls: `mdwater.config.AtomTypes`, `results.run_full_analysis.analyze`, `results.run_full_analysis.ensure_hdf5`
   - called by: `results.run_full_analysis.<module>`
 - **`<module>`**

@@ -24,3 +24,11 @@ verified against f7e76dd, 2026-12-19
 - Directed wires: present 0.077→0.047 ± 0.011, length 7.9→6.4 O; compression headline −0.083 ± 0.038 Å unchanged (terminal wires identical).
 - Found: old runs 1–4 ion traces predated f7e76dd; re-tracking shifts H3O+ D_tot 0.8275→0.8281 (≪ ±0.21).
 - Run 0 oxygen D 0.311→0.327: old summary predated the NPT unwrap fix; runs 1–4 bit-identical. Next: F14, F5, F13.
+
+## 2026-12-19 (cont.) — F14, F5, F13
+- F14: `jackknife_diffusion` adds hop/vehicular/cross_fraction (D_x/D_total, joint leave-one-out); jump_contribution demoted
+  to diagnostic, no longer pooled/reported as mechanism. Pooled hop fraction H3O+ 0.819 ± 0.069, OH- 0.557 ± 0.112.
+- F5: `hbond_window_stats` (lifetime window, absent ion ≠ 0) + frame-aware `wire_lifetimes`; real effect only run_2 (85→86 events).
+- F13: ion_trace.npz written without the H-bond stage (end-to-end synthetic test).
+- 6 new tests (fail on pre-fix code); suite 187 passed. Re-ran per-run decomposition + ensemble aggregation.
+- Next: C-level hygiene (F6–F11, F15–F19) or physics follow-ups (STATUS 7–9).
