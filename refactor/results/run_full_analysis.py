@@ -106,6 +106,39 @@ def paired_ion_separation(ion_oxy: dict, paired: list[int],
     return ion_pair_distance(oh_pos, h3_pos, boxes)
 
 
+def hbond_window_stats(hbf, oh_nb, h3_nb, wnoxy, end: int, stride: int) -> dict:
+    """Ion-network / wire summary statistics over the ion lifetime ``[0, end)``.
+
+    FINDINGS F5: samples at/after ``end`` (transient post-recombination ions)
+    are excluded, and wire lifetimes are measured on frame indices so a gap in
+    the sampled series (no tracked ion) ends an episode. Cluster sizes average
+    only samples where that ion was tracked (-1 = absent), not absent-as-zero.
+    Every mean carries a block SEM.
+    """
+    hbf = np.asarray(hbf, dtype=np.int64)
+    oh_nb = np.asarray(oh_nb, dtype=np.int64)
+    h3_nb = np.asarray(h3_nb, dtype=np.int64)
+    wnoxy = np.asarray(wnoxy, dtype=np.int64)
+    in_life = hbf < end
+    wire_present = wnoxy[in_life] > 0
+    oh_m, oh_e = _mean_sem(oh_nb[in_life & (oh_nb >= 0)])
+    h3_m, h3_e = _mean_sem(h3_nb[in_life & (h3_nb >= 0)])
+    wp_m, wp_e = _mean_sem(wire_present.astype(float))
+    wl_m, wl_e = (_mean_sem(wnoxy[in_life][wire_present].astype(float))
+                  if wire_present.any() else (0.0, float("nan")))
+    mean_life, lifetimes = wire_lifetimes(wire_present, frames=hbf[in_life], stride=stride)
+    return {
+        "sampled_frames": int(in_life.sum()),
+        "sampled_frames_after_end": int((~in_life).sum()),
+        "mean_oh_cluster_bonds": oh_m, "mean_oh_cluster_bonds_sem": oh_e,
+        "mean_h3o_cluster_bonds": h3_m, "mean_h3o_cluster_bonds_sem": h3_e,
+        "wire_present_fraction": wp_m, "wire_present_fraction_sem": wp_e,
+        "mean_wire_n_oxygens": wl_m, "mean_wire_n_oxygens_sem": wl_e,
+        "mean_wire_lifetime_frames": float(mean_life),
+        "n_wire_events": int(lifetimes.size),
+    }
+
+
 def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
@@ -427,10 +460,27 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
         fig.savefig(out / "rdf.png", dpi=140, bbox_inches="tight")
         plt.close(fig)
 
+    # --- ion trace for the MSD mechanism decomposition -------------------
+    # Written unconditionally (FINDINGS F13): the tracked identity/position
+    # series are collected for every frame whether or not the H-bond stage runs.
+    # Saved full-resolution over the ion lifetime; the decomposition (with
+    # jackknife error bars) is a cheap post-step run separately via
+    # results/decompose_ion_msd.py -- no need to re-read the HDF5.
+    # Key names are part of the on-disk contract (decompose_ion_msd.py,
+    # scan_min_residence.py, aggregate_msd_decomposition.py,
+    # proton_position.py all read them) -- `tracking` records how the
+    # identity series was reduced so a trace is self-describing.
+    end = max(2, recomb.frame if recomb.recombined else T)
+    np.savez(out / "ion_trace.npz",
+             first_h3o=first_h3o[:end], first_oh=first_oh[:end],
+             h3o_pos=h3o_ion_pos[:end], oh_pos=oh_ion_pos[:end],
+             box=box_full[:end], timestep_ps=timestep_ps,
+             min_residence=jump_min_residence,
+             tracking="continuous", max_hop_ang=ion_max_hop_ang)
+
     # ------------------------------ Ion H-bond network / wire / proton jumps
     hb_summary: dict = {}
     if do_hbond_network and hb_frames:
-        end = max(2, recomb.frame if recomb.recombined else T)
         hbf = np.asarray(hb_frames, dtype=np.int64)
         oh_nb = np.asarray(hb_oh_nbonds, dtype=np.int64)
         h3_nb = np.asarray(hb_h3o_nbonds, dtype=np.int64)
@@ -489,23 +539,6 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
                                         pj.jump_displacements]),
                        delimiter=",", header="frame,t_ps,jump_distance_ang",
                        comments="", fmt="%.6g")
-        mean_life_samples, lifetimes = wire_lifetimes(wnoxy > 0)
-        mean_life = mean_life_samples * hbond_stride  # convert samples -> frames
-
-        # --- ion trace for the MSD mechanism decomposition ---------------
-        # Saved full-resolution over the ion lifetime; the decomposition (with
-        # jackknife error bars) is a cheap post-step run separately via
-        # results/decompose_ion_msd.py -- no need to re-read the HDF5.
-        # Key names are part of the on-disk contract (decompose_ion_msd.py,
-        # scan_min_residence.py, aggregate_msd_decomposition.py,
-        # proton_position.py all read them) -- `tracking` records how the
-        # identity series was reduced so a trace is self-describing.
-        np.savez(out / "ion_trace.npz",
-                 first_h3o=first_h3o[:end], first_oh=first_oh[:end],
-                 h3o_pos=h3o_ion_pos[:end], oh_pos=oh_ion_pos[:end],
-                 box=box_full[:end], timestep_ps=timestep_ps,
-                 min_residence=jump_min_residence,
-                 tracking="continuous", max_hop_ang=ion_max_hop_ang)
 
         # 3D static figures + interactive HTML animations (sampled frames).
         rep = None
@@ -556,11 +589,7 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
             except Exception as exc:
                 log(f"transition animation failed: {exc}")
 
-        wire_present = wnoxy > 0
-        oh_cb_m, oh_cb_e = _mean_sem(oh_c)
-        h3_cb_m, h3_cb_e = _mean_sem(h3_c)
-        wp_m, wp_e = _mean_sem(wire_present.astype(float))
-        wl_m, wl_e = _mean_sem(wnoxy[wire_present].astype(float)) if wire_present.any() else (0.0, float("nan"))
+        win_stats = hbond_window_stats(hbf, oh_nb, h3_nb, wnoxy, end, hbond_stride)
         hb_summary = {
             "hbond_cutoff_ang": hbond_cutoff,
             "hbond_min_angle_deg": hbond_min_angle,
@@ -568,13 +597,7 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
             "hbond_network_depth": hbond_network_depth,
             "wire_definition": WIRE_DEFINITION_DIRECTED,
             "frames_in_ion_lifetime": int(end),
-            "sampled_frames": int(hbf.size),
-            "mean_oh_cluster_bonds": oh_cb_m, "mean_oh_cluster_bonds_sem": oh_cb_e,
-            "mean_h3o_cluster_bonds": h3_cb_m, "mean_h3o_cluster_bonds_sem": h3_cb_e,
-            "wire_present_fraction": wp_m, "wire_present_fraction_sem": wp_e,
-            "mean_wire_n_oxygens": wl_m, "mean_wire_n_oxygens_sem": wl_e,
-            "mean_wire_lifetime_frames": float(mean_life),
-            "n_wire_events": int(lifetimes.size),
+            **win_stats,
             "jump_min_residence_frames": jump_min_residence,
             "h3o_committed_hops": int(pj.n_jumps),
             "h3o_hop_rate_per_ps": float(pj.n_jumps / (end * timestep_ps)),
@@ -588,8 +611,7 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
         }
         log(f"H-bond network: mean H3O cluster bonds {hb_summary['mean_h3o_cluster_bonds']:.2f}, "
             f"wire present {100*hb_summary['wire_present_fraction']:.1f}% of ion lifetime, "
-            f"H3O committed hops {pj.n_jumps} carrying "
-            f"{100*pj.jump_contribution:.0f}% of net displacement")
+            f"H3O committed hops {pj.n_jumps}")
 
     # ------------------------------------------------------------- Summary
     summary = {
@@ -689,10 +711,12 @@ def _write_markdown(path: Path, s: dict) -> None:
             f"- **H3O+ committed proton hops: {hb['h3o_committed_hops']}** "
             f"({hb['h3o_hop_rate_per_ps']:.2f}/ps, mean hop {hb['h3o_mean_hop_distance_ang']:.2f} A, "
             f"de-rattle residence {hb['jump_min_residence_frames']} frames); "
-            f"carry **{100*hb['h3o_hop_contribution']:.0f}%** of the ion's net "
-            f"displacement ({hb['h3o_net_displacement_ang']:.1f} A)",
+            f"net displacement {hb['h3o_net_displacement_ang']:.1f} A",
             f"- OH- committed hops: {hb['oh_committed_hops']} "
-            f"(carry {100*hb['oh_hop_contribution']:.0f}% of net displacement {hb['oh_net_displacement_ang']:.1f} A)",
+            f"(net displacement {hb['oh_net_displacement_ang']:.1f} A)",
+            "- `*_hop_contribution` in summary.json is a diagnostic projection on the run's "
+            "net displacement (ill-conditioned, FINDINGS F14); the mechanism fraction is "
+            "`hop_fraction` = D_hop/D_total in msd_decomposition_summary.json",
             f"- interactive: `ion_network_animation.html`, `transition_h3o_animation.html` "
             f"({hb['anim_frames']} sampled frames)",
         ]

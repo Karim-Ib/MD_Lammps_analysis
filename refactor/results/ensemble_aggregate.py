@@ -265,7 +265,9 @@ SCALAR_KEYS = [
     ("mean_wire_n_oxygens", ("hbond_network", "mean_wire_n_oxygens")),
     ("mean_wire_lifetime_frames", ("hbond_network", "mean_wire_lifetime_frames")),
     ("h3o_hop_rate_per_ps", ("hbond_network", "h3o_hop_rate_per_ps")),
-    ("h3o_hop_contribution", ("hbond_network", "h3o_hop_contribution")),
+    # h3o_hop_contribution is deliberately NOT pooled (FINDINGS F14): it is a
+    # projection on one run's net displacement, ill-conditioned per run. The
+    # mechanism fraction is hop_fraction = D_hop/D_total in ensemble_summary.json.
     ("h3o_mean_hop_distance_ang", ("hbond_network", "h3o_mean_hop_distance_ang")),
     ("oh_committed_hops", ("hbond_network", "oh_committed_hops")),
     ("h3o_committed_hops", ("hbond_network", "h3o_committed_hops")),

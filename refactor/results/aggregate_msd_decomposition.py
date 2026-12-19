@@ -126,7 +126,8 @@ def aggregate(root: Path, out: Path, species: tuple[str, ...],
               f"D_tot={d['D_total']['value']:.4f}+/-{d['D_total']['error']:.4f} = "
               f"veh {d['D_vehicular']['value']:.4f}+/-{d['D_vehicular']['error']:.4f} + "
               f"hop {d['D_hop']['value']:.4f}+/-{d['D_hop']['error']:.4f} + "
-              f"cross {d['D_cross']['value']:.4f}+/-{d['D_cross']['error']:.4f} A^2/ps")
+              f"cross {d['D_cross']['value']:.4f}+/-{d['D_cross']['error']:.4f} A^2/ps; "
+              f"hop fraction D_hop/D_tot {d['hop_fraction']['value']:.3f}+/-{d['hop_fraction']['error']:.3f}")
     (out / "ensemble_summary.json").write_text(json.dumps(summary, indent=2))
     return summary
 

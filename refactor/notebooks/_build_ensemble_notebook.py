@@ -266,7 +266,7 @@ GROUPS = [
     ("Grotthuss wire", ["wire_present_fraction", "mean_wire_n_oxygens",
                         "mean_wire_lifetime_frames"]),
     ("Proton hopping", ["h3o_hop_rate_per_ps", "h3o_mean_hop_distance_ang",
-                        "h3o_hop_contribution", "h3o_committed_hops",
+                        "h3o_committed_hops",
                         "oh_committed_hops"]),
 ]
 if not sc:

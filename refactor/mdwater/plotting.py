@@ -902,8 +902,8 @@ def plot_proton_jump_summary(result: ProtonJumpResult,
     colors = ["tab:red", "tab:blue", "0.4"]
     bars = axes[1].bar(labels, vals, color=colors, edgecolor="k")
     axes[1].set(ylabel="displacement vector magnitude (A)",
-                title=f"hops carry {result.jump_contribution*100:.0f}% of "
-                      f"net ion displacement")
+                title="displacement vectors, one realisation\n"
+                      "(mechanism fraction: D_hop/D_total, not this projection)")
     for b, v in zip(bars, vals):
         axes[1].text(b.get_x() + b.get_width() / 2, v, f"{v:.1f}",
                      ha="center", va="bottom", fontsize=9)

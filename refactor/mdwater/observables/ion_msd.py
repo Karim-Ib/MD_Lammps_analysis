@@ -360,17 +360,33 @@ def jackknife_diffusion(samples: list[IonMSDAccumulator],
         fit_lag_ps = (float(ref.lag_times[lo]), float(ref.lag_times[hi - 1]))
 
     keys = ("D_total", "D_vehicular", "D_hop", "D_cross")
+    # Mechanism fractions (FINDINGS F14): D_x / D_total. They sum to 1 exactly
+    # (the fit is linear in the MSD), and each is jackknifed as a ratio of the
+    # *same* leave-one-out fit, so numerator/denominator correlation is kept.
+    # This replaces ProtonJumpResult.jump_contribution, a projection on one
+    # run's net displacement that is ill-conditioned when that vector is short.
+    frac = {"hop_fraction": "D_hop", "vehicular_fraction": "D_vehicular",
+            "cross_fraction": "D_cross"}
+
+    def _with_fracs(d: dict) -> dict:
+        d = dict(d)
+        for f, k in frac.items():
+            d[f] = d[k] / d["D_total"] if d["D_total"] != 0 else float("nan")
+        return d
+
     n = len(samples)
+    point_fit = _with_fracs(ref.fit_diffusion(fit_lag_ps=fit_lag_ps))
+    loo_fits = ([_with_fracs(sum(samples[:i] + samples[i + 1:])
+                             .fit_diffusion(fit_lag_ps=fit_lag_ps)) for i in range(n)]
+                if n >= 2 else [])
     out: dict = {}
-    for k in keys:
-        value = ref.fit_diffusion(fit_lag_ps=fit_lag_ps)[k]
-        if n >= 2:
-            loo = np.array([sum(samples[:i] + samples[i + 1:])
-                            .fit_diffusion(fit_lag_ps=fit_lag_ps)[k] for i in range(n)])
+    for k in keys + tuple(frac):
+        if loo_fits:
+            loo = np.array([d[k] for d in loo_fits])
             err = float(np.sqrt((n - 1) / n * np.sum((loo - loo.mean()) ** 2)))
         else:
             err = float("nan")
-        out[k] = (float(value), err)
+        out[k] = (float(point_fit[k]), err)
     out["fit_lag_ps"] = fit_lag_ps
     return out
 
