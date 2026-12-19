@@ -368,7 +368,12 @@ For real data the steps above are chained by the drivers in `refactor/results/`
 trjwater.lammpstrj ─► HDF5 (once) ─► run_full_analysis ─► summary.json, ion_trace.npz, CSVs, figures
 ion_trace.npz ─► decompose_ion_msd ─► msd_decomp_*.npz, msd_decomposition_summary.json
 all runs ─► ensemble_aggregate / aggregate_msd_decomposition / scan_min_residence / compression scripts
+run folder (+ HDF5) ─► build_scene ─► scene .npz/.json ─► render_scene ─► PNG / MP4   (separate step)
 ```
+
+3D pictures are not made by the analysis drivers: `build_scene` turns an analysed run into a
+scene file (tracked ions, wire, H-bonds, PBC-consistent positions) and `render_scene` draws it
+with PyVista; both take explicit output paths (tutorial §11c, README §6.12 and §10.2).
 
 `run_ensemble` runs the per-run stages for many runs and **skips any stage whose
 output already exists** — after a code change delete the affected outputs (not

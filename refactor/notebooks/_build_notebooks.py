@@ -855,49 +855,100 @@ plotting.plot_hbond_count_timeseries(counts, n_water=608, smooth_window=15); plt
 """))
 
 tutorial_cells.append(md(r"""
-### 11c. 3D structural plots and animation
+### 11c. 3D pictures: scene files and the PyVista renderer
 
-`plot_hbond_network_3d` accepts a list of `HBond` records; `plot_hbond_wire_3d`
-draws a single Grotthuss-style wire.
-`animate_hbond_network_3d` returns a `matplotlib.animation.FuncAnimation`
-that you can embed as HTML in a Jupyter cell (no live GUI backend needed).
+3D figures are made in two steps. A **scene** (`mdwater.viz.scene`) fixes which atoms
+are shown and where they are drawn: positions are unwrapped so that bonded atoms sit at
+their minimum-image distance even across the box boundary, and ion highlights come from
+the tracked identity, never re-identified. A **renderer** (`mdwater.viz.backends.pyvista`,
+extra `viz3d`) turns the scene into a PNG or MP4. For real runs this is
+`results/build_scene.py` + `results/render_scene.py`; here we build a tiny scene by hand:
+a 4-oxygen wire H3O+ -> OH- that crosses the box boundary (toy geometry: every oxygen
+carries two H, so only the ion colours mark the ends).
 """))
 
 tutorial_cells.append(code(r"""
 from mdwater.observables.hbond import HBond
+from mdwater.pbc import minimum_image
+from mdwater.viz import scene as sc
 
-rng = np.random.default_rng(0)
-positions_frame = rng.uniform(0.0, 10.0, size=(30, 3))
-bonds_frame = [HBond(0, 0, 1, 2.8, 170),
-                HBond(1, 1, 2, 2.7, 172),
-                HBond(2, 2, 3, 2.9, 165),
-                HBond(3, 3, 4, 2.85, 170)]
-plotting.plot_hbond_network_3d(
-    bonds_frame, positions_frame, highlight=[0, 4],
-    box=np.array([10., 10., 10.]),
-    title="synthetic H-bond network (frame snapshot)",
-); plt.show()
-
-plotting.plot_hbond_wire_3d(
-    [0, 1, 2, 3, 4], positions_frame, box=np.array([10., 10., 10.]),
-    title="synthetic H-bond wire",
-); plt.show()
+box = np.array([[12.0, 12.0, 12.0]])
+o_true = np.array([[8.0, 6.0, 6.0], [10.5, 6.8, 6.0], [13.0, 6.0, 6.0], [15.5, 6.8, 6.0]])  # zig-zag wire
+to_next = np.diff(np.vstack([o_true, o_true[-1] + [2.5, -0.8, 0.0]]), axis=0)
+h_bond = o_true + 0.98 * to_next / np.linalg.norm(to_next, axis=1, keepdims=True)  # H points to acceptor
+h_free = o_true + 0.98 * np.array([-0.33, 0.0, 0.94])                              # second H
+h_true = np.concatenate([h_bond, h_free])
+O = np.mod(o_true, box)[None]                    # stored positions are wrapped into the box
+H = np.mod(h_true, box)[None]
+h_to_o = np.array([[0, 1, 2, 3, 0, 1, 2, 3]])
+bonds = [[HBond(i, i, i + 1, 2.62, 175.0) for i in range(3)]]
+h3o, oh = np.array([0]), np.array([3])
+wire = [sc.frame_wire(bonds[0], 0, 3)]
+demo = sc.build_scene(O, H, h_to_o, box, np.array([0]), np.array([0]), h3o, oh, bonds, wire,
+                      meta={"timestep_ps": 0.0005, "hbond_cutoff_ang": 2.85,
+                            "hbond_min_angle_deg": 150.0})
+w = demo.wire_at(0)
+print("stored O x  :", O[0, :, 0])
+print("drawn  O x  :", demo.o_pos[0, w, 0])
+print("drawn links :", np.linalg.norm(np.diff(demo.o_pos[0, w], axis=0), axis=1), "A")
 """))
 
 tutorial_cells.append(code(r"""
-# Simple animation: three frames of a moving network.
-positions_series = np.stack([positions_frame + 0.4 * i for i in range(3)])
-positions_series = np.mod(positions_series, 10.0)
-bonds_series = [bonds_frame] * 3
+import tempfile
+from IPython.display import Image, display
 
-ani = plotting.animate_hbond_network_3d(
-    bonds_series, positions_series,
-    box=np.array([10., 10., 10.]),
-    highlight_per_frame=[[0, 4]] * 3,
-    interval_ms=400,
-)
-from IPython.display import HTML
-HTML(ani.to_jshtml())
+def show_scene(scene, frame=0, **kw):
+    # Render one frame off screen and display it (needs pip install mdwater[viz3d]).
+    try:
+        from mdwater.viz.backends.pyvista import render_snapshot
+        from mdwater.viz.render_config import RenderConfig
+    except ImportError:
+        print("PyVista not installed: pip install mdwater[viz3d]"); return
+    cfg = RenderConfig()
+    cfg.output.snapshot_width_in, cfg.output.snapshot_dpi = 6.5, 100
+    for k, v in kw.items():
+        setattr(cfg.look, k, v)
+    out = Path(tempfile.mkdtemp()) / "scene.png"
+    try:
+        render_snapshot(scene, frame, cfg, out)
+    except ImportError as exc:
+        print(exc); return
+    display(Image(filename=str(out)))
+
+show_scene(demo)
+"""))
+
+tutorial_cells.append(md(r"""
+How a scene is drawn lives in a **render config** (`mdwater.viz.render_config.RenderConfig`,
+plain JSON): look (colours, radii, opacities), camera (direction, distance, projection) and
+output (still width × dpi, trimming, video size, overlay and colour key). The same scene can
+be rendered in several configs. Below: an orthographic view (no perspective, so the three
+2.62 Å links look equally long) with the time label and the colour key, and the config saved
+for reuse. For real runs the same is done on the command line, after a run's analysis:
+
+```bash
+python -m results.build_scene  --run <run folder> --out <run folder>/scenes/clip
+python -m results.render_scene --scene <run folder>/scenes/clip --png <...>.png --time-fs -50 --config print.json
+python -m results.render_scene --scene <run folder>/scenes/clip --mp4 <...>.mp4 --stride 2
+```
+
+All output paths are yours to choose (README §10.2).
+"""))
+
+tutorial_cells.append(code(r"""
+try:
+    from mdwater.viz.backends.pyvista import render_snapshot
+    from mdwater.viz.render_config import RenderConfig
+    cfg = RenderConfig()
+    cfg.camera.projection = "orthographic"
+    cfg.output.snapshot_width_in, cfg.output.snapshot_dpi = 6.5, 100
+    out_dir = Path(tempfile.mkdtemp())
+    cfg.save(out_dir / "demo_render.json")             # reuse with --config
+    print((out_dir / "demo_render.json").read_text()[:300], "...")
+    png = render_snapshot(demo, 0, cfg, out_dir / "demo_ortho.png", overlay=True)
+    display(Image(filename=str(png)))
+except ImportError as exc:
+    print(exc)
 """))
 
 tutorial_cells.append(md(r"""
@@ -957,20 +1008,23 @@ else:
 """))
 
 tutorial_cells.append(md(r"""
-### 12a. Snapshot: oxygen positions in 3D
+### 12a. Snapshot: the whole box in 3D
 
-A first-frame scatter is a quick eyeball check that positions land inside
-the box.
+A first-frame picture of the full box is a quick eyeball check that positions land
+inside it. `keep_wrapped=True` draws oxygens at their stored (wrapped) positions and
+only places each H next to its own oxygen.
 """))
 
 tutorial_cells.append(code(r"""
 if HAS_REAL_DATA:
-    O_frame0 = trj_real.oxygen_positions[0]
-    plotting.plot_oxygen_positions_3d(
-        O_frame0, color=np.linalg.norm(O_frame0 - O_frame0.mean(0), axis=1),
-        title="Frame 0 oxygen positions (colour = distance from centroid)",
-    )
-    plt.show()
+    from mdwater.viz import scene as sc
+    h2o0 = trj_real.hydrogen_to_oxygen[:1]
+    box_scene = sc.build_scene(trj_real.oxygen_positions[:1], trj_real.hydrogen_positions[:1],
+                               h2o0, trj_real.box_size[:1], np.array([0]), np.array([0]),
+                               np.array([-1]), np.array([-1]), [[]], [None],
+                               o_src=np.arange(trj_real.oxygen_positions.shape[1]),
+                               keep_wrapped=True)
+    show_scene(box_scene, ssao=False)
 """))
 
 tutorial_cells.append(md(r"""
@@ -1011,8 +1065,8 @@ tutorial_cells.append(md(r"""
 ### 12c. Hydrogen bonds: count timeseries and 3D snapshot
 
 `plot_hbond_count_timeseries` normalises by `n_water` and returns the
-"participation" count (each bond is shared by two O). `plot_hbond_network_3d`
-draws the full network for one frame.
+"participation" count (each bond is shared by two O). A snapshot scene then shows the
+H-bond network around the best-connected oxygen in 3D.
 """))
 
 tutorial_cells.append(code(r"""
@@ -1037,15 +1091,23 @@ if HAS_REAL_DATA:
 
 tutorial_cells.append(code(r"""
 if HAS_REAL_DATA:
-    # 3D network for the most-connected frame in the sample.
+    # 3D network around the best-connected oxygen of the most-connected frame:
+    # a snapshot scene with two H-bond shells (structural 3.5 A criterion here).
     best_frame = int(sample_frames[np.argmax(counts)])
+    sl = slice(best_frame, best_frame + 1)
     bonds = trj_real.hydrogen_bonds(best_frame, HBondConfig())
-    O_pos = trj_real.oxygen_positions[best_frame]
-    plotting.plot_hbond_network_3d(
-        bonds, O_pos, box=trj_real.box_size[best_frame],
-        title=f"H-bond network at frame {best_frame} ({len(bonds)} bonds)",
-    )
-    plt.show()
+    degree = np.bincount([b.donor_o_idx for b in bonds] + [b.acceptor_o_idx for b in bonds])
+    centre = int(degree.argmax())
+    o_src, shell = sc.snapshot_display_set(centre, bonds, shells=2)
+    net = sc.build_scene(trj_real.oxygen_positions[sl], trj_real.hydrogen_positions[sl],
+                         trj_real.hydrogen_to_oxygen[sl], trj_real.box_size[sl],
+                         np.array([best_frame]), np.array([0]), np.array([-1]), np.array([-1]),
+                         [bonds], [None], o_src=o_src, shell=shell,
+                         meta={"hbond_cutoff_ang": HBondConfig().oo_cutoff_angstrom,
+                               "hbond_min_angle_deg": HBondConfig().min_angle_degrees})
+    print(f"frame {best_frame}: oxygen {centre} with {degree[centre]} H-bonds; "
+          f"{o_src.size} oxygens shown")
+    show_scene(net)
 """))
 
 tutorial_cells.append(md(r"""
