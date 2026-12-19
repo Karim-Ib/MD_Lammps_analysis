@@ -15,8 +15,8 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 |---|---|---|---|---|
 | F1 | A | ion-MSD hop/veh split drops excursion steps → D_total depends on min_residence | **fixed in working tree** (retro), tests below | f7e76dd code: H3O+ D_tot +0.8 % at mr=20, ±10–15 % at mr 80–320; published (old-code) D_cross −0.086 → −0.059 under a correct split |
 | F2 | A | Grotthuss wire is an *undirected* path; a proton-relay path needs donor→acceptor links H3O+→OH- (code's own stated definition) | **fixed in working tree** (directed default), tests below | mid-lifetime wire frequency 17.3 % → 13.4 % pooled (runs 1–3: 10.0→4.8, 1.8→0.0, 3.5→0.2 %); final 2 ps 73–100 % of wires survive |
-| F3 | B | hop through an uncommitted intermediate: first step booked vehicular, counted as one hop | reproduced (synthetic + real) | mr=20: 0–2 of 255–750 commits per run; hop contribution run_2 0.960→1.013, run_4 1.296→1.202 |
-| F4 | B | ion-pair distance uses one box for all frames under NPT | reproduced (synthetic) | ~17 % of frames at 3.3 Å separation wrong by ~0.24 Å (mean bias 0.04 Å); feeds ensemble_compression approach curve |
+| F3 | B | hop through an uncommitted intermediate: first step booked vehicular, counted as one hop | **fixed a819e85** (retro) | mr=20: 0–2 of 255–750 commits per run; hop contribution run_2 0.960→1.013, run_4 1.296→1.202 |
+| F4 | B | ion-pair distance uses one box for all frames under NPT | **fixed a819e85** | ~17 % of frames at 3.3 Å separation wrong by ~0.24 Å (mean bias 0.04 Å); feeds ensemble_compression approach curve |
 | F5 | B | wire/cluster stats not windowed to ion lifetime; wire lifetimes ignore sample gaps | reproduced (synthetic) · latent | none: 0 post-recombination samples in runs 0–4; one sample gap (run_2) |
 | F6 | C | scaled→Å conversion drops box origin `lo` (NPT rescales about centre) | reproduced (synthetic + real lo drift) | constant ~0.01 Å² added to MSD, <0.1 % on D |
 | F7 | C | `_RangeView` negative / out-of-window indexing | reproduced · latent | none (no caller) |
@@ -160,7 +160,14 @@ compression pipeline with both.
 **Regression test.** Hand-built bonds H3O+→W←OH- : directed returns None, undirected the
 path; H3O+→W→OH- : both return it; reversing every bond kills the directed wire.
 
-## F3 — hop through an uncommitted intermediate is mis-split in `proton_jump_analysis` (B, reproduced)
+## F3 — hop through an uncommitted intermediate is mis-split in `proton_jump_analysis` (B, reproduced → fixed)
+
+**Status: fixed in a819e85.** `proton_jump_analysis` labels steps with `hop_step_labels`
+(retro) per ion-present segment; `jump_displacements` is now the length of each committed
+hop's summed hop-labelled steps (5.0 Å for A→B→C, one step for a direct hop). Tests:
+`tests/test_hbond_network.py::test_jump_through_intermediate_is_one_full_hop`,
+`::test_jump_vector_matches_ion_msd_hop_channel` (R_jump equals the ion-MSD hop channel for
+mr 1/20/80). The `committed_identity` "known limitation" docstring now points to the fix.
 
 **Where:** `observables/hbond_network.py:461`. Same root cause as F1, but here the total is
 conserved and only the split is biased (documented in `committed_identity` as a "known
@@ -175,7 +182,11 @@ only in run_2 (0.960 → 1.013) and run_4 (1.296 → 1.202). Grows with min_resi
 `n_commits_via_intermediate`. **Test:** the minimal case gives jump_contribution 1.0 and
 R_jump + R_veh = R_total for random walks.
 
-## F4 — ion-pair distance uses a constant box under NPT (B, reproduced)
+## F4 — ion-pair distance uses a constant box under NPT (B, reproduced → fixed)
+
+**Status: fixed in a819e85.** `run_full_analysis.paired_ion_separation` passes each sampled
+frame's box. Tests: `tests/test_ion_distance.py` (face-straddling pair with a shrunk box:
+1.0 Å per-frame vs 1.82 Å with the reference box; driver helper checked directly).
 
 **Where:** `results/run_full_analysis.py:315` (`box_ref = ion_oxy[paired[0]][1]`), although
 `ion_oxy[t]` stores each frame's box.

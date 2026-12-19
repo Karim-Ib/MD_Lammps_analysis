@@ -47,12 +47,12 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 | module | purpose | entry points | pitfalls |
 |---|---|---|---|
 | `hbond.py` | per-frame Luzar-Chandler-style H-bonds | `find_hydrogen_bonds` (~100 ms/frame at n=608) | criterion is O-O + D-H…A ≥ 150°, not the H-O_D…O_A ≤ 30° variant; `build_hbond_wire` is an unused BFS |
-| `hbond_network.py` | ion network, connecting wire, wire geometry, de-rattling, hop/vehicular vectors, transition structures | `connecting_wire`, `wire_bond_distances`, `committed_identity(_flags)`, `proton_jump_analysis`, `last_wire_episode`, `wire_lifetimes` | F2 fixed: `connecting_wire` directed by default, pass (H3O+, OH-) in that order; `hop_step_labels` = retro hop/veh step labels; **F3** intermediate hops; F10 commit after gap; F14 jump_contribution conditioning |
+| `hbond_network.py` | ion network, connecting wire, wire geometry, de-rattling, hop/vehicular vectors, transition structures | `connecting_wire`, `wire_bond_distances`, `committed_identity(_flags)`, `proton_jump_analysis`, `last_wire_episode`, `wire_lifetimes` | F2 fixed: `connecting_wire` directed by default, pass (H3O+, OH-) in that order; `hop_step_labels` = retro hop/veh step labels; F3 fixed (`proton_jump_analysis` uses retro labels); F10 commit after gap; F14 jump_contribution conditioning |
 | `ion_msd.py` | hop/veh/cross MSD decomposition with additive accumulators, block jackknife | `ion_msd_decomposition`, `block_decomposition`, `jackknife_diffusion`, `save/load_decomposition`, `IonMSDAccumulator` | F1 fixed (retro, conserving; `HOP_LABELLING` provenance); F11 blocks re-derive identity |
 | `msd.py` | windowed FFT MSD + Einstein fit | `compute_msd`, `translational_diffusion`, `msd_sum_fft` | default `fit_range` (0.2, 0.8) is long-lag; drivers fit 1–5 % / explicit ps |
 | `rdf.py` | species and ion-centred RDFs under NPT | `compute_rdf`, `compute_ion_rdf`, `RDFResult.coordination_number` | — |
 | `rotational.py` | rotational MSD (4 D_r t), P1/P2 correlations | `rotational_msd`, `rotational_diffusion` | not run in production |
-| `ion_distance.py` | per-frame min-image ion separation | `ion_pair_distance` | correct; caller F4 passes a constant box |
+| `ion_distance.py` | per-frame min-image ion separation | `ion_pair_distance` | pass a (T,3) box under NPT (F4 fixed in the driver) |
 
 ## mdwater.water_box
 | `generator.py` | random rigid-water box: perturbed grid, O-O overlap relaxation, orientation search for H | `generate_water_box`, `WaterBoxSpec`, `write_lammps_data`, `intermolecular_contacts` | check `n_min_OO_violations == 0`; F18 triclinic writer |
@@ -60,7 +60,7 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 ## results/ (drivers)
 | script | role | reads → writes | pitfalls |
 |---|---|---|---|
-| `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, figures | F4 constant box; F5 window; F13 trace only with H-bond stage |
+| `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, figures | F4 fixed (`paired_ion_separation`); F5 window; F13 trace only with H-bond stage |
 | `decompose_ion_msd.py` | ion-MSD decomposition + block jackknife per run | ion_trace.npz → msd_decomp_*.{npz,csv,png}, msd_decomposition_summary.json | per-run default fit window is 1–5 % of the run (differs per run); the ensemble uses 1–5 ps |
 | `run_ensemble.py` | orchestrates convert → analyze → decompose → wire compression per run; stages skipped if output exists | Z:/…/trjwater.lammpstrj → outputs_ensemble/<run>/ | skip-if-exists means code fixes do **not** propagate; `--force` also re-converts the HDF5 — delete the stage outputs instead |
 | `ensemble_aggregate.py` | across-run jackknife pooling, Kaplan-Meier survival | per-run summary/CSVs → ensemble_overview.json, ensemble_*.csv | pools wire_present_fraction (F2), hop_contribution (F3/F14) |
@@ -79,5 +79,5 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 ## tests/
 167 tests; synthetic fixtures (`conftest.py` builds water boxes). Import-based coverage map in
 `generated/IMPORTS.md`: no direct tests for `geometry.distances`, `geometry.neighbors`,
-`observables.ion_distance`, `logging_utils`. D_total invariance (F1) and directed wires (F2) are tested since 2026-12-19; NPT ion
-distance (F4) is not.
+`observables.ion_distance`, `logging_utils`. D_total invariance (F1), directed wires (F2), intermediate-hop jumps (F3) and NPT ion
+distance (F4) are tested since 2026-12-19.

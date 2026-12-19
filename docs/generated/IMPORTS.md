@@ -127,8 +127,8 @@ graph LR
 | `mdwater.observables` | `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough` | — |
 | `mdwater.observables.hbond` | `mdwater.observables`, `mdwater.observables.hbond_network`, `mdwater.plotting`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.analyze_wire_compression`, `results.proton_position`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond, test_hbond_network, test_plotting |
 | `mdwater.observables.hbond_network` | `mdwater.observables`, `mdwater.observables.ion_msd`, `mdwater.plotting`, `results.analyze_wire_compression`, `results.proton_position`, `results.run_full_analysis`, `results.scan_hbond_cutoff`, `results.visualize_recombination` | test_hbond_network, test_ion_msd |
-| `mdwater.observables.ion_distance` | `mdwater.observables`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis`, `results.visualize_recombination` | — |
-| `mdwater.observables.ion_msd` | `mdwater.observables`, `mdwater.plotting`, `results.aggregate_msd_decomposition`, `results.decompose_ion_msd`, `results.scan_min_residence` | test_ion_msd, test_stats |
+| `mdwater.observables.ion_distance` | `mdwater.observables`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis`, `results.visualize_recombination` | test_ion_distance |
+| `mdwater.observables.ion_msd` | `mdwater.observables`, `mdwater.plotting`, `results.aggregate_msd_decomposition`, `results.decompose_ion_msd`, `results.scan_min_residence` | test_hbond_network, test_ion_msd, test_stats |
 | `mdwater.observables.msd` | `mdwater.observables`, `mdwater.observables.ion_msd`, `mdwater.observables.rotational`, `mdwater.plotting`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis` | test_ion_msd, test_msd, test_plotting |
 | `mdwater.observables.rdf` | `mdwater.observables`, `mdwater.plotting`, `mdwater.trajectory`, `notebooks.01_tutorial`, `notebooks.02_test_suite_walkthrough`, `results.run_full_analysis` | test_plotting, test_rdf |
 | `mdwater.observables.rotational` | `mdwater.observables`, `notebooks.01_tutorial` | test_rotational |
@@ -184,8 +184,8 @@ Which test files import each mdwater module (directly or via a re-exported name)
 | `mdwater.observables` | **none** | 0 |
 | `mdwater.observables.hbond` | test_hbond, test_hbond_network, test_plotting | 3 |
 | `mdwater.observables.hbond_network` | test_hbond_network, test_ion_msd | 2 |
-| `mdwater.observables.ion_distance` | **none** | 0 |
-| `mdwater.observables.ion_msd` | test_ion_msd, test_stats | 2 |
+| `mdwater.observables.ion_distance` | test_ion_distance | 1 |
+| `mdwater.observables.ion_msd` | test_hbond_network, test_ion_msd, test_stats | 3 |
 | `mdwater.observables.msd` | test_ion_msd, test_msd, test_plotting | 3 |
 | `mdwater.observables.rdf` | test_plotting, test_rdf | 2 |
 | `mdwater.observables.rotational` | test_rotational | 1 |
@@ -212,10 +212,10 @@ Which test files import each mdwater module (directly or via a re-exported name)
 | logging | yes | mdwater: `mdwater.logging_utils` |
 | matplotlib | **no** | mdwater: `mdwater.plotting`; notebooks: 3 module(s); results: 11 module(s); tests: 1 module(s) |
 | mpl_toolkits | **no** | mdwater: `mdwater.plotting` |
-| numpy | **no** | mdwater: `mdwater.geometry.com`, `mdwater.geometry.distances`, `mdwater.geometry.neighbors`, `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.ions.displacement`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.observables.ion_distance`, `mdwater.observables.ion_msd`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.observables.rotational`, `mdwater.pbc`, `mdwater.plotting`, `mdwater.species`, `mdwater.stats`, `mdwater.trajectory`, `mdwater.water_box.generator`; notebooks: 3 module(s); results: 13 module(s); tests: 21 module(s) |
+| numpy | **no** | mdwater: `mdwater.geometry.com`, `mdwater.geometry.distances`, `mdwater.geometry.neighbors`, `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.ions.displacement`, `mdwater.ions.tracker`, `mdwater.observables.hbond`, `mdwater.observables.hbond_network`, `mdwater.observables.ion_distance`, `mdwater.observables.ion_msd`, `mdwater.observables.msd`, `mdwater.observables.rdf`, `mdwater.observables.rotational`, `mdwater.pbc`, `mdwater.plotting`, `mdwater.species`, `mdwater.stats`, `mdwater.trajectory`, `mdwater.water_box.generator`; notebooks: 3 module(s); results: 13 module(s); tests: 22 module(s) |
 | pathlib | yes | mdwater: `mdwater.io.hdf5_backend`, `mdwater.io.lammps_data`, `mdwater.io.lammpstrj`, `mdwater.io.lammpstrj_stream`, `mdwater.io.writers`, `mdwater.plotting`, `mdwater.trajectory`; notebooks: 5 module(s); results: 14 module(s); tests: 3 module(s) |
 | platform | yes | results: 1 module(s) |
-| pytest | **no** | tests: 16 module(s) |
+| pytest | **no** | tests: 17 module(s) |
 | re | yes | mdwater: `mdwater.io.lammps_data` |
 | scipy | **no** | mdwater: `mdwater.geometry.neighbors`, `mdwater.observables.rdf`, `mdwater.water_box.generator`; notebooks: 1 module(s); tests: 1 module(s) |
 | tempfile | yes | notebooks: 1 module(s) |

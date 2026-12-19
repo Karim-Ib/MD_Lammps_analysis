@@ -84,7 +84,7 @@ trjwater.h5                                             (HDF5 schema §5.1)
   │     every T//max_ion_frames frames with an ion: store O snapshot + box (ion RDF, ion distance)
   │  after loop: compute_msd + translational_diffusion (+ molecule-block jackknife),
   │     detect_recombination on full-resolution ion counts (dwell 200 frames = 100 fs),
-  │     ion_pair_distance (constant box, F4), compute_ion_rdf, compute_rdf(OO),
+  │     ion_pair_distance (per-frame box since the F4 fix), compute_ion_rdf, compute_rdf(OO),
   │     proton_jump_analysis (min_residence 20 = 10 fs), wire_lifetimes
   ▼
 per-run dir: summary.json, ion_trace.npz, *.csv, *.png, *.html   (§5.2, §5.3)
@@ -163,7 +163,7 @@ Accumulators are unnormalised sums + origin counts, additive across runs (`IonMS
 | continuous ion tracking across frames/chunks/gaps | `ions/tracker.py::IonTrajectory.track_continuous` | nearest-to-previous, reject > 3.5 Å, re-seed after gap by lowest index |
 | recombination | `ions/recombination.py::detect_recombination` | first `min_dwell` consecutive ion-free frames after an ion was seen |
 | de-rattling (committed identity) | `observables/hbond_network.py::committed_identity(_flags)` | residence window, tail-commit rule |
-| hop vs vehicular (vectors) | `observables/hbond_network.py::proton_jump_analysis` | F3 |
+| hop vs vehicular (vectors) | `observables/hbond_network.py::proton_jump_analysis` | retro labels, consistent with the ion-MSD split (F3 fix) |
 | hop/veh/cross MSD decomposition | `observables/ion_msd.py::_cumulative_split` + `hbond_network.hop_step_labels` | retro labelling, displacement-conserving (F1 fix) |
 | windowed FFT MSD | `observables/msd.py::_msd_sums, msd_sum_fft` | shared by MSD, ion MSD, rotational MSD |
 | block / jackknife errors | `stats.py`; `ion_msd.py::block_decomposition, jackknife_diffusion` | fit window fixed once in ps |

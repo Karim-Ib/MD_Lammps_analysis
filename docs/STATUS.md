@@ -17,8 +17,8 @@ verified against f7e76dd, 2026-12-19
 2. **F2 fixed in code (directed, commit 45ebe7e)** — regenerate wire statistics
    (run_full_analysis H-bond stage; hours per run, reads HDF5 on Z:) and the compression
    pipeline (analyze_wire_compression, link_resolved_compression, ensemble_compression, proton_position).
-3. F4 per-frame box for ion-pair distance; re-run `ensemble_compression` approach curve.
-4. F3 attribution (one-line change: use `hop_step_labels` in `proton_jump_analysis`) and F14: report D_hop/D_total as the mechanism fraction.
+3. **F3, F4 fixed in code (a819e85).** Outputs regenerate together with F2 (one run_full_analysis pass).
+4. F14: report D_hop/D_total as the mechanism fraction instead of jump_contribution.
 5. F5 window/lifetime fix, F13 trace outside the H-bond block (cheap, latent).
 6. C-level hygiene: F6, F7, F8, F9, F10, F11, F15–F19.
 7. Physics follow-ups not started: Yeh–Hummer finite-size correction for D; continuous charge

@@ -25,7 +25,7 @@
   "refactor/mdwater/logging_utils.py": "50e46b7260e761d6a8884d8840241da52c9b0eb6f2fb02d56f1a61ca29f57651",
   "refactor/mdwater/observables/__init__.py": "846118a61a870c3d36abc895805b4deff34ec15206652f054cf4e37c8a185373",
   "refactor/mdwater/observables/hbond.py": "4421ba37cb3f4a410c514011d67701c7af93a837bb52490ed52af988a666a0a7",
-  "refactor/mdwater/observables/hbond_network.py": "f93be4038d7adb09673ed4d988d12025414c4553a6f7fd3fb02dc3f3f5f5ff60",
+  "refactor/mdwater/observables/hbond_network.py": "6b39a24f818620cbd3cb6503ef36f567e7f051f7283084dc382b4b419e0b84b9",
   "refactor/mdwater/observables/ion_distance.py": "16292014f403d4b9628a251b655fc39797ffd5d66df354c9b146c3c95127fae3",
   "refactor/mdwater/observables/ion_msd.py": "8b1a4d827176b864ffe78bd7f6007b09f30a1abe47d0b25f00b88655410df79f",
   "refactor/mdwater/observables/msd.py": "777905e6f04f3c9719b3cc783ad56d0807f45034f74c1ed6e56e0151b38e375b",
@@ -53,7 +53,7 @@
   "refactor/results/make_subset.py": "a9f25e99788da78025ef68da21d76a5d78263d428563a4a56fa4d7aa2700a6ce",
   "refactor/results/proton_position.py": "d79c074e6cb1db688a110d9ecae04691576acb93ceb48fce145fcba676f5b5cd",
   "refactor/results/run_ensemble.py": "fd8fe03475f6be1ca91f588d80f4ea7a104597c8456e1f62e48a0f04c9e800a9",
-  "refactor/results/run_full_analysis.py": "a0f9d52456bf9008ece15d19cb21c83c070f7290171722669624e25d5e2a9bb1",
+  "refactor/results/run_full_analysis.py": "3aab58276c6c33ba2704161964d6623620cc51efb4248a570f5525c362f8fb44",
   "refactor/results/scan_hbond_cutoff.py": "36c4ba7088b6d82340e9c52cc9b8f6ca5bfa6176bf775817390caf3bf0dc8f76",
   "refactor/results/scan_min_residence.py": "842ed9e6906db0e96091d95fc4b83d70979f1587b7ed4c77d4f46650aa1aca40",
   "refactor/results/visualize_recombination.py": "142380d574ad4e6563332bbdd5bbf76d77b3a82dd00a6543688f46fbff4bb431",
@@ -62,9 +62,10 @@
   "refactor/tests/test_com.py": "aeda9ca3a3ebcc552e343db8505507f73b87fe8b9cca1eb71a006de819065532",
   "refactor/tests/test_displacement.py": "1101249b07987749df49a4701face88dfb01942d3b9785c7b09ffc38557db034",
   "refactor/tests/test_hbond.py": "e6bbe22cde11bd05a1e07f8738e761e1cf6ea1495afc91202f9ab22150e74179",
-  "refactor/tests/test_hbond_network.py": "1984c4e19699aca1245be423ba9a606869b24e933dee7f422d55258081fde62a",
+  "refactor/tests/test_hbond_network.py": "8f8f1dc75dbae91a9cb68e066fc5d06d0a76916d3341b986297cb46d0df3d454",
   "refactor/tests/test_hdf5_partial_load.py": "1e3759e2b008a0d0ae030dd148bd362ff0315b1dc31b5c2fbf56c47bbc7260ca",
   "refactor/tests/test_integration.py": "eddd62e04dc3f64f3121b43b0b3af46afbe4bcd234d4fc74f6872c707480f8c3",
+  "refactor/tests/test_ion_distance.py": "afdb040623b6adca586788ffc83b8fe533619918581af4eb3b374c5a4a3be88d",
   "refactor/tests/test_ion_msd.py": "8612bc97da21d469aea4fa904dd5fee8ff082b20f09dae51691b9f2e500f9e6d",
   "refactor/tests/test_ion_tracker.py": "f7bca88e34bb083cd3903104ce26eb09b17911125f4ebc0c9f5510498ac87a51",
   "refactor/tests/test_lammps_data.py": "955aaabc85853548039a9dea14892061047d4ca428cb969c9ae58748e311a13d",
@@ -92,7 +93,7 @@
   "testing/mda_hbond.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "testing/testing_cases.py": "6202ca38efe2e00bf3cb355185cdd41d17ff249c7f42c2a4ba1f9b49f9f4d82a"
  },
- "fingerprint": "d1a0019c36bf08f76601b657119c1f5478f1da0116beb8cdf8cb92b6ff3b704c",
+ "fingerprint": "38247ea6a7fc66aa9afefc8318d791344c4ff950b0f0f6430d4179e03917c008",
  "generator": "docs/tools/gen_index.py",
  "generator_sha256": "f3edecf551c08cb337df06b72c194a64c6e37e11674f4ee42ecd798483274c39"
 }

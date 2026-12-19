@@ -206,7 +206,7 @@ Hydrogen bond detection (Luzar-Chandler geometric criterion).
 | def | `find_hydrogen_bonds(hydrogen_positions: NDArray[np.floating], oxygen_positions: NDArray[np.floating], hydrogen_to_oxygen: NDArray[np.integer], box: NDArray[np.floating], config: HBondConfig \| None = None) -> list[HBond]` | refactor/mdwater/observables/hbond.py:46 | Return every hydrogen bond present in a single frame. |
 | def | `build_hbond_wire(seed_oxygen: int, bonds: Sequence[HBond], max_depth: int = 8) -> list[list[int]]` | refactor/mdwater/observables/hbond.py:130 | BFS the H-bond graph outward from a seed oxygen. |
 
-### `mdwater.observables.hbond_network` — refactor/mdwater/observables/hbond_network.py (561 lines)
+### `mdwater.observables.hbond_network` — refactor/mdwater/observables/hbond_network.py (582 lines)
 Ion-centric hydrogen-bond network, Grotthuss wire, and proton-dynamics.
 
 | kind | signature | location | summary |
@@ -236,8 +236,8 @@ Ion-centric hydrogen-bond network, Grotthuss wire, and proton-dynamics.
 | def | `committed_identity_flags(ion_o_index_series: NDArray[np.integer], min_residence: int = 1) -> tuple[NDArray[np.int64], NDArray[np.bool_]]` | refactor/mdwater/observables/hbond_network.py:384 | :func:`committed_identity` plus a per-frame "tail-truncated" mask. |
 | def | `hop_step_labels(committed: NDArray[np.integer], raw: NDArray[np.integer]) -> NDArray[np.bool_]` | refactor/mdwater/observables/hbond_network.py:420 | Label every step ``i-1 -> i`` of one ion-present segment as hop (True) |
 | def | `proton_jump_analysis(ion_o_index_series: NDArray[np.integer], ion_positions: NDArray[np.floating], box: NDArray[np.floating], min_residence: int = 1) -> ProtonJumpResult` | refactor/mdwater/observables/hbond_network.py:461 | Split an ion's motion into committed proton hops vs vehicular drift. |
-| class | `TransitionStructure` @dataclass | refactor/mdwater/observables/hbond_network.py:519 | First-shell H-bonded structure around an ion (single frame). |
-| def | `transition_state_structure(bonds: Sequence[HBond], ion_o_idx: int, hydrogen_to_oxygen: NDArray[np.integer]) -> TransitionStructure` | refactor/mdwater/observables/hbond_network.py:531 | Extract the ion's first H-bond shell and the protons around it. |
+| class | `TransitionStructure` @dataclass | refactor/mdwater/observables/hbond_network.py:540 | First-shell H-bonded structure around an ion (single frame). |
+| def | `transition_state_structure(bonds: Sequence[HBond], ion_o_idx: int, hydrogen_to_oxygen: NDArray[np.integer]) -> TransitionStructure` | refactor/mdwater/observables/hbond_network.py:552 | Extract the ion's first H-bond shell and the protons around it. |
 
 ### `mdwater.observables.ion_distance` — refactor/mdwater/observables/ion_distance.py (33 lines)
 Ion-ion distance tracking under PBC.
@@ -544,18 +544,19 @@ Run the full analysis over several trajectories, then pool them.
 | def | `process_run(name: str, source: Path, hdf5: Path, out: Path, args: argparse.Namespace) -> dict` | refactor/results/run_ensemble.py:51 | Run every per-run stage; returns a small status dict. |
 | def | `main() -> None` | refactor/results/run_ensemble.py:141 |  |
 
-### `results.run_full_analysis` — refactor/results/run_full_analysis.py (762 lines)
+### `results.run_full_analysis` — refactor/results/run_full_analysis.py (774 lines)
 Memory-safe full ion + MSD + recombination analysis of a large LAMMPS trajectory.
 
 | kind | signature | location | summary |
 |---|---|---|---|
 | def | `_mean_sem(values, n_blocks=8)` | refactor/results/run_full_analysis.py:69 | Block-averaged (mean, sem) of a 1-D series as plain floats. |
 | def | `_oxygen_D_error(oxy, box, cfg, n_blocks=8)` | refactor/results/run_full_analysis.py:78 | Jackknife error on the oxygen diffusion coefficient over molecule blocks. |
-| def | `log(msg: str) -> None` | refactor/results/run_full_analysis.py:90 |  |
-| def | `ensure_hdf5(source: Path, hdf5: Path, batch_size: int, overwrite: bool) -> None` | refactor/results/run_full_analysis.py:94 |  |
-| def | `analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int, chunk: int, rdf_max_frames: int, dwell_frames: int, max_ion_frames: int, atom_types: AtomTypes, do_hbond_network: bool = True, hbond_cutoff: float = constants.HBOND_OO_HOPREADY_ANGSTROM, hbond_min_angle: float = 150.0, hbond_stride: int = 5, hbond_network_depth: int = 3, hbond_anim_stride: int = 400, jump_min_residence: int = 20, ion_max_hop_ang: float = 3.5) -> dict` | refactor/results/run_full_analysis.py:105 |  |
-| def | `_write_markdown(path: Path, s: dict) -> None` | refactor/results/run_full_analysis.py:625 |  |
-| def | `main() -> None` | refactor/results/run_full_analysis.py:693 |  |
+| def | `paired_ion_separation(ion_oxy: dict, paired: list[int], first_oh: np.ndarray, first_h3o: np.ndarray) -> np.ndarray` | refactor/results/run_full_analysis.py:90 | OH-...H3O+ minimum-image distance on each frame in ``paired``. |
+| def | `log(msg: str) -> None` | refactor/results/run_full_analysis.py:109 |  |
+| def | `ensure_hdf5(source: Path, hdf5: Path, batch_size: int, overwrite: bool) -> None` | refactor/results/run_full_analysis.py:113 |  |
+| def | `analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int, chunk: int, rdf_max_frames: int, dwell_frames: int, max_ion_frames: int, atom_types: AtomTypes, do_hbond_network: bool = True, hbond_cutoff: float = constants.HBOND_OO_HOPREADY_ANGSTROM, hbond_min_angle: float = 150.0, hbond_stride: int = 5, hbond_network_depth: int = 3, hbond_anim_stride: int = 400, jump_min_residence: int = 20, ion_max_hop_ang: float = 3.5) -> dict` | refactor/results/run_full_analysis.py:124 |  |
+| def | `_write_markdown(path: Path, s: dict) -> None` | refactor/results/run_full_analysis.py:637 |  |
+| def | `main() -> None` | refactor/results/run_full_analysis.py:705 |  |
 
 ### `results.scan_hbond_cutoff` — refactor/results/scan_hbond_cutoff.py (183 lines)
 How sensitive are the wire statistics to the O-O H-bond cutoff?
@@ -658,7 +659,7 @@ Hydrogen-bond geometric criterion.
 | def | `test_hbond_config_validates()` | refactor/tests/test_hbond.py:60 |  |
 | def | `test_build_hbond_wire_from_seed()` | refactor/tests/test_hbond.py:68 |  |
 
-### `tests.test_hbond_network` — refactor/tests/test_hbond_network.py (291 lines)
+### `tests.test_hbond_network` — refactor/tests/test_hbond_network.py (324 lines)
 Tests for the ion-centric H-bond network / wire / proton-dynamics module.
 
 | kind | signature | location | summary |
@@ -674,24 +675,26 @@ Tests for the ion-centric H-bond network / wire / proton-dynamics module.
 | def | `test_wire_along_proton_flow()` | refactor/tests/test_hbond_network.py:76 |  |
 | def | `test_reversing_every_bond_kills_directed_wire()` | refactor/tests/test_hbond_network.py:82 |  |
 | def | `test_directed_wire_skips_misoriented_shortcut()` | refactor/tests/test_hbond_network.py:91 | A shorter chain with one link donated backwards loses to a longer, |
-| def | `test_hop_step_labels_retro()` | refactor/tests/test_hbond_network.py:102 |  |
-| def | `test_wire_oo_distance()` | refactor/tests/test_hbond_network.py:119 |  |
-| def | `test_wire_oo_distance_minimum_image()` | refactor/tests/test_hbond_network.py:128 |  |
-| def | `test_wire_lifetimes()` | refactor/tests/test_hbond_network.py:135 |  |
-| def | `test_proton_jump_analysis()` | refactor/tests/test_hbond_network.py:145 |  |
-| def | `test_committed_identity_derattles()` | refactor/tests/test_hbond_network.py:165 |  |
-| def | `test_proton_jump_derattle_removes_rattle()` | refactor/tests/test_hbond_network.py:174 |  |
-| def | `test_proton_jump_skips_absent_frames()` | refactor/tests/test_hbond_network.py:185 |  |
-| def | `test_transition_structure()` | refactor/tests/test_hbond_network.py:194 |  |
-| def | `test_last_wire_episode_merges_and_pads()` | refactor/tests/test_hbond_network.py:203 |  |
-| def | `test_last_wire_episode_respects_end_limit_and_none()` | refactor/tests/test_hbond_network.py:213 |  |
-| def | `test_wire_bond_distances_resolves_individual_links()` | refactor/tests/test_hbond_network.py:223 | Per-link distances, ordered from the source end, minimum-imaged. |
-| def | `test_wire_bond_distances_uses_minimum_image()` | refactor/tests/test_hbond_network.py:235 |  |
-| def | `test_wire_bond_distances_degenerate_wires()` | refactor/tests/test_hbond_network.py:242 |  |
-| def | `test_wire_oo_distance_is_the_mean_of_the_links()` | refactor/tests/test_hbond_network.py:250 | The existing scalar API must stay consistent with the per-link one. |
-| def | `test_committed_identity_commits_a_hop_in_the_tail()` | refactor/tests/test_hbond_network.py:263 | A hop in the last `min_residence-1` frames must still commit. |
-| def | `test_committed_identity_still_filters_rattles()` | refactor/tests/test_hbond_network.py:279 | The tail rule must not weaken de-rattling inside the series. |
-| def | `test_committed_identity_tail_rattle_is_not_committed()` | refactor/tests/test_hbond_network.py:286 | A tail excursion that does not run to the end is still a rattle. |
+| def | `test_jump_through_intermediate_is_one_full_hop()` | refactor/tests/test_hbond_network.py:102 | A A B C C C C, mr=3: one committed hop whose whole 5 A relocation is |
+| def | `test_jump_vector_matches_ion_msd_hop_channel()` | refactor/tests/test_hbond_network.py:118 | proton_jump_analysis and the ion-MSD split must agree on the hop |
+| def | `test_hop_step_labels_retro()` | refactor/tests/test_hbond_network.py:135 |  |
+| def | `test_wire_oo_distance()` | refactor/tests/test_hbond_network.py:152 |  |
+| def | `test_wire_oo_distance_minimum_image()` | refactor/tests/test_hbond_network.py:161 |  |
+| def | `test_wire_lifetimes()` | refactor/tests/test_hbond_network.py:168 |  |
+| def | `test_proton_jump_analysis()` | refactor/tests/test_hbond_network.py:178 |  |
+| def | `test_committed_identity_derattles()` | refactor/tests/test_hbond_network.py:198 |  |
+| def | `test_proton_jump_derattle_removes_rattle()` | refactor/tests/test_hbond_network.py:207 |  |
+| def | `test_proton_jump_skips_absent_frames()` | refactor/tests/test_hbond_network.py:218 |  |
+| def | `test_transition_structure()` | refactor/tests/test_hbond_network.py:227 |  |
+| def | `test_last_wire_episode_merges_and_pads()` | refactor/tests/test_hbond_network.py:236 |  |
+| def | `test_last_wire_episode_respects_end_limit_and_none()` | refactor/tests/test_hbond_network.py:246 |  |
+| def | `test_wire_bond_distances_resolves_individual_links()` | refactor/tests/test_hbond_network.py:256 | Per-link distances, ordered from the source end, minimum-imaged. |
+| def | `test_wire_bond_distances_uses_minimum_image()` | refactor/tests/test_hbond_network.py:268 |  |
+| def | `test_wire_bond_distances_degenerate_wires()` | refactor/tests/test_hbond_network.py:275 |  |
+| def | `test_wire_oo_distance_is_the_mean_of_the_links()` | refactor/tests/test_hbond_network.py:283 | The existing scalar API must stay consistent with the per-link one. |
+| def | `test_committed_identity_commits_a_hop_in_the_tail()` | refactor/tests/test_hbond_network.py:296 | A hop in the last `min_residence-1` frames must still commit. |
+| def | `test_committed_identity_still_filters_rattles()` | refactor/tests/test_hbond_network.py:312 | The tail rule must not weaken de-rattling inside the series. |
+| def | `test_committed_identity_tail_rattle_is_not_committed()` | refactor/tests/test_hbond_network.py:319 | A tail excursion that does not run to the end is still a rattle. |
 
 ### `tests.test_hdf5_partial_load` — refactor/tests/test_hdf5_partial_load.py (113 lines)
 Partial HDF5 loading through ``Trajectory.from_hdf5`` and the streamed path.
@@ -714,6 +717,14 @@ End-to-end: generate a water box, write it, read it back, run observables.
 | def | `test_end_to_end_lammpstrj_load_and_rdf(tmp_path)` | refactor/tests/test_integration.py:38 |  |
 | def | `test_end_to_end_lammps_data_no_hardcoded_natoms(tmp_path)` | refactor/tests/test_integration.py:56 |  |
 | def | `test_recombination_on_never_ionized_water(tmp_path)` | refactor/tests/test_integration.py:65 | Pure water throughout -> nothing ionised, so nothing recombined. |
+
+### `tests.test_ion_distance` — refactor/tests/test_ion_distance.py (35 lines)
+Ion-pair separation under NPT (FINDINGS F4).
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `test_per_frame_box_minimum_image()` | refactor/tests/test_ion_distance.py:8 | A pair straddling the x face must be imaged with *its own* frame's box. |
+| def | `test_driver_uses_per_frame_box()` | refactor/tests/test_ion_distance.py:24 | run_full_analysis.paired_ion_separation passes each sampled frame's box. |
 
 ### `tests.test_ion_msd` — refactor/tests/test_ion_msd.py (286 lines)
 Tests for the vehicular/Grotthuss ion-MSD decomposition.
