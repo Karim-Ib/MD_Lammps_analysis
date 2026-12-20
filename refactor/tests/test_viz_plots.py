@@ -49,6 +49,16 @@ def _pj():
                             R_total=np.array([4.5, 0, 0]), R_jump=np.array([4.0, 0, 0]))
 
 
+def _closure():
+    from mdwater.observables.recombination_approach import closure_split
+    n = 60
+    hp = np.column_stack([np.linspace(0, 3, n), np.zeros(n), np.zeros(n)]) + 5.0
+    hp[30:, 0] += 2.5
+    op = np.tile([15.0, 5.0, 5.0], (n, 1))
+    hi = np.zeros(n, int); hi[30:] = 1; hi[30:33] = 2         # one 3-frame rattle
+    return closure_split(hi, hp, np.ones(n, int) * 9, op, np.array([30.0] * 3), 0, n, 5)
+
+
 T = np.linspace(-1000, 0, 21)
 ME = (np.linspace(0, -0.1, 21), np.full(21, 0.02))
 CASES = {
@@ -113,6 +123,27 @@ CASES = {
     "wire_run": lambda **k: plots.plot_wire_compression_run(
         np.arange(-10., 0), np.array([3] * 10), [np.array([2.6, 2.7])] * 10, np.full(10, 2.65),
         np.full(10, 4.0), [3], np.array([-0.1, -0.05, 0.0]), 0, hbond_cutoff=2.85, **k),
+    "spacetime": lambda **k: plots.plot_approach_spacetime(
+        [("run 0", _closure()), ("run 1", _closure())], timestep_ps=5e-4,
+        recombination_frames=[62, 62], **k),
+    "hop_activity": lambda **k: plots.plot_hop_activity_vs_distance(
+        np.array([4.5, 5.5, 7.0]), {sp: (np.array([9., 8., 7.]), np.full(3, .5))
+                                     for sp in ("H3O", "OH")},
+        {sp: (np.array([.3, .4, .5]), np.full(3, .05)) for sp in ("H3O", "OH")},
+        {sp: np.array([.37, .39, .41]) for sp in ("H3O", "OH")},
+        counts={"H3O": np.array([11, 37, 140]), "OH": np.array([1, 3, 33])}, n_runs=5, **k),
+    "final_transfer": lambda **k: plots.plot_final_transfer(
+        [{"name": "run 0", "t": np.arange(-20., 10.), "delta": np.tile(np.linspace(-.5, .5, 30),
+                                                                         (2, 1)).T,
+          "charge": np.tile([1, 0, -1], (30, 1)), "tau": np.array([0.0, -1.0]),
+          "t_ref": -15.0, "label": "backward"},
+         {"name": "run 2", "t": np.arange(-20., 10.), "delta": np.linspace(-.5, .5, 30)[:, None],
+          "charge": np.tile([1, -1], (30, 1)), "tau": np.array([0.0])}], delta0=0.25, **k),
+    "first_flip": lambda **k: plots.plot_first_flip_position(
+        {"h3o_end": (0.6, 0.1), "middle": (0.1, 0.05), "oh_end": (0.3, 0.1)},
+        {"h3o_end": 0.3, "middle": 0.4, "oh_end": 0.3},
+        {"h3o_end": (0.15, 0.07, 55), "oh_end": (0.46, 0.11, 13)},
+        n_episodes=9, n_runs=5, final={"h3o_end": 0, "middle": 0, "oh_end": 3, "total": 3}, **k),
     "proton": lambda **k: plots.plot_proton_position(
         T, {"d_OH": ME, "d_HO": ME, "d_OO": ME}, ME,
         reference={"Zundel": {"d_OH": 1.2, "d_HO": 1.2, "d_OO": 2.4}},
@@ -253,3 +284,56 @@ def test_replot_run_draws_the_saved_data(tmp_path):
     assert any(np.array_equal(xy, np.column_stack([r, g])) for xy in drawn["rdf"])
     assert any(np.array_equal(xy, np.column_stack([t, dist])) for xy in drawn["ion_pair_distance"])
     assert (tmp_path / "rdf.pdf").exists()          # thesis preset writes PDF too
+
+
+def test_approach_spacetime_draws_the_split_and_holds_rattles():
+    cs = _closure()
+    fig, axes = plots.plot_approach_spacetime([("run 0", cs)], timestep_ps=5e-4,
+                                              recombination_frames=[62])
+    total = axes[1, 0].lines[0].get_ydata()
+    exact = cs.distance - cs.distance[0]
+    outside = ~(cs.excursion_h3o | cs.excursion_oh)
+    np.testing.assert_allclose(total[outside], exact[outside])
+    assert np.flatnonzero(~outside).tolist() == [30, 31, 32]
+    np.testing.assert_allclose(total[30:33], exact[29])          # held through the rattle
+    np.testing.assert_allclose(axes[0, 0].lines[0].get_ydata()[outside], cs.x_h3o[outside])
+
+
+def test_hop_activity_hides_fractions_from_too_few_hops():
+    fig, axes = plots.plot_hop_activity_vs_distance(
+        np.array([4.5, 5.5]), {sp: (np.ones(2), np.zeros(2)) for sp in ("H3O", "OH")},
+        {sp: (np.array([.3, .4]), np.zeros(2)) for sp in ("H3O", "OH")},
+        {sp: np.array([.37, .39]) for sp in ("H3O", "OH")},
+        counts={"H3O": np.array([11, 37]), "OH": np.array([1, 3])}, n_runs=5)
+    from matplotlib.colors import same_color
+    data = [ln for ln in axes[1, 0].lines if ln.get_marker() == "o"]
+    oh = [ln for ln in data if same_color(ln.get_color(), style.COLORS["oh"])]
+    h3o = [ln for ln in data if same_color(ln.get_color(), style.COLORS["h3o"])]
+    assert np.all(np.isnan(oh[0].get_ydata()))
+    np.testing.assert_allclose(h3o[0].get_ydata(), [.3, .4])
+
+
+def test_final_transfer_draws_the_given_delta_and_charges():
+    t = np.arange(-20., 10.)
+    d = np.column_stack([np.linspace(-.5, .5, 30), np.linspace(-.6, .4, 30)])
+    ch = np.tile([1, 0, -1], (30, 1))
+    fig, axes = plots.plot_final_transfer(
+        [{"name": "run 0", "t": t, "delta": d, "charge": ch, "tau": np.array([0., -1.])}],
+        delta0=0.25)
+    np.testing.assert_allclose(axes[0, 0].lines[0].get_ydata(), d[:, 0])
+    np.testing.assert_allclose(axes[0, 0].lines[2].get_ydata(), d[:, 1])   # after tau tick
+    np.testing.assert_array_equal(axes[1, 0].images[0].get_array(), ch.T)
+
+
+def test_first_flip_position_draws_observed_null_and_final():
+    obs = {"h3o_end": (0.6, 0.1), "middle": (0.1, 0.05), "oh_end": (0.3, 0.1)}
+    null = {"h3o_end": 0.3, "middle": 0.4, "oh_end": 0.3}
+    fig, axes = plots.plot_first_flip_position(
+        obs, null, {"h3o_end": (0.15, 0.07, 55), "oh_end": (0.46, 0.11, 13)},
+        n_episodes=9, n_runs=5, final={"h3o_end": 0, "middle": 1, "oh_end": 3, "total": 4})
+    bars = axes[0, 0].patches
+    np.testing.assert_allclose([b.get_height() for b in bars[:3]], [0.6, 0.1, 0.3])
+    np.testing.assert_allclose([b.get_height() for b in bars[3:6]], [0.3, 0.4, 0.3])
+    diamonds = [ln for ln in axes[0, 0].lines if ln.get_marker() == "D"][0]
+    np.testing.assert_allclose(diamonds.get_ydata(), [0, 0.25, 0.75])
+    np.testing.assert_allclose([b.get_height() for b in axes[0, 1].patches], [0.15, 0.46])

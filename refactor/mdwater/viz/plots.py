@@ -1111,18 +1111,250 @@ def plot_proton_position(t: NDArray, curves: Mapping[str, tuple[NDArray, NDArray
     return fig, ax
 
 
+def plot_approach_spacetime(panels: Sequence[tuple[str, Any]], *, timestep_ps: float,
+                            recombination_frames: Sequence[int], style: StyleLike = None,
+                            figsize: tuple[float, float] | None = None,
+                            **opts) -> tuple[Figure, np.ndarray]:
+    """Approach to recombination, one column per run.
+
+    Top row: both ions' cumulative displacement projected on the H3O+ -> OH- axis at the
+    window start (hops appear as steps, drift as slope). Bottom row: the change of the
+    ion-ion distance split into H3O+/OH- x hop/vehicular (``ClosureSplit``); the four
+    channels sum to the black total. ``panels``: (label, ClosureSplit) per run. The
+    stretch from the window end to recombination (final transfer, not resolved by
+    committed hops) is shaded. Inside proton excursions (raw pivot off the committed one,
+    at most ``min_residence`` frames) each ion's curves are held at their last value, so
+    rattles do not draw as spikes; all curves are exact outside excursions.
+    """
+    def hold(y, mask):
+        y = np.asarray(y, dtype=float).copy()
+        for i in np.flatnonzero(mask):
+            if i > 0:
+                y[i] = y[i - 1]
+        return y
+
+    n = len(panels)
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 2, n, aspect=0.62, sharex="col", sharey="row")
+        for j, ((name, cs), rf) in enumerate(zip(panels, recombination_frames)):
+            t = (cs.frames - rf) * timestep_ps
+            a, b = axes[0, j], axes[1, j]
+            eh, eo = cs.excursion_h3o, cs.excursion_oh
+            a.plot(t, hold(cs.x_h3o, eh), color=COLORS["h3o"], label=H3O)
+            a.plot(t, hold(cs.x_oh, eo), color=COLORS["oh"], label=OH)
+            a.text(1.0, 1.02, name, transform=a.transAxes, ha="right", va="bottom")
+            b.plot(t, hold(cs.distance - cs.distance[0], eh | eo), color=COLORS["total"],
+                   lw=1.6, label=r"total $\Delta d$")
+            for arr, m, colour, ls, lab in (
+                    (cs.h3o_hop, eh, COLORS["h3o"], "-", f"{H3O} hop"),
+                    (cs.h3o_veh, eh, COLORS["h3o"], "--", f"{H3O} vehicular"),
+                    (cs.oh_hop, eo, COLORS["oh"], "-", f"{OH} hop"),
+                    (cs.oh_veh, eo, COLORS["oh"], "--", f"{OH} vehicular")):
+                b.plot(t, hold(arr, m), color=colour, ls=ls, lw=1.0, label=lab)
+            b.axhline(0, color=COLORS["reference"], lw=0.6)
+            for x in (a, b):
+                x.axvline(0, ls=":", c=COLORS["event"], lw=1.0)
+                x.axvspan(t[-1], 0, color=COLORS["runs"], alpha=0.5, lw=0)
+            b.set_xlabel(r"$t - t_\mathrm{rec}$ (ps)")
+        axes[0, 0].set_ylabel(f"position on axis ({ANG})")
+        axes[1, 0].set_ylabel(rf"$\Delta d$ ({ANG})")
+        handles, labels = axes[0, 0].get_legend_handles_labels()
+        h2, l2 = axes[1, 0].get_legend_handles_labels()
+        fig.legend(handles + h2, labels + l2, loc="outside lower center", ncol=4)
+        _finish_panels(fig, axes, st, opts,
+                       title=f"Who closes the gap: {H3O} vs {OH} before recombination")
+    return fig, axes
+
+
+def plot_hop_activity_vs_distance(centres: NDArray, rate: Mapping[str, tuple[NDArray, NDArray]],
+                                  toward: Mapping[str, tuple[NDArray, NDArray]],
+                                  null: Mapping[str, NDArray], *, counts: Mapping[str, NDArray],
+                                  n_runs: int, min_count: int = 5,
+                                  style: StyleLike = None,
+                                  figsize: tuple[float, float] | None = None,
+                                  **opts) -> tuple[Figure, np.ndarray]:
+    """(a) Committed hop rate per ion against the ion-ion distance before the hop;
+    (b) fraction of hops that reduce the distance, with the isotropic-hop null (dotted).
+    Error bars: delete-one-run jackknife. Hop counts per bin are printed along the bottom
+    of (b); fractions from fewer than ``min_count`` hops are not drawn."""
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 2, 1, aspect=0.95, sharex=True)
+        a, b = axes[0, 0], axes[1, 0]
+        off = 0.08 * np.nanmin(np.diff(centres)) if len(centres) > 1 else 0.0
+        for k, sp in enumerate(("H3O", "OH")):
+            c, lab = species_color(sp), species_label(sp)
+            x = np.asarray(centres) + (k - 0.5) * off
+            m, e = rate[sp]
+            a.errorbar(x, m, yerr=e, color=c, marker="o", ms=4, capsize=2, label=lab)
+            enough = np.asarray(counts[sp]) >= min_count
+            m, e = (np.where(enough, v, np.nan) for v in toward[sp])
+            b.errorbar(x, m, yerr=e, color=c, marker="o", ms=4, capsize=2, label=lab)
+            b.plot(x, np.where(enough, null[sp], np.nan), color=c, ls=":", lw=1.2,
+                   label=f"{lab} isotropic null")
+            for xi, ni in zip(centres, counts[sp]):
+                b.text(xi, 0.03 + 0.06 * (1 - k), f"{int(ni)}", ha="center", va="bottom",
+                       fontsize="x-small", color=c)
+        a.set_ylabel("committed hops / ps")
+        a.set_yscale("log")
+        b.set_ylabel("fraction toward partner")
+        b.axhline(0.5, color=COLORS["reference"], lw=0.6)
+        b.set_ylim(0, 1)
+        b.set_xlabel(f"ion-ion distance before the hop ({ANG})")
+        a.errorbar([], [], yerr=[], color=COLORS["neutral"], label=f"jackknife over {n_runs} runs")
+        handles, labels = a.get_legend_handles_labels()
+        h2, l2 = b.get_legend_handles_labels()
+        fig.legend(handles + [h for h, l in zip(h2, l2) if "null" in l],
+                   labels + [l for l in l2 if "null" in l],
+                   loc="outside lower center", ncol=3)
+        _finish_panels(fig, axes, st, opts, title="Hop activity against ion distance")
+    return fig, axes
+
+
+def plot_final_transfer(events: Sequence[Mapping[str, Any]], *, delta0: float,
+                        ncols: int = 2, style: StyleLike = None,
+                        figsize: tuple[float, float] | None = None,
+                        **opts) -> tuple[Figure, np.ndarray]:
+    """Final proton transfer per event (frozen wire, no ion labels), events in a grid of
+    ``ncols`` columns, each a delta panel above its charge ladder.
+
+    delta panel: proton coordinate delta_k(t) per link (link 1 = H3O+ end), +/-delta0
+    dotted, final flip times as ticks at the top, reference frame dotted. Ladder: excess
+    charge n_H - 2 of every wire oxygen (H3O+ end at the bottom). Each event: ``name``,
+    ``t`` (fs, relative to recombination), ``delta`` (T, n), ``charge`` (T, n+1), ``tau``
+    (n,), optional ``t_ref`` and ``label``. Returns the (2*rows, ncols) axes array.
+    """
+    from matplotlib.colors import BoundaryNorm, ListedColormap
+    from matplotlib.patches import Patch
+
+    n = len(events)
+    nc = max(1, min(ncols, n))
+    nr = -(-n // nc)
+    cmap = ListedColormap([COLORS["oh"], "#FFFFFF", COLORS["h3o"]])
+    norm = BoundaryNorm([-1.5, -0.5, 0.5, 1.5], cmap.N)
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 2 * nr, nc, aspect=0.55 * nr + 0.15,
+                            gridspec_kw={"height_ratios": [1.5, 1] * nr})
+        for j, ev in enumerate(events):
+            a, b = axes[2 * (j // nc), j % nc], axes[2 * (j // nc) + 1, j % nc]
+            b.sharex(a)
+            t = np.asarray(ev["t"])
+            D = np.asarray(ev["delta"])
+            for k in range(D.shape[1]):
+                a.plot(t, D[:, k], lw=1.2, **_link_style(k))
+                tk = ev["tau"][k]
+                if np.isfinite(tk):
+                    a.axvline(tk, ymin=0.88, ymax=1.0, lw=2.0, **_link_style(k))
+            for y in (-delta0, delta0):
+                a.axhline(y, ls=":", lw=0.8, color=COLORS["reference"])
+            a.axhline(0, lw=0.6, color=COLORS["reference"])
+            a.set_ylim(-1.0, 1.0)
+            a.text(1.0, 1.02, ev["name"], transform=a.transAxes, ha="right", va="bottom")
+            if ev.get("label"):
+                a.text(0.03, 0.95, ev["label"], transform=a.transAxes, ha="left", va="top",
+                       fontsize="small")
+            a.tick_params(labelbottom=False)
+            C = np.asarray(ev["charge"]).T
+            dt = t[1] - t[0] if t.size > 1 else 1.0
+            b.imshow(C, aspect="auto", origin="lower", cmap=cmap, norm=norm,
+                     interpolation="nearest",
+                     extent=(t[0] - dt / 2, t[-1] + dt / 2, -0.5, C.shape[0] - 0.5))
+            b.set_yticks(range(C.shape[0]))
+            b.set_yticklabels([H3O if i == 0 else OH if i == C.shape[0] - 1 else f"O{i}"
+                               for i in range(C.shape[0])], fontsize="small")
+            b.grid(False)
+            for x in (a, b):
+                x.axvline(0, ls="--", c=COLORS["event"], lw=1.0)
+                if ev.get("t_ref") is not None:
+                    x.axvline(ev["t_ref"], ls=":", c=COLORS["neutral"], lw=1.0)
+            if j % nc == 0:
+                a.set_ylabel(rf"$\delta_k$ ({ANG})")
+            if j // nc == nr - 1 or j + nc >= n:
+                b.set_xlabel(r"$t - t_\mathrm{rec}$ (fs)")
+        for j in range(n, nr * nc):
+            axes[2 * (j // nc), j % nc].set_visible(False)
+            axes[2 * (j // nc) + 1, j % nc].set_visible(False)
+        width = max(np.asarray(ev["delta"]).shape[1] for ev in events)
+        handles = [plt.Line2D([], [], lw=1.2, label=f"link {k + 1}", **_link_style(k))
+                   for k in range(width)]
+        handles += [Patch(color=COLORS["h3o"], label="charge +1"),
+                    Patch(color=COLORS["oh"], label="charge $-1$"),
+                    plt.Line2D([], [], ls=":", c=COLORS["neutral"], label="reference wire")]
+        fig.legend(handles=handles, loc="outside lower center", ncol=min(5, len(handles)))
+        _finish_panels(fig, axes, st, opts, title="Order of the proton flips in the final transfer",
+                       letters=False)
+    return fig, axes
+
+
+def plot_first_flip_position(observed: Mapping[str, tuple[float, float]],
+                             null: Mapping[str, float],
+                             commit: Mapping[str, tuple[float, float, int]],
+                             *, n_episodes: int, n_runs: int,
+                             final: Mapping[str, int] | None = None, style: StyleLike = None,
+                             figsize: tuple[float, float] | None = None,
+                             **opts) -> tuple[Figure, np.ndarray]:
+    """Which link of a wire flips first. (a) fraction of first committed flips at the
+    H3O+ end / middle / OH- end over transient episodes (jackknife over runs) against the
+    uniform null, with the final (recombining) transfers as diamonds; (b) probability that
+    an attempt (first zero crossing) at each end commits, ``commit[end] = (value, error,
+    attempts)``; attempt counts printed under the bars."""
+    pos = ("h3o_end", "middle", "oh_end")
+    names = [f"{H3O} end", "middle", f"{OH} end"]
+    colours = [COLORS["h3o"], COLORS["neutral"], COLORS["oh"]]
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 1, 2, aspect=0.45,
+                            gridspec_kw={"width_ratios": [1.5, 1]})
+        a, b = axes[0, 0], axes[0, 1]
+        x = np.arange(3)
+        v = [observed[p][0] for p in pos]
+        e = [observed[p][1] for p in pos]
+        a.bar(x - 0.18, v, width=0.34, color=colours, yerr=e, capsize=3)
+        a.bar(x + 0.18, [null[p] for p in pos], width=0.34, facecolor="none",
+              edgecolor=COLORS["reference"], hatch="//", lw=0.8, label="uniform null")
+        if final and final.get("total"):
+            a.plot(x, [final[p] / final["total"] for p in pos], "D", color=COLORS["total"],
+                   ms=6, clip_on=False, zorder=5, label=f"final transfers (n = {final['total']})")
+        a.set_xticks(x)
+        a.set_xticklabels(names)
+        a.set_ylabel("fraction of first flips")
+        a.set_ylim(0, 1.05)
+        ends = ("h3o_end", "oh_end")
+        xb = np.arange(2)
+        b.bar(xb, [commit[k][0] for k in ends], width=0.55,
+              yerr=[commit[k][1] for k in ends], capsize=3,
+              color=[COLORS["h3o"], COLORS["oh"]])
+        for xi, k in zip(xb, ends):
+            b.text(xi, 0.02, f"{commit[k][2]} attempts", ha="center", va="bottom",
+                   fontsize="x-small", color="white" if np.nan_to_num(commit[k][0]) > 0.1
+                   else COLORS["neutral"])
+        b.set_xticks(xb)
+        b.set_xticklabels([names[0], names[2]])
+        b.set_ylabel("attempts that commit")
+        b.set_ylim(0, 1)
+        from matplotlib.patches import Patch
+        h1, l1 = a.get_legend_handles_labels()
+        h1 = [Patch(color=COLORS["neutral"])] + h1
+        l1 = [f"transient episodes (n = {n_episodes}, jackknife over {n_runs} runs)"] + l1
+        fig.legend(h1, l1, loc="outside lower center", ncol=2)
+        _finish_panels(fig, axes, st, opts, title="Which link flips first")
+    return fig, axes
+
+
 __all__ = [
     "hull_moving_average",
     "plot_compression_ensemble",
+    "plot_approach_spacetime",
     "plot_cutoff_scan",
     "plot_ensemble_msd",
     "plot_ensemble_rdf",
+    "plot_final_transfer",
+    "plot_first_flip_position",
     "plot_hbond_count_timeseries",
     "plot_hbond_ratio",
     "plot_ion_cluster_size",
     "plot_ion_counts",
     "plot_ion_distance",
     "plot_ion_pair_distance",
+    "plot_hop_activity_vs_distance",
     "plot_ion_speed",
     "plot_link_resolved_by_length",
     "plot_link_resolved_pooled",
