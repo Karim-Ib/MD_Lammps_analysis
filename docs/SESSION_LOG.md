@@ -149,3 +149,17 @@ verified against f7e76dd, 2026-12-19
 - Notebook 04: all figures now via mdwater.viz.plots; new §8 gallery covers the 24 plot functions no
   notebook showed (real outputs; 3 HDF5-only ones on stamped synthetic input). Executes without errors.
 - Uncommitted: all of the above. Next: commit; more runs would test the OH--end commit result.
+
+## 2026-12-20 — ion presolvation and capture radius (Figures 5–9); F23 opened
+- Goal: what decides a transfer (presolvation of both sides, proton sharing) and where recombination
+  becomes irreversible (committor over wire episodes). Docs: dev-data note, production setup to-dos
+  (2048 molecules, Yeh–Hummer, viscosity, seeding spread), results/ layout polish (STATUS 8, 11).
+- New: observables/solvation.py (literature sources in the docstring and README), stats.jackknife_ratio,
+  recombination_approach.committor_by_minimum, drivers ion_solvation (runs + ensemble) and capture_radius,
+  5 plot functions, notebook 04 §9; Phase B JSON gains first_cross_frame/ref_oxygens/ref_protons.
+- Results: presolvation reproduced for hops (H3O+ water 0.876±0.013 vs 0.633±0.009; OH- non-hyper
+  0.632±0.033 vs 0.179±0.024); not supported as the cause of the OH--end commit result (0/6 vs 4/7);
+  capture suspected between 2 links (0.33–0.57) and contact (0.8–1.0), ~4–4.5 Å.
+- F23 opened (A, reproduced): H-bond angle 150° stricter than Luzar–Chandler (−19 % bonds); decision pending.
+- Tests: 365 passed. Notebook 04 executes without errors (53 cells).
+- Uncommitted: all of the above. Next: decide F23; commit; cutoff sensitivity of the capture radius.

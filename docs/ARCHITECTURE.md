@@ -111,6 +111,8 @@ results/recombination_direction.py  (ion_trace.npz + summary.json only) -> ensem
                                         hop_activity_vs_distance.*  (who closes the gap; hop activity vs distance)
 results/final_transfer_order.py   (HDF5 + ion_trace.npz) -> ensemble/final_transfer_order.*  (proton flip order)
 results/transient_transfer_order.py (HDF5 + ion_trace.npz + wire timeseries) -> ensemble/transient_transfer_order.*
+results/ion_solvation.py  (HDF5 + ion_trace.npz + Phase A/B JSON) -> <run>/solvation.npz, ensemble/ion_solvation.*
+results/capture_radius.py (wire timeseries + ion_trace.npz + summary.json) -> ensemble/capture_radius.*
 notebooks/03_ensemble_evaluation.ipynb presents the ensemble outputs
 ```
 
@@ -130,7 +132,7 @@ property) — see STATUS.
 
 ### 5.2 `ion_trace.npz` (written by run_full_analysis; read by decompose_ion_msd, scan_min_residence,
 aggregate_msd_decomposition, proton_position, analyze_wire_compression, recombination_direction,
-final_transfer_order, transient_transfer_order)
+final_transfer_order, transient_transfer_order, ion_solvation, capture_radius)
 | key | shape | meaning |
 |---|---|---|
 | first_h3o, first_oh | (end,) int64 | tracked ion oxygen index, -1 absent. Despite the name: continuity-tracked (`track_continuous`) since f7e76dd; lowest-index in older traces |
@@ -171,6 +173,17 @@ Accumulators are unnormalised sums + origin counts, additive across runs (`IonMS
 `msd_decomposition_summary.json` and `ensemble_summary.json` carry per species
 `{hop,vehicular,cross}_fraction` = D_x/D_total `{value,error}`, jackknifed jointly (F14; sum to 1).
 `ion_trace.npz` is written whether or not the H-bond stage runs (F13).
+
+`ensemble/transient_transfer_order.json` episodes carry `first_cross_frame` (global frame, first δ > 0),
+`ref_oxygens`, `ref_protons` (frozen wire, H3O+ end first) since 2026-12-20; `ion_solvation` refuses older files.
+
+`<run>/solvation.npz` (results/ion_solvation.py): `provenance` (JSON string: code, hdf5, angles_deg,
+hbond_cutoff_ang, before/after_fs, dt_fs, min_residence, identity), `angles` (nA,), `tau` (frames);
+per frame of the trace (nA, T) int16, -1 = ion absent: `h3o_acc/don`, `oh_acc/don`,
+`h3o_nbr_n/ready`, `oh_nbr_n/ready`; (T,) `h3o_delta`, `oh_delta` (float32), `h3o_partner`, `oh_partner`,
+`ion_distance`; per event `ev_type` (index into EVENT_TYPES), `ev_frame0`, `ev_donor`, `ev_acceptor`,
+`ev_committed`, `ev_d_before`, `ev_in_range`, and `ev_shells` (nA, n_ev, n_tau, 5) =
+(donor A, donor D, acceptor A, acceptor D, bond present), transferring bond left out, -1 = not computed.
 
 ### 5.5 Scene file (`viz.scene.save_scene`, format_version 1; written by results/build_scene.py)
 `<name>.npz` (no pickles) + `<name>.json`. F frames, nO / nH displayed atoms. Indices in `h3o`, `oh`,

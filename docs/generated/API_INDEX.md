@@ -28,13 +28,13 @@ User-facing configuration dataclasses.
 | method | `MSDConfig.__post_init__(self) -> None` | refactor/mdwater/config.py:86 |  |
 | class | `RecombinationConfig` @dataclass(frozen=True) | refactor/mdwater/config.py:97 | Recombination-time detection parameters. |
 
-### `mdwater.constants` — refactor/mdwater/constants.py (81 lines)
+### `mdwater.constants` — refactor/mdwater/constants.py (102 lines)
 Physical constants and default parameters for the water MD analysis package.
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `water_density_to_number_density(rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:71 | Convert mass density (g/cm^3) to number density (molecules / Angstrom^3). |
-| def | `volume_for_n_molecules(n: int, rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:79 | Return the box volume in A^3 that yields `n` water molecules at density `rho`. |
+| def | `water_density_to_number_density(rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:92 | Convert mass density (g/cm^3) to number density (molecules / Angstrom^3). |
+| def | `volume_for_n_molecules(n: int, rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float` | refactor/mdwater/constants.py:100 | Return the box volume in A^3 that yields `n` water molecules at density `rho`. |
 
 ### `mdwater.errors` — refactor/mdwater/errors.py (39 lines)
 Exception types raised by the mdwater package.
@@ -192,10 +192,10 @@ Package logging.
 | def | `get_logger(name: str \| None = None) -> logging.Logger` | refactor/mdwater/logging_utils.py:14 | Return the package logger (or a submodule child). |
 | def | `enable_stderr_logging(level: int = logging.INFO) -> None` | refactor/mdwater/logging_utils.py:28 | Attach a stderr StreamHandler at ``level`` if not already attached. |
 
-### `mdwater.observables` — refactor/mdwater/observables/__init__.py (97 lines)
+### `mdwater.observables` — refactor/mdwater/observables/__init__.py (123 lines)
 Physical observables computed from a trajectory.
 
-`__all__`: ChargeLadder, FlipTimes, TransferOrder, charge_ladder, classify_order, flip_times, link_delta, ClosureSplit, HopEvents, closure_split, hop_events, isotropic_toward_probability, RDFResult, compute_rdf, compute_ion_rdf, HBond, find_hydrogen_bonds, build_hbond_wire, IonNetwork, ProtonJumpResult, TransitionStructure, WireSeries, build_adjacency, committed_identity, connecting_wire, hop_step_labels, ion_hbond_network, proton_jump_analysis, transition_state_structure, wire_lifetimes, wire_bond_distances, wire_oo_distance, IonMSDAccumulator, ion_msd_decomposition, block_decomposition, block_msd_sem, jackknife_diffusion, load_decomposition, save_decomposition, msd_sum_fft, MSDResult, compute_msd, translational_diffusion, rotational_msd, rotational_diffusion, ion_pair_distance
+`__all__`: ChargeLadder, FlipTimes, TransferOrder, charge_ladder, classify_order, flip_times, link_delta, ClosureSplit, Committor, committor_by_minimum, HopEvents, closure_split, hop_events, isotropic_toward_probability, EventAligned, SharedProton, ShellCounts, TransferShells, event_aligned, hydrogen_bonds_of, most_shared_proton, presolvated, shell_counts, transfer_shells, RDFResult, compute_rdf, compute_ion_rdf, HBond, find_hydrogen_bonds, build_hbond_wire, IonNetwork, ProtonJumpResult, TransitionStructure, WireSeries, build_adjacency, committed_identity, connecting_wire, hop_step_labels, ion_hbond_network, proton_jump_analysis, transition_state_structure, wire_lifetimes, wire_bond_distances, wire_oo_distance, IonMSDAccumulator, ion_msd_decomposition, block_decomposition, block_msd_sem, jackknife_diffusion, load_decomposition, save_decomposition, msd_sum_fft, MSDResult, compute_msd, translational_diffusion, rotational_msd, rotational_diffusion, ion_pair_distance
 
 ### `mdwater.observables.hbond` — refactor/mdwater/observables/hbond.py (157 lines)
 Hydrogen bond detection (Luzar-Chandler geometric criterion).
@@ -320,24 +320,26 @@ Radial distribution functions.
 | def | `_cross_histogram(reference: NDArray[np.float64], target: NDArray[np.float64], box: NDArray[np.float64], edges: NDArray[np.float64], cutoff: float) -> NDArray[np.float64]` | refactor/mdwater/observables/rdf.py:218 | Cross-species pair histogram (reference->target) under PBC. |
 | def | `compute_ion_rdf(ion_positions: NDArray[np.floating], oxygen_pos: NDArray[np.floating], ion_indices: NDArray[np.integer], box: NDArray[np.floating], config: RDFConfig \| None = None, frame_indices: NDArray[np.integer] \| None = None, pair_label: str = 'ion_O') -> RDFResult` | refactor/mdwater/observables/rdf.py:247 | RDF of oxygens around a moving ion. |
 
-### `mdwater.observables.recombination_approach` — refactor/mdwater/observables/recombination_approach.py (269 lines)
+### `mdwater.observables.recombination_approach` — refactor/mdwater/observables/recombination_approach.py (313 lines)
 Who closes the gap before recombination: H3O+ or OH-, by hop or by drift.
 
-`__all__`: ClosureSplit, HopEvents, closure_split, hop_events, isotropic_toward_probability, step_hop_labels
+`__all__`: ClosureSplit, Committor, committor_by_minimum, HopEvents, closure_split, hop_events, isotropic_toward_probability, step_hop_labels
 
 | kind | signature | location | summary |
 |---|---|---|---|
-| def | `step_hop_labels(ion_o_index_series: NDArray[np.integer], min_residence: int) -> NDArray[np.bool_]` | refactor/mdwater/observables/recombination_approach.py:47 | Retro hop label of every step ``i-1 -> i`` of a whole ion series. |
-| class | `ClosureSplit` @dataclass(frozen=True) | refactor/mdwater/observables/recombination_approach.py:73 | Ion-ion distance change over ``frames`` split into four channels. |
-| method | `ClosureSplit.h3o_total(self) -> NDArray[np.float64]` @property | refactor/mdwater/observables/recombination_approach.py:100 |  |
-| method | `ClosureSplit.oh_total(self) -> NDArray[np.float64]` @property | refactor/mdwater/observables/recombination_approach.py:104 |  |
-| method | `ClosureSplit.totals(self) -> dict` | refactor/mdwater/observables/recombination_approach.py:107 | Final values of the four channels and the H3O+ share of the change. |
-| def | `_box_at(box: NDArray, i: int) -> NDArray` | refactor/mdwater/observables/recombination_approach.py:119 |  |
-| def | `closure_split(h3o_index: NDArray[np.integer], h3o_pos: NDArray[np.floating], oh_index: NDArray[np.integer], oh_pos: NDArray[np.floating], box: NDArray[np.floating], start: int, stop: int, min_residence: int) -> ClosureSplit` | refactor/mdwater/observables/recombination_approach.py:123 | Split d(t) - d(t0) over frames ``[start, stop)`` into H3O+/OH- x hop/vehicular. |
-| class | `HopEvents` @dataclass(frozen=True) | refactor/mdwater/observables/recombination_approach.py:190 | Committed hops of one ion (one entry per hop). |
-| method | `HopEvents.toward(self) -> NDArray[np.bool_]` @property | refactor/mdwater/observables/recombination_approach.py:213 |  |
-| def | `hop_events(ion_index: NDArray[np.integer], ion_pos: NDArray[np.floating], partner_pos: NDArray[np.floating], box: NDArray[np.floating], min_residence: int, species: str) -> HopEvents` | refactor/mdwater/observables/recombination_approach.py:217 | Committed hops of one ion, with the distance to the partner before/after. |
-| def | `isotropic_toward_probability(length: NDArray[np.floating] \| float, distance: NDArray[np.floating] \| float) -> NDArray[np.float64]` | refactor/mdwater/observables/recombination_approach.py:258 | P(\|s + v\| < \|s\|) for v of length ``length`` in a uniformly random direction, |
+| def | `step_hop_labels(ion_o_index_series: NDArray[np.integer], min_residence: int) -> NDArray[np.bool_]` | refactor/mdwater/observables/recombination_approach.py:55 | Retro hop label of every step ``i-1 -> i`` of a whole ion series. |
+| class | `ClosureSplit` @dataclass(frozen=True) | refactor/mdwater/observables/recombination_approach.py:81 | Ion-ion distance change over ``frames`` split into four channels. |
+| method | `ClosureSplit.h3o_total(self) -> NDArray[np.float64]` @property | refactor/mdwater/observables/recombination_approach.py:108 |  |
+| method | `ClosureSplit.oh_total(self) -> NDArray[np.float64]` @property | refactor/mdwater/observables/recombination_approach.py:112 |  |
+| method | `ClosureSplit.totals(self) -> dict` | refactor/mdwater/observables/recombination_approach.py:115 | Final values of the four channels and the H3O+ share of the change. |
+| def | `_box_at(box: NDArray, i: int) -> NDArray` | refactor/mdwater/observables/recombination_approach.py:127 |  |
+| def | `closure_split(h3o_index: NDArray[np.integer], h3o_pos: NDArray[np.floating], oh_index: NDArray[np.integer], oh_pos: NDArray[np.floating], box: NDArray[np.floating], start: int, stop: int, min_residence: int) -> ClosureSplit` | refactor/mdwater/observables/recombination_approach.py:131 | Split d(t) - d(t0) over frames ``[start, stop)`` into H3O+/OH- x hop/vehicular. |
+| class | `HopEvents` @dataclass(frozen=True) | refactor/mdwater/observables/recombination_approach.py:198 | Committed hops of one ion (one entry per hop). |
+| method | `HopEvents.toward(self) -> NDArray[np.bool_]` @property | refactor/mdwater/observables/recombination_approach.py:221 |  |
+| def | `hop_events(ion_index: NDArray[np.integer], ion_pos: NDArray[np.floating], partner_pos: NDArray[np.floating], box: NDArray[np.floating], min_residence: int, species: str) -> HopEvents` | refactor/mdwater/observables/recombination_approach.py:225 | Committed hops of one ion, with the distance to the partner before/after. |
+| def | `isotropic_toward_probability(length: NDArray[np.floating] \| float, distance: NDArray[np.floating] \| float) -> NDArray[np.float64]` | refactor/mdwater/observables/recombination_approach.py:266 | P(\|s + v\| < \|s\|) for v of length ``length`` in a uniformly random direction, |
+| class | `Committor` @dataclass(frozen=True) | refactor/mdwater/observables/recombination_approach.py:277 | p[k] = fraction of segments with ``minimum <= thresholds[k]`` that succeed. |
+| def | `committor_by_minimum(minimum: NDArray[np.floating], success: NDArray[np.bool_], thresholds: NDArray[np.floating], run_index: NDArray[np.integer], n_runs: int \| None = None) -> Committor` | refactor/mdwater/observables/recombination_approach.py:288 | Probability that a segment succeeds given that its progress coordinate got to |
 
 ### `mdwater.observables.rotational` — refactor/mdwater/observables/rotational.py (108 lines)
 Rotational diffusion of the water dipole vector.
@@ -347,6 +349,22 @@ Rotational diffusion of the water dipole vector.
 | def | `rotational_msd(p_series: NDArray[np.floating], timestep_ps: float, multi_origin: bool = True) -> tuple[NDArray[np.float64], NDArray[np.float64]]` | refactor/mdwater/observables/rotational.py:27 | Rotational MSD from a polarization-vector trajectory. |
 | def | `rotational_diffusion(t: NDArray[np.floating], msd: NDArray[np.floating], fit_range: tuple[float, float] = (0.2, 0.8)) -> float` | refactor/mdwater/observables/rotational.py:75 | Rotational diffusion coefficient D_r from R(t) = 4 D_r t (3D). |
 | def | `orientation_correlation(p_series: NDArray[np.floating], legendre: int = 2) -> NDArray[np.float64]` | refactor/mdwater/observables/rotational.py:87 | P_l reorientation correlation function C_l(t) = < P_l(p(t)*p(0)) >. |
+
+### `mdwater.observables.solvation` — refactor/mdwater/observables/solvation.py (278 lines)
+Ion solvation shells, proton sharing and presolvation around transfers.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `hydrogen_bonds_of(hydrogen_positions: NDArray[np.floating], oxygen_positions: NDArray[np.floating], hydrogen_to_oxygen: NDArray[np.integer], box: NDArray[np.floating], oxygens: Iterable[int], config: HBondConfig \| None = None) -> list[HBond]` | refactor/mdwater/observables/solvation.py:67 | Every H-bond of one frame whose donor or acceptor is in ``oxygens``. |
+| class | `ShellCounts` @dataclass(frozen=True) | refactor/mdwater/observables/solvation.py:127 | H-bonds accepted / donated by each of ``oxygens`` in one frame. |
+| def | `shell_counts(bonds: Sequence[HBond], oxygens: Sequence[int], exclude: Iterable[tuple[int, int]] = ()) -> ShellCounts` | refactor/mdwater/observables/solvation.py:135 | Count accepted and donated H-bonds per oxygen. |
+| class | `SharedProton` @dataclass(frozen=True) | refactor/mdwater/observables/solvation.py:166 | Most shared proton of an ion oxygen; NaN / -1 where the ion is absent. |
+| def | `most_shared_proton(o_pos: NDArray[np.floating], h_pos: NDArray[np.floating], box: NDArray[np.floating], ion_o: NDArray[np.integer], search: float = constants.SHARED_PROTON_SEARCH_ANGSTROM) -> SharedProton` | refactor/mdwater/observables/solvation.py:174 | delta = d(O_ion, H) - d(O_other, H) of the proton with the smallest \|delta\|. |
+| class | `TransferShells` @dataclass(frozen=True) | refactor/mdwater/observables/solvation.py:219 | Shells of donor O_d and acceptor O_a of a transfer O_d -> O_a, the |
+| def | `transfer_shells(bonds: Sequence[HBond], donor_o: int, acceptor_o: int) -> TransferShells` | refactor/mdwater/observables/solvation.py:231 |  |
+| def | `presolvated(ts: TransferShells, kind: str) -> tuple[bool, bool]` | refactor/mdwater/observables/solvation.py:238 | (donor side presolvated, acceptor side presolvated) for a transfer of ``kind``. |
+| class | `EventAligned` @dataclass(frozen=True) | refactor/mdwater/observables/solvation.py:257 | ``values[e, j]`` = series at ``events[kept[e]] + tau[j]`` (tau in frames). |
+| def | `event_aligned(series: NDArray, events: Sequence[int], before: int, after: int) -> EventAligned` | refactor/mdwater/observables/solvation.py:266 | Windows ``[e - before, e + after]`` of ``series`` around each event frame. |
 
 ### `mdwater.pbc` — refactor/mdwater/pbc.py (228 lines)
 Periodic boundary condition helpers (orthorhombic only).
@@ -379,7 +397,7 @@ Split a trajectory into per-species arrays.
 | class | `SpeciesArrays`(NamedTuple) | refactor/mdwater/species.py:21 | Per-species trajectory slices. |
 | def | `split_species(trajectory: NDArray[np.floating], atom_types: AtomTypes = AtomTypes(), verify_stable: bool = True) -> SpeciesArrays` | refactor/mdwater/species.py:41 | Partition a trajectory into hydrogen and oxygen arrays. |
 
-### `mdwater.stats` — refactor/mdwater/stats.py (127 lines)
+### `mdwater.stats` — refactor/mdwater/stats.py (157 lines)
 Error-estimation helpers for trajectory/ensemble averages.
 
 | kind | signature | location | summary |
@@ -387,7 +405,8 @@ Error-estimation helpers for trajectory/ensemble averages.
 | def | `block_average(values: NDArray[np.floating], n_blocks: int = 8, axis: int = 0) -> tuple[NDArray[np.float64], NDArray[np.float64]]` | refactor/mdwater/stats.py:24 | Block-averaged mean and standard error of a correlated series. |
 | def | `blocking_curve(values: NDArray[np.floating], max_blocks: int = 64, axis: int = 0) -> tuple[NDArray[np.int64], NDArray[np.float64], NDArray[np....` | refactor/mdwater/stats.py:53 | SEM as a function of block size -- the check :func:`block_average` lacks. |
 | def | `jackknife(samples: Sequence, statistic: Callable[[list], float]) -> tuple[float, float]` | refactor/mdwater/stats.py:104 | Delete-one jackknife estimate and error of ``statistic`` over ``samples``. |
-| def | `format_pm(value: float, err: float, sig: int = 2) -> str` | refactor/mdwater/stats.py:123 | Format ``value +/- err`` compactly (e.g. ``0.729 +/- 0.041``). |
+| def | `jackknife_ratio(num: NDArray[np.floating], den: NDArray[np.floating]) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[n...` | refactor/mdwater/stats.py:123 | Pooled ratio sum(num)/sum(den) over runs (axis 0) and its delete-one-run error. |
+| def | `format_pm(value: float, err: float, sig: int = 2) -> str` | refactor/mdwater/stats.py:153 | Format ``value +/- err`` compactly (e.g. ``0.729 +/- 0.041``). |
 
 ### `mdwater.trajectory` — refactor/mdwater/trajectory.py (318 lines)
 ``Trajectory`` -- thin façade that composes the physics submodules.
@@ -445,10 +464,10 @@ PyVista backend: scene -> PNG snapshot / MP4 clip (VIZ_SPEC §7, phase 3).
 | def | `render_clip(scene: Scene, cfg: RenderConfig, frames_dir: str \| Path, mp4: str \| Path \| None = None, log=print) -> Path \| None` | refactor/mdwater/viz/backends/pyvista.py:303 | Write one PNG per video frame (existing ones are kept: resumable), then the MP4. |
 | def | `pick_camera(scene: Scene, f: int, cfg: RenderConfig) -> RenderConfig` | refactor/mdwater/viz/backends/pyvista.py:334 | Open an interactive window at frame ``f``; the view on closing goes into the config. |
 
-### `mdwater.viz.plots` — refactor/mdwater/viz/plots.py (1375 lines)
+### `mdwater.viz.plots` — refactor/mdwater/viz/plots.py (1610 lines)
 All 2D figures (VIZ_SPEC §4).
 
-`__all__`: hull_moving_average, plot_compression_ensemble, plot_approach_spacetime, plot_cutoff_scan, plot_ensemble_msd, plot_ensemble_rdf, plot_final_transfer, plot_first_flip_position, plot_hbond_count_timeseries, plot_hbond_ratio, plot_ion_cluster_size, plot_ion_counts, plot_ion_distance, plot_ion_pair_distance, plot_hop_activity_vs_distance, plot_ion_speed, plot_link_resolved_by_length, plot_link_resolved_pooled, plot_min_residence_scan, plot_msd, plot_msd_decomposition, plot_orientation_correlation, plot_proton_jump_summary, plot_proton_position, plot_rdf, plot_rdf_grid, plot_recombination_survival, plot_rotational_msd, plot_wire_compression_run, plot_wire_length_histogram, plot_wire_length_timeseries, plot_wire_oo_distance
+`__all__`: hull_moving_average, plot_compression_ensemble, plot_approach_spacetime, plot_capture_committor, plot_attempt_presolvation, plot_cutoff_scan, plot_ensemble_msd, plot_ensemble_rdf, plot_final_transfer, plot_first_flip_position, plot_hbond_count_timeseries, plot_hbond_ratio, plot_ion_cluster_size, plot_ion_counts, plot_ion_distance, plot_ion_pair_distance, plot_hop_activity_vs_distance, plot_ion_speed, plot_link_resolved_by_length, plot_link_resolved_pooled, plot_min_residence_scan, plot_msd, plot_msd_decomposition, plot_orientation_correlation, plot_presolvation_aligned, plot_proton_jump_summary, plot_proton_position, plot_rdf, plot_rdf_grid, plot_recombination_survival, plot_rotational_msd, plot_sharing_delta, plot_shell_populations, plot_wire_compression_run, plot_wire_length_histogram, plot_wire_length_timeseries, plot_wire_oo_distance
 
 | kind | signature | location | summary |
 |---|---|---|---|
@@ -500,6 +519,12 @@ All 2D figures (VIZ_SPEC §4).
 | def | `plot_hop_activity_vs_distance(centres: NDArray, rate: Mapping[str, tuple[NDArray, NDArray]], toward: Mapping[str, tuple[NDArray, NDArray]], null: Mapping[str, NDArray], *, counts: Mapping[str, NDArray], n_runs: int, min_count: int = 5, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1169 | (a) Committed hop rate per ion against the ion-ion distance before the hop; |
 | def | `plot_final_transfer(events: Sequence[Mapping[str, Any]], *, delta0: float, ncols: int = 2, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1213 | Final proton transfer per event (frozen wire, no ion labels), events in a grid of |
 | def | `plot_first_flip_position(observed: Mapping[str, tuple[float, float]], null: Mapping[str, float], commit: Mapping[str, tuple[float, float, int]], *, n_episodes: int, n_runs: int, final: Mapping[str, int] \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1288 | Which link of a wire flips first. (a) fraction of first committed flips at the |
+| def | `_solv_bar(ax: Axes, x: float, w: float, v: float, e: float, colour: str, group: str, label: str \| None) -> None` | refactor/mdwater/viz/plots.py:1352 |  |
+| def | `plot_shell_populations(populations: Mapping[str, Mapping[str, tuple]], categories: Mapping[str, Sequence[str]], *, hbond_label: str = '', style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1366 | Distribution of H-bonds accepted by (a) OH- and (b) H3O+, for all frames and at |
+| def | `plot_sharing_delta(edges: NDArray, hist: Mapping[str, tuple[NDArray, NDArray]], dist_edges: NDArray, shared: Mapping[str, Mapping[float, tuple[NDArray, NDArray]]], *, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1403 | Proton sharing. (a) probability density of \|delta\|, delta = d(O_ion,H) - |
+| def | `plot_presolvation_aligned(tau_fs: NDArray, curves: Mapping[tuple[str, str], tuple[NDArray, NDArray]], background: Mapping[tuple[str, str], tuple[float, float]], n_events: Mapping[str, int], *, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1450 | Presolvation around committed hops: fraction of hops whose water partner / ion is |
+| def | `plot_attempt_presolvation(groups: Mapping[str, Mapping[str, Mapping[str, tuple]]], *, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1491 | Presolvation at the moment of a transfer, (a) H3O+ end / H3O+ hops, (b) OH- end / |
+| def | `plot_capture_committor(links: Mapping[str, tuple], distance: Mapping[str, tuple], *, hbond_cutoff: float \| None = None, style: StyleLike = None, figsize: tuple[float, float] \| None = None, **opts) -> tuple[Figure, np.ndarray]` | refactor/mdwater/viz/plots.py:1534 | Capture radius: probability that a wire episode ends in recombination given that |
 
 ### `mdwater.viz.render_config` — refactor/mdwater/viz/render_config.py (111 lines)
 Render configuration: look, camera and output size, kept apart from the scene.
@@ -646,6 +671,18 @@ Build a scene file (VIZ_SPEC §5) for a 3D renderer from one analysed run.
 | def | `build_snapshot(args, summary, trace, hdf5, cfg, atom_types)` | refactor/results/build_scene.py:129 |  |
 | def | `main() -> None` | refactor/results/build_scene.py:158 |  |
 
+### `results.capture_radius` — refactor/results/capture_radius.py (210 lines)
+Capture radius: from which wire length / ion distance is recombination certain?
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `load_run(rd: Path) -> dict` | refactor/results/capture_radius.py:45 |  |
+| def | `episodes(run: dict, missed: int) -> list[dict]` | refactor/results/capture_radius.py:64 | Episodes of one run with their minima and outcome. |
+| def | `committors(eps: list[dict], run_names: list[str]) -> dict` | refactor/results/capture_radius.py:97 |  |
+| def | `link_length(runs: list[dict]) -> dict` | refactor/results/capture_radius.py:113 | Mean consecutive O-O distance of sampled wires, by wire length (links). |
+| def | `_tolist(x)` | refactor/results/capture_radius.py:124 |  |
+| def | `main() -> None` | refactor/results/capture_radius.py:138 |  |
+
 ### `results.decompose_ion_msd` — refactor/results/decompose_ion_msd.py (114 lines)
 Ion MSD decomposition (vehicular vs Grotthuss + cross) with error bars.
 
@@ -701,6 +738,29 @@ Generate N net-neutral 608-water LAMMPS input configurations.
 | def | `build_atoms_array(H_pos: np.ndarray, O_pos: np.ndarray) -> np.ndarray` | refactor/results/generate_ion_inputs_n608.py:46 | Assemble an (N, 5) [id, type, x, y, z] array: H atoms then O atoms. |
 | def | `generate_one(box_seed: np.random.SeedSequence, ion_seed: np.random.SeedSequence, density_g_per_cm3: float = constants.WATER_DENSITY_G_PER_CM3) -> tuple[np.ndarray, np.ndarray, dict]` | refactor/results/generate_ion_inputs_n608.py:59 | Return (atoms[N,5], box_edges[3], info) for one net-neutral config. |
 | def | `main() -> None` | refactor/results/generate_ion_inputs_n608.py:130 |  |
+
+### `results.ion_solvation` — refactor/results/ion_solvation.py (576 lines)
+Ion solvation shells, proton sharing and presolvation around proton transfers.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_git_commit() -> str` | refactor/results/ion_solvation.py:77 |  |
+| def | `_counts_attempt(r: dict) -> bool` | refactor/results/ion_solvation.py:92 | Phase B counting rule for first zero crossings (transient_transfer_order._counts). |
+| def | `collect_events(z, run_name: str, phase_b: dict \| None, phase_a: dict \| None) -> list[dict]` | refactor/results/ion_solvation.py:100 | All events of one run: hops from the ion trace, attempts from Phase B / A. |
+| def | `_ion_shell_background(bonds, ion: int, toward: str) -> tuple[int, int]` | refactor/results/ion_solvation.py:150 | (# first-shell waters, # presolvated) for one ion in one frame. |
+| def | `analyse_run(run_dir: Path, hdf5: Path, *, phase_b: dict \| None, phase_a: dict \| None, angles: list[float], before_fs: float, after_fs: float, cutoff: float, atom_types: AtomTypes, chunk: int = 4000, max_frames: int \| None = None, log=print) -> dict` | refactor/results/ion_solvation.py:166 |  |
+| def | `_category(acc: NDArray, ion: str) -> NDArray` | refactor/results/ion_solvation.py:280 | Category index of an accepted-H-bond count (see CATEGORIES); -1 if absent. |
+| def | `_reference_index(z, typ: NDArray) -> NDArray` | refactor/results/ion_solvation.py:290 | Window index of the last frame with the proton still on its donor: tau = 0 for |
+| def | `event_measures(z, a: int, j0: int \| None = None) -> dict` | refactor/results/ion_solvation.py:300 | Per event at window index ``j0`` (default: the last frame before the transfer, |
+| def | `_select(m: dict, typ: str, committed) -> NDArray` | refactor/results/ion_solvation.py:330 |  |
+| def | `_jr(num, den)` | refactor/results/ion_solvation.py:337 |  |
+| def | `summarise_angle(zs: list, a: int) -> dict` | refactor/results/ion_solvation.py:342 | Pooled (jackknife over runs) populations and presolvation fractions at angle a. |
+| def | `summarise_delta(zs: list) -> dict` | refactor/results/ion_solvation.py:412 | \|delta\| histograms (density; delta never changes sign for a nearest-O ion, so the |
+| def | `_tolist(x)` | refactor/results/ion_solvation.py:447 |  |
+| def | `build_ensemble(run_dirs: list[Path], out: Path, plot_style: str) -> dict` | refactor/results/ion_solvation.py:462 |  |
+| def | `_report(res: dict) -> None` | refactor/results/ion_solvation.py:510 |  |
+| def | `_load_json(p: Path \| None) -> dict \| None` | refactor/results/ion_solvation.py:530 |  |
+| def | `main() -> None` | refactor/results/ion_solvation.py:534 |  |
 
 ### `results.link_resolved_compression` — refactor/results/link_resolved_compression.py (262 lines)
 Is the pre-recombination compression collective, or carried by one link?
@@ -805,19 +865,19 @@ How much of the hop/vehicular split is real, and how much is the de-rattle knob?
 | def | `_figure(res: dict, out_dir: Path, dt_ps: float, plot_style: str = 'thesis') -> None` | refactor/results/scan_min_residence.py:94 |  |
 | def | `main() -> None` | refactor/results/scan_min_residence.py:101 |  |
 
-### `results.transient_transfer_order` — refactor/results/transient_transfer_order.py (310 lines)
+### `results.transient_transfer_order` — refactor/results/transient_transfer_order.py (315 lines)
 Which link of an H3O+ -> OH- wire flips first, over all transient wire episodes.
 
 | kind | signature | location | summary |
 |---|---|---|---|
 | def | `episodes_of_run(run_dir: Path) -> tuple[list[tuple[int, int]], int]` | refactor/results/transient_transfer_order.py:58 |  |
 | def | `analyse_episode(hdf5: Path, types: AtomTypes, start: int, end: int, stop_max: int, hi: np.ndarray, oi: np.ndarray, cfg: HBondConfig, delta0: float, hold: int, after: int, dt_fs: float, stride: int) -> dict` | refactor/results/transient_transfer_order.py:67 |  |
-| def | `_counts(r: dict, key: str) -> bool` | refactor/results/transient_transfer_order.py:117 | Episode enters the statistics: ok, >= 2 links, a first event, and that event |
-| def | `_fractions(recs: list[dict], key: str) -> dict` | refactor/results/transient_transfer_order.py:126 | Per-run counts of first-link positions (episodes passing ``_counts``). |
-| def | `_jack_fraction(per_run: dict, pos: str) -> tuple[float, float]` | refactor/results/transient_transfer_order.py:139 |  |
-| def | `summarise(recs: list[dict], key: str) -> dict` | refactor/results/transient_transfer_order.py:151 |  |
-| def | `commit_probability(recs: list[dict]) -> dict` | refactor/results/transient_transfer_order.py:174 | For episodes whose first zero crossing is at an end link (and before any leak): |
-| def | `main() -> None` | refactor/results/transient_transfer_order.py:200 |  |
+| def | `_counts(r: dict, key: str) -> bool` | refactor/results/transient_transfer_order.py:122 | Episode enters the statistics: ok, >= 2 links, a first event, and that event |
+| def | `_fractions(recs: list[dict], key: str) -> dict` | refactor/results/transient_transfer_order.py:131 | Per-run counts of first-link positions (episodes passing ``_counts``). |
+| def | `_jack_fraction(per_run: dict, pos: str) -> tuple[float, float]` | refactor/results/transient_transfer_order.py:144 |  |
+| def | `summarise(recs: list[dict], key: str) -> dict` | refactor/results/transient_transfer_order.py:156 |  |
+| def | `commit_probability(recs: list[dict]) -> dict` | refactor/results/transient_transfer_order.py:179 | For episodes whose first zero crossing is at an end link (and before any leak): |
+| def | `main() -> None` | refactor/results/transient_transfer_order.py:205 |  |
 
 ## notebooks
 
@@ -831,7 +891,7 @@ Build ``03_ensemble_evaluation.ipynb``.
 | def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_ensemble_notebook.py:30 |  |
 | def | `main() -> None` | refactor/notebooks/_build_ensemble_notebook.py:434 |  |
 
-### `notebooks._build_mechanism_notebook` — refactor/notebooks/_build_mechanism_notebook.py (830 lines)
+### `notebooks._build_mechanism_notebook` — refactor/notebooks/_build_mechanism_notebook.py (929 lines)
 Build ``04_mechanism_and_pipeline.ipynb``.
 
 | kind | signature | location | summary |
@@ -839,7 +899,7 @@ Build ``04_mechanism_and_pipeline.ipynb``.
 | def | `md(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:21 |  |
 | def | `code(text: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:26 |  |
 | def | `notebook(cells: list[dict], title: str) -> dict` | refactor/notebooks/_build_mechanism_notebook.py:31 |  |
-| def | `main() -> None` | refactor/notebooks/_build_mechanism_notebook.py:821 |  |
+| def | `main() -> None` | refactor/notebooks/_build_mechanism_notebook.py:920 |  |
 
 ### `notebooks._build_notebooks` — refactor/notebooks/_build_notebooks.py (2211 lines)
 Programmatically build the two notebooks so we don't hand-edit JSON.
@@ -863,6 +923,16 @@ Pytest configuration and shared fixtures.
 | def | `small_water_box()` @pytest.fixture(scope='session') | refactor/tests/conftest.py:20 | Deterministic 32-molecule water box, generated once per session. |
 | def | `make_h2o_trajectory(n_snap: int = 20, n_mol: int = 8, box_length: float = 10.0, rng: np.random.Generator \| None = None)` | refactor/tests/conftest.py:26 | Random-walk trajectory of n_mol water molecules for observable tests. |
 | def | `synth_trajectory()` @pytest.fixture | refactor/tests/conftest.py:71 | Return a fresh synthetic trajectory (unscaled coordinates). |
+
+### `tests.test_capture_radius` — refactor/tests/test_capture_radius.py (42 lines)
+Episode outcomes and minima of results.capture_radius.
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_run(recombined=True, T=100)` | refactor/tests/test_capture_radius.py:8 | Samples every 5 frames; wire (n_oxy > 0) at frames 10-20 (3 links, then 2), |
+| def | `test_outcomes_and_minima()` | refactor/tests/test_capture_radius.py:21 |  |
+| def | `test_unrecombined_run_last_episode_is_censored_and_dropped()` | refactor/tests/test_capture_radius.py:31 |  |
+| def | `test_merging_missed_samples_joins_episodes()` | refactor/tests/test_capture_radius.py:38 |  |
 
 ### `tests.test_com` — refactor/tests/test_com.py (70 lines)
 Centre of mass under PBC.
@@ -998,6 +1068,19 @@ Tests for the vehicular/Grotthuss ion-MSD decomposition.
 | def | `test_pure_hopping_is_not_vehicular()` | refactor/tests/test_ion_msd.py:238 | Identity changes with no drift in between -> msd_veh stays at zero. |
 | def | `test_back_hopping_gives_negative_cross_term()` | refactor/tests/test_ion_msd.py:254 | Each hop immediately undone -> hop and drift anti-correlate, D_cross < 0. |
 
+### `tests.test_ion_solvation_driver` — refactor/tests/test_ion_solvation_driver.py (86 lines)
+Event bookkeeping of results.ion_solvation (directions, counting rule, flags).
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_trace(T=120, hop=60)` | refactor/tests/test_ion_solvation_driver.py:10 | H3O+ hops O0 -> O1 at ``hop``; OH- hops O5 -> O6 at ``hop`` (positions 2.5 A |
+| def | `test_hop_directions_follow_the_proton()` | refactor/tests/test_ion_solvation_driver.py:22 |  |
+| def | `_ep(**kw)` | refactor/tests/test_ion_solvation_driver.py:32 |  |
+| def | `test_attempts_use_the_end_link_and_the_phase_b_counting_rule()` | refactor/tests/test_ion_solvation_driver.py:40 |  |
+| def | `test_final_transfer_frame_is_first_frame_after_the_flip()` | refactor/tests/test_ion_solvation_driver.py:54 |  |
+| def | `test_categories()` | refactor/tests/test_ion_solvation_driver.py:64 |  |
+| def | `test_event_flags_from_window_shells()` | refactor/tests/test_ion_solvation_driver.py:70 |  |
+
 ### `tests.test_ion_trace_written` — refactor/tests/test_ion_trace_written.py (50 lines)
 ion_trace.npz must not depend on the H-bond stage (FINDINGS F13).
 
@@ -1088,7 +1171,7 @@ Plotting smoke tests.
 | def | `test_plot_rdf_grid_from_directory(tmp_path)` | refactor/tests/test_plotting.py:151 |  |
 | def | `test_plot_rdf_grid_from_directory_missing(tmp_path)` | refactor/tests/test_plotting.py:161 |  |
 
-### `tests.test_proton_transfer` — refactor/tests/test_proton_transfer.py (156 lines)
+### `tests.test_proton_transfer` — refactor/tests/test_proton_transfer.py (189 lines)
 Proton flip order in a frozen wire (mdwater.observables.proton_transfer).
 
 | kind | signature | location | summary |
@@ -1106,6 +1189,7 @@ Proton flip order in a frozen wire (mdwater.observables.proton_transfer).
 | def | `test_known_starting_side_overrides_inference()` | refactor/tests/test_proton_transfer.py:118 | Starting just inside the band (-0.3 > -delta0): inferred start would be the |
 | def | `test_clean_reference_wire_finds_the_relay_and_its_protons()` | refactor/tests/test_proton_transfer.py:129 |  |
 | def | `test_first_flip_and_positions_and_null()` | refactor/tests/test_proton_transfer.py:144 |  |
+| def | `test_transient_record_ties_first_crossing_to_global_frame_and_atoms(tmp_path)` | refactor/tests/test_proton_transfer.py:159 | Phase B record keys used by ion_solvation: the frozen wire's atoms and the |
 
 ### `tests.test_rdf` — refactor/tests/test_rdf.py (123 lines)
 Radial distribution function normalization checks.
@@ -1133,7 +1217,7 @@ Ion tracking and recombination detection.
 | def | `test_ion_present_but_never_recombining()` | refactor/tests/test_recombination.py:64 | Ions throughout -> not recombined, but they did exist. |
 | def | `test_leading_ion_free_frames_do_not_trigger()` | refactor/tests/test_recombination.py:73 | Ion-free frames *before* the first ion must not count as recombination. |
 
-### `tests.test_recombination_approach` — refactor/tests/test_recombination_approach.py (127 lines)
+### `tests.test_recombination_approach` — refactor/tests/test_recombination_approach.py (149 lines)
 Gap-closing split and hop direction before recombination (recombination_approach).
 
 | kind | signature | location | summary |
@@ -1148,6 +1232,8 @@ Gap-closing split and hop direction before recombination (recombination_approach
 | def | `test_hop_events_distance_and_direction()` | refactor/tests/test_recombination_approach.py:92 | One hop toward and one away from a fixed partner at 10 A. |
 | def | `test_isotropic_null_matches_monte_carlo()` | refactor/tests/test_recombination_approach.py:108 |  |
 | def | `test_a_hop_in_the_last_frames_is_flagged_as_tail_committed()` | refactor/tests/test_recombination_approach.py:118 | The final transfer before recombination commits on the tail rule: flagged, so |
+| def | `test_committor_counts_by_hand_and_skips_runs_without_reach()` | refactor/tests/test_recombination_approach.py:130 |  |
+| def | `test_committor_nan_minimum_never_reached()` | refactor/tests/test_recombination_approach.py:145 |  |
 
 ### `tests.test_rotational` — refactor/tests/test_rotational.py (100 lines)
 Rotational MSD / reorientation correlation.
@@ -1163,6 +1249,29 @@ Rotational MSD / reorientation correlation.
 | def | `test_rotational_msd_rejects_bad_shape()` | refactor/tests/test_rotational.py:89 |  |
 | def | `test_orientation_correlation_starts_at_one_and_decays()` | refactor/tests/test_rotational.py:94 |  |
 
+### `tests.test_solvation` — refactor/tests/test_solvation.py (173 lines)
+Ion shells, proton sharing and presolvation (mdwater.observables.solvation).
+
+| kind | signature | location | summary |
+|---|---|---|---|
+| def | `_random_water(seed=0, n=40, L=11.0)` | refactor/tests/test_solvation.py:22 | Molecules on a jittered lattice, two H at 0.96 A in random directions. |
+| def | `test_bonds_of_selected_oxygens_match_full_search(seed)` @pytest.mark.parametrize('seed', [0, 1, 2]) | refactor/tests/test_solvation.py:36 |  |
+| def | `test_every_bond_counted_once_as_accepted_and_once_as_donated()` | refactor/tests/test_solvation.py:49 |  |
+| def | `_hydroxide(n_donors=4)` | refactor/tests/test_solvation.py:57 | OH- at the centre (its H along +z), ``n_donors`` waters donating a linear |
+| def | `test_hydroxide_accepts_one_bond_per_donating_water(n)` @pytest.mark.parametrize('n', [3, 4]) | refactor/tests/test_solvation.py:71 |  |
+| def | `test_absent_ion_has_minus_one_counts()` | refactor/tests/test_solvation.py:79 |  |
+| def | `test_hypercoordinated_hydroxide_is_not_presolvated()` | refactor/tests/test_solvation.py:84 |  |
+| def | `_b(d, a, h=0)` | refactor/tests/test_solvation.py:95 |  |
+| def | `test_presolvation_flags_by_hand()` | refactor/tests/test_solvation.py:100 |  |
+| def | `test_hydroxide_total_counts_the_transferring_bond_only_if_present()` | refactor/tests/test_solvation.py:114 |  |
+| def | `_zundel(x_h)` | refactor/tests/test_solvation.py:122 | O0 at x=10, O1 at x=12.4, shared H at x_h; one extra H on each O. |
+| def | `test_symmetric_proton_has_zero_delta()` | refactor/tests/test_solvation.py:129 |  |
+| def | `test_delta_sign_own_versus_donated_proton()` | refactor/tests/test_solvation.py:136 |  |
+| def | `test_delta_unchanged_across_periodic_boundary()` | refactor/tests/test_solvation.py:142 |  |
+| def | `test_pruned_search_equals_unpruned()` | refactor/tests/test_solvation.py:149 |  |
+| def | `test_series_with_absent_ion_and_per_frame_box()` | refactor/tests/test_solvation.py:158 |  |
+| def | `test_event_aligned_step_lands_at_tau_zero_and_edges_excluded()` | refactor/tests/test_solvation.py:167 |  |
+
 ### `tests.test_species` — refactor/tests/test_species.py (42 lines)
 Species split: no magic ints, indexing stable across frames.
 
@@ -1172,7 +1281,7 @@ Species split: no magic ints, indexing stable across frames.
 | def | `test_split_species_custom_types()` | refactor/tests/test_species.py:24 |  |
 | def | `test_split_species_detects_index_drift()` | refactor/tests/test_species.py:34 | If atom types shuffle across frames the parser must complain. |
 
-### `tests.test_stats` — refactor/tests/test_stats.py (160 lines)
+### `tests.test_stats` — refactor/tests/test_stats.py (178 lines)
 Tests for error-estimation helpers and MSD-decomposition error bars.
 
 | kind | signature | location | summary |
@@ -1192,6 +1301,8 @@ Tests for error-estimation helpers and MSD-decomposition error bars.
 | def | `test_blocking_curve_needs_enough_samples()` | refactor/tests/test_stats.py:134 |  |
 | def | `test_mechanism_fractions_sum_to_one_with_correlated_errors()` | refactor/tests/test_stats.py:139 | F14: hop/veh/cross fractions of D_total sum to 1 in the point estimate |
 | def | `test_hop_fraction_zero_without_hops()` | refactor/tests/test_stats.py:151 | Hand-checkable: an ion that never changes identity has no hop channel. |
+| def | `test_jackknife_ratio_matches_hand_computation_and_skips_empty_runs()` | refactor/tests/test_stats.py:163 |  |
+| def | `test_jackknife_ratio_identical_runs_have_zero_error()` | refactor/tests/test_stats.py:175 |  |
 
 ### `tests.test_streaming_parity` — refactor/tests/test_streaming_parity.py (53 lines)
 Eager parser vs streaming HDF5 parser must produce identical data.
@@ -1211,7 +1322,7 @@ LAMMPS dumps often use `BOX BOUNDS xy xz yz` even for orthogonal boxes.
 | def | `test_zero_tilt_triclinic_header_accepted(tmp_path)` | refactor/tests/test_triclinic_headers.py:34 | Header says triclinic but all tilts are zero -> treated as orthogonal. |
 | def | `test_nonzero_tilt_triclinic_rejected(tmp_path)` | refactor/tests/test_triclinic_headers.py:46 | Any nonzero tilt -> the parser refuses the file. |
 
-### `tests.test_viz_plots` — refactor/tests/test_viz_plots.py (339 lines)
+### `tests.test_viz_plots` — refactor/tests/test_viz_plots.py (400 lines)
 mdwater.viz: style presets and 2D figures (VIZ_SPEC §4, §11).
 
 | kind | signature | location | summary |
@@ -1221,21 +1332,24 @@ mdwater.viz: style presets and 2D figures (VIZ_SPEC §4, §11).
 | def | `_acc()` | refactor/tests/test_viz_plots.py:40 |  |
 | def | `_pj()` | refactor/tests/test_viz_plots.py:46 |  |
 | def | `_closure()` | refactor/tests/test_viz_plots.py:52 |  |
-| def | `test_renders_without_missing_glyphs_and_restores_rcparams(name, preset)` @pytest.mark.parametrize('preset', ['thesis', 'slides']) @pytest.mark.parametrize('name', sorted(CASES)) | refactor/tests/test_viz_plots.py:156 |  |
-| def | `test_thesis_has_no_titles_slides_do()` | refactor/tests/test_viz_plots.py:167 |  |
-| def | `test_common_options_apply()` | refactor/tests/test_viz_plots.py:176 |  |
-| def | `test_plotted_data_are_the_inputs()` | refactor/tests/test_viz_plots.py:190 |  |
-| def | `test_species_colours_are_reserved()` | refactor/tests/test_viz_plots.py:200 |  |
-| def | `test_save_figure_writes_style_formats(tmp_path, preset, suffixes)` @pytest.mark.parametrize('preset,suffixes', [('thesis', ['... | refactor/tests/test_viz_plots.py:209 |  |
-| def | `test_get_style()` | refactor/tests/test_viz_plots.py:218 |  |
-| def | `test_import_mdwater_does_not_import_matplotlib()` | refactor/tests/test_viz_plots.py:226 |  |
-| def | `test_plotting_shim_reexports_viz()` | refactor/tests/test_viz_plots.py:232 |  |
-| def | `test_rdf_grid_accepts_any_r_gr_object()` | refactor/tests/test_viz_plots.py:238 |  |
-| def | `test_replot_run_draws_the_saved_data(tmp_path)` | refactor/tests/test_viz_plots.py:244 | results.replot_run redraws a run folder from its files alone; the plotted |
-| def | `test_approach_spacetime_draws_the_split_and_holds_rattles()` | refactor/tests/test_viz_plots.py:289 |  |
-| def | `test_hop_activity_hides_fractions_from_too_few_hops()` | refactor/tests/test_viz_plots.py:302 |  |
-| def | `test_final_transfer_draws_the_given_delta_and_charges()` | refactor/tests/test_viz_plots.py:316 |  |
-| def | `test_first_flip_position_draws_observed_null_and_final()` | refactor/tests/test_viz_plots.py:328 |  |
+| def | `test_renders_without_missing_glyphs_and_restores_rcparams(name, preset)` @pytest.mark.parametrize('preset', ['thesis', 'slides']) @pytest.mark.parametrize('name', sorted(CASES)) | refactor/tests/test_viz_plots.py:184 |  |
+| def | `test_thesis_has_no_titles_slides_do()` | refactor/tests/test_viz_plots.py:195 |  |
+| def | `test_common_options_apply()` | refactor/tests/test_viz_plots.py:204 |  |
+| def | `test_plotted_data_are_the_inputs()` | refactor/tests/test_viz_plots.py:218 |  |
+| def | `test_species_colours_are_reserved()` | refactor/tests/test_viz_plots.py:228 |  |
+| def | `test_save_figure_writes_style_formats(tmp_path, preset, suffixes)` @pytest.mark.parametrize('preset,suffixes', [('thesis', ['... | refactor/tests/test_viz_plots.py:237 |  |
+| def | `test_get_style()` | refactor/tests/test_viz_plots.py:246 |  |
+| def | `test_import_mdwater_does_not_import_matplotlib()` | refactor/tests/test_viz_plots.py:254 |  |
+| def | `test_plotting_shim_reexports_viz()` | refactor/tests/test_viz_plots.py:260 |  |
+| def | `test_rdf_grid_accepts_any_r_gr_object()` | refactor/tests/test_viz_plots.py:266 |  |
+| def | `test_replot_run_draws_the_saved_data(tmp_path)` | refactor/tests/test_viz_plots.py:272 | results.replot_run redraws a run folder from its files alone; the plotted |
+| def | `test_approach_spacetime_draws_the_split_and_holds_rattles()` | refactor/tests/test_viz_plots.py:317 |  |
+| def | `test_hop_activity_hides_fractions_from_too_few_hops()` | refactor/tests/test_viz_plots.py:330 |  |
+| def | `test_final_transfer_draws_the_given_delta_and_charges()` | refactor/tests/test_viz_plots.py:344 |  |
+| def | `test_first_flip_position_draws_observed_null_and_final()` | refactor/tests/test_viz_plots.py:356 |  |
+| def | `test_attempt_presolvation_draws_bar_heights_and_final_diamond()` | refactor/tests/test_viz_plots.py:370 |  |
+| def | `test_shell_populations_bars_follow_categories()` | refactor/tests/test_viz_plots.py:384 |  |
+| def | `test_capture_committor_skips_unreached_thresholds()` | refactor/tests/test_viz_plots.py:393 |  |
 
 ### `tests.test_viz_render` — refactor/tests/test_viz_render.py (230 lines)
 Drawing conventions of the 3D renderer (VIZ_SPEC §6.3, §6.4, §7.2), tested on numbers.
@@ -1309,7 +1423,7 @@ Water-box generator physics.
 | refactor/notebooks/01_tutorial.ipynb | 44 | mdwater tutorial |
 | refactor/notebooks/02_test_suite_walkthrough.ipynb | 23 | Test-suite walkthrough |
 | refactor/notebooks/03_ensemble_evaluation.ipynb | 9 | Ensemble evaluation — n=608 neutral runs |
-| refactor/notebooks/04_mechanism_and_pipeline.ipynb | 27 | Ion transport mechanism and the production pipeline |
+| refactor/notebooks/04_mechanism_and_pipeline.ipynb | 29 | Ion transport mechanism and the production pipeline |
 
 ## legacy (frozen, superseded by refactor/mdwater — file level only)
 

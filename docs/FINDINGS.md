@@ -35,6 +35,7 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 | F20 | C | `hull_moving_average` leaves the first root−1 finite outputs as zero-padded partial averages (constant 1.0 → min 0.13 at window 201) | **fixed in working tree**; reproduced, tests below | plots only (H-bond count/ratio/cluster HMA curves): start of the smoothed curve dips; no reported number uses it |
 | F21 | C | 3D plot centring averages ion/anchor positions without minimum image | static (VIZ_SPEC §9 reports a reproduction; no script in `docs/repro/`) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | 3D figures only; avoided in `viz/scene.py` (regression tests) |
 | F22 | C | `visualize_recombination.py` highlights the lowest-index ion per frame, not the tracked ion | static (confirmed from code) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | effect on run 0's old HTML not measured (HTML deleted); avoided in `viz/scene.py` (D4) |
+| F23 | A | H-bond angle D–H···A ≥ 150° is called Luzar–Chandler but is stricter than LC's H–O_d···O_a ≤ 30° (≈ D–H···A ≥ 136° at O–O 2.8 Å) | reproduced (synthetic + real, `F23_hbond_angle_criterion.py`) · open, decision pending | run 1: 2.76 ± 0.01 vs 3.42 ± 0.01 H-bonds per molecule (−19 %); every H-bond count, ratio, cluster size and wire statistic uses the stricter angle; effect on wire/compression results not measured |
 | P1 | info | production runs start at 0 K from an unequilibrated generated box | evidence: log.lammps | T reaches ~300 K within 0.5 ps; ≤0.5 ps offset on 23–57 ps recombination times |
 
 ---
@@ -276,6 +277,27 @@ atoms at rest while the box rescales about its centre → zero displacement.
   Protocol for new runs: pure-water NPT at 300 K with `velocity create` for 50–100 ps, seed
   ions into snapshots ≥10 ps apart.
 
+
+## F23 — H-bond angle criterion stricter than the cited Luzar–Chandler (A, reproduced, open)
+
+Found 2026-12-20 while building the ion-solvation analysis. `HBondConfig` /
+`constants.HBOND_MIN_ANGLE_DEG = 150` test the angle D–H···A at the hydrogen and the
+docstring cites Luzar & Chandler (Nature 379, 55 (1996)). LC's criterion is the angle
+H–O_d···O_a at the donor oxygen ≤ 30° (with O–O ≤ 3.5 Å). The two are not equivalent:
+at O–O 2.80 Å, O–H 0.97 Å the LC limit corresponds to D–H···A ≈ 136° (138° at 3.2 Å).
+Repro `docs/repro/F23_hbond_angle_criterion.py` (`.out`): a bond with H–O_d···O_a = 25°
+(D–H···A = 143°) is accepted by LC and rejected by mdwater; on 20 frames of run 1,
+H-bonds per molecule 2.759 ± 0.010 (D–H···A ≥ 150°), 3.505 ± 0.008 (≥ 135°),
+3.415 ± 0.009 (exact LC). Effect: every H-bond-based observable (counts, OH-/H3O+ ratio,
+cluster size, wire existence and length at both cutoffs) uses a ~19 % sparser network.
+Not measured on wire / compression results. **Fix spec (decision pending, Leon):**
+either implement the exact LC angle as the default (new `HBondConfig.angle_definition`
+with a provenance key, re-run all H-bond stages) or keep D–H···A ≥ 150° and correct the
+citation / naming. Regression test for either: the part-1 geometry above. Meanwhile the
+ion-solvation analysis reports both 150° and 135°
+(`constants.HBOND_MIN_ANGLE_LC_EQUIV_DEG`).
+
+---
 
 ## F20–F22 (C; from VIZ_SPEC §9, 2026-12-19)
 
