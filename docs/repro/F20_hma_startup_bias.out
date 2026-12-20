@@ -1,0 +1,3 @@
+window  20: first finite index  22, min 1.000, wrong values: 0 (last index -); first valid index should be (window-1)+(root-1) = 22
+window  51: first finite index  56, min 1.000, wrong values: 0 (last index -); first valid index should be (window-1)+(root-1) = 56
+window 201: first finite index 213, min 1.000, wrong values: 0 (last index -); first valid index should be (window-1)+(root-1) = 213

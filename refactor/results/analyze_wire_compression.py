@@ -50,7 +50,9 @@ import numpy as np
 
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
 
 from mdwater.config import AtomTypes, HBondConfig
 from mdwater.observables.hbond import find_hydrogen_bonds
@@ -305,66 +307,17 @@ def run(args) -> dict:
 
 
 def _figure(series, resid, ep_min, terminal, episodes, frames, args, out_dir, coll):
-    dt = args.timestep_ps
-    tau = (series["frame"] - args.recomb_frame) * dt * 1000.0     # fs to event
-    fig, ax = plt.subplots(3, 1, figsize=(9, 10), constrained_layout=True)
-
-    # (a) per-link O-O, drawn only within stretches of constant wire length so
-    #     a given colour is always the same physical bond.
+    plot_style = getattr(args, "plot_style", "thesis")
+    tau = (series["frame"] - args.recomb_frame) * args.timestep_ps * 1000.0   # fs to event
     n_oxy = series["wire_n_oxy"]
-    lengths = [p["wire_n_oxy"] for p in coll.get("by_wire_length", [])] \
-        if coll.get("resolved") else sorted(set(n_oxy[n_oxy > 1].tolist()))
-    colours = plt.rcParams["axes.prop_cycle"].by_key()["color"]
-    for k in lengths:
-        at_k = np.flatnonzero(n_oxy == k)
-        if at_k.size == 0:
-            continue
-        for seg in np.split(at_k, np.flatnonzero(np.diff(at_k) > 1) + 1):
-            if seg.size < 2:
-                continue
-            for li in range(series["links"][seg[0]].size):
-                ax[0].plot(tau[seg], [series["links"][i][li] for i in seg],
-                           lw=1.0, alpha=0.9, color=colours[li % len(colours)])
-    for li in range(max((series["links"][i].size for i in np.flatnonzero(n_oxy > 1)),
-                        default=0)):
-        ax[0].plot([], [], color=colours[li % len(colours)],
-                   label=f"link {li + 1} (from H3O+)")
-    ax[0].plot(tau, series["oo_mean"], "k-", lw=2.0, alpha=0.7, label="mean")
-    ax[0].axhline(args.hbond_cutoff, ls=":", c="grey", lw=1,
-                  label=f"H-bond cutoff {args.hbond_cutoff} A")
-    ax[0].axvline(0, ls="--", c="k", lw=1)
-    ax[0].set_ylabel("wire O-O distance (A)")
-    ax[0].set_title("(a) Per-link O-O along the H3O+ -> OH- wire, drawn within "
-                    "constant-wire-length stretches\n"
-                    "(collective contraction = all links fall together)")
-    ax[0].legend(fontsize=7, ncol=4)
-
-    # (b) wire length + ion separation
-    ax[1].plot(tau, series["wire_n_oxy"], c="tab:blue", lw=1.2)
-    ax[1].set_ylabel("oxygens in wire", color="tab:blue")
-    ax[1].axvline(0, ls="--", c="k", lw=1)
-    twin = ax[1].twinx()
-    twin.plot(tau, series["ion_distance"], c="tab:red", lw=1.2)
-    twin.set_ylabel("OH- ... H3O+ distance (A)", color="tab:red")
-    ax[1].set_xlabel("time relative to recombination (fs)")
-    ax[1].set_title("(b) The wire also shortens and the ions approach "
-                    "-- the confound the residual in (c) removes")
-
-    # (c) episode-level residual distribution
-    others = np.delete(ep_min, terminal)
-    ax[2].hist(others, bins=25, color="tab:grey", alpha=0.8,
-               label=f"{others.size} non-terminal wire episodes")
-    ax[2].axvline(ep_min[terminal], c="tab:red", lw=2.5,
-                  label=f"terminal episode ({ep_min[terminal]:+.3f} A)")
-    ax[2].set_xlabel("most compressed sample per episode,\n"
-                     "wire-length-controlled residual (A)")
-    ax[2].set_ylabel("episodes")
-    ax[2].set_title("(c) Is the reactive episode anomalous once wire length is "
-                    "controlled for?")
-    ax[2].legend(fontsize=8)
-
-    fig.savefig(out_dir / "wire_compression.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+    # Per-link lines are drawn only within stretches of constant wire length, so a given
+    # colour is always the same physical bond.
+    lengths = ([p["wire_n_oxy"] for p in coll.get("by_wire_length", [])]
+               if coll.get("resolved") else sorted(set(n_oxy[n_oxy > 1].tolist())))
+    fig, _ = plots.plot_wire_compression_run(
+        tau, n_oxy, series["links"], series["oo_mean"], series["ion_distance"], lengths,
+        ep_min, terminal, hbond_cutoff=args.hbond_cutoff, style=plot_style)
+    save_figure(fig, out_dir / "wire_compression.png", plot_style, close=True)
 
 
 def main() -> None:
@@ -383,6 +336,7 @@ def main() -> None:
     p.add_argument("--hbond-min-angle", type=float, default=150.0)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     args = p.parse_args()
 
     stats = run(args)

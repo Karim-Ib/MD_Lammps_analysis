@@ -20,10 +20,14 @@ refactor/                    the live code (installable package "mdwater", py>=3
     observables/             rdf, msd, rotational, hbond, hbond_network (wires, hops), ion_msd (decomposition), ion_distance
     water_box/               random rigid-water box generator (input preparation)
     trajectory.py            Trajectory facade: holds arrays, feeds observables (small/in-RAM use)
-    plotting.py              presentation only; never imports Trajectory
+    viz/                     style.py (presets, colours, save_figure), plots.py (every 2D figure),
+                             scene.py (3D scene file: display set, PBC placement, save/load),
+                             render_config.py + render_geometry.py (what to draw; numpy only),
+                             backends/pyvista.py (scene -> PNG/MP4; lazy import, extra viz3d); docs/VIZ_SPEC.md
+    plotting.py              re-exports viz.plots 2D functions (compatibility shim; no 3D code)
   results/                   drivers (scripts, imported as `results.<name>`), outputs*/ are gitignored data
-  tests/                     pytest suite (167 tests), synthetic fixtures in conftest.py
-  notebooks/                 01 tutorial, 02 test-suite walkthrough, 03 ensemble evaluation; _build_*.py generate them
+  tests/                     pytest suite (323 tests), synthetic fixtures in conftest.py
+  notebooks/                 01 tutorial, 02 test-suite walkthrough, 03 ensemble evaluation, 04 mechanism + pipeline; _build_*.py generate them
 src/ hist/ testing/          LEGACY pre-refactor code. Frozen, superseded. Do not edit or import.
 docs/                        this documentation; docs/generated/ is machine-written by docs/tools/gen_index.py
 ```
@@ -39,7 +43,8 @@ io/*              -> errors, logging_utils          (io never imports physics)
 ions/*            -> config, pbc, geometry.neighbors
 observables/*     -> pbc, config, geometry, observables.hbond (network), observables.msd (ion_msd)
 trajectory        -> io, ions, observables, species  (facade; imports everything below it)
-plotting          -> observables dataclasses, pbc     (never trajectory)
+viz/*             -> observables dataclasses, pbc, config, constants  (never trajectory or io; no file reading)
+plotting          -> viz, observables dataclasses, pbc     (never trajectory)
 results/*         -> any mdwater module; results modules import each other as `results.X`
 ```
 
@@ -87,8 +92,11 @@ trjwater.h5                                             (HDF5 schema §5.1)
   │     ion_pair_distance (per-frame box since the F4 fix), compute_ion_rdf, compute_rdf(OO),
   │     proton_jump_analysis (min_residence 20 = 10 fs), wire_lifetimes
   ▼
-per-run dir: summary.json, ion_trace.npz, *.csv, *.png, *.html   (§5.2, §5.3)
+per-run dir: summary.json, ion_trace.npz, *.csv, *.png + *.pdf (2D only)   (§5.2, §5.3)
   │  results/decompose_ion_msd.py  (ion_trace.npz -> ion_msd_decomposition + block jackknife)
+  │  results/replot_run.py         (run folder CSVs + summary.json + ion_trace.npz -> 2D figures only)
+  │  results/build_scene.py        (HDF5 + ion_trace.npz + summary.json -> scene .npz/.json, §5.5; no rendering)
+  │  results/render_scene.py       (scene + render config -> PNG / MP4 + <out>.render.json with caption notes)
   ▼
 msd_decomp_{H3O,OH}.npz/.csv/.png, msd_decomposition_summary.json
   │  results/analyze_wire_compression.py (re-reads HDF5 around recombination; per-link wire geometry)
@@ -99,6 +107,10 @@ results/ensemble_aggregate.py        -> ensemble_overview.json, ensemble_*.csv  
 results/aggregate_msd_decomposition.py -> ensemble_msd_decomp_*.csv/png        (sums accumulators)
 results/ensemble_compression.py, link_resolved_compression.py, proton_position.py,
 results/scan_min_residence.py, scan_hbond_cutoff.py     -> ensemble/*.json/png  (sensitivity + mechanism)
+results/recombination_direction.py  (ion_trace.npz + summary.json only) -> ensemble/recombination_direction.*,
+                                        hop_activity_vs_distance.*  (who closes the gap; hop activity vs distance)
+results/final_transfer_order.py   (HDF5 + ion_trace.npz) -> ensemble/final_transfer_order.*  (proton flip order)
+results/transient_transfer_order.py (HDF5 + ion_trace.npz + wire timeseries) -> ensemble/transient_transfer_order.*
 notebooks/03_ensemble_evaluation.ipynb presents the ensemble outputs
 ```
 
@@ -117,7 +129,8 @@ property) — see STATUS.
   `scaled_in_file` (dropping `lo`, F6).
 
 ### 5.2 `ion_trace.npz` (written by run_full_analysis; read by decompose_ion_msd, scan_min_residence,
-aggregate_msd_decomposition, proton_position, analyze_wire_compression)
+aggregate_msd_decomposition, proton_position, analyze_wire_compression, recombination_direction,
+final_transfer_order, transient_transfer_order)
 | key | shape | meaning |
 |---|---|---|
 | first_h3o, first_oh | (end,) int64 | tracked ion oxygen index, -1 absent. Despite the name: continuity-tracked (`track_continuous`) since f7e76dd; lowest-index in older traces |
@@ -125,7 +138,7 @@ aggregate_msd_decomposition, proton_position, analyze_wire_compression)
 | box | (end, 3) float64 | per-frame box lengths |
 | timestep_ps | scalar | ps per frame |
 | min_residence | scalar int | de-rattle threshold used by the driver (default for decompose_ion_msd) |
-| tracking, max_hop_ang | scalar | provenance ("continuous", 3.5). **Absent in all existing traces (pre-f7e76dd)** |
+| tracking, max_hop_ang | scalar | provenance ("continuous", 3.5). Present in all traces since the 2026-12-20 re-run; absent in archived pre-f7e76dd traces |
 `end` = recombination frame if recombined else T. Written **only** when the H-bond network
 stage runs (not with `--no-hbond-network`).
 
@@ -137,11 +150,13 @@ diffusion_coefficient_ang2_per_ps(_sem), diffusion_coefficient_cm2_per_s, msd_fi
 fraction_frames_with_ion, total_OH_detections, total_H3O_detections, max_simultaneous_OH/H3O,
 coordination_histogram`. `ion_pair_distance`: `n_pair_frames, min_dist, max_dist`.
 `rdf_pair_types`. `hbond_network`: cutoff/angle/stride/depth, `wire_definition` (new with F2 fix), `frames_in_ion_lifetime,
-sampled_frames, mean_{oh,h3o}_cluster_bonds(_sem), wire_present_fraction(_sem),
+sampled_frames (in lifetime since F5), sampled_frames_after_end (F5; absent = pre-fix), mean_{oh,h3o}_cluster_bonds(_sem), wire_present_fraction(_sem),
 mean_wire_n_oxygens(_sem), mean_wire_lifetime_frames, n_wire_events,
 jump_min_residence_frames, h3o_committed_hops, h3o_hop_rate_per_ps, h3o_mean_hop_distance_ang,
 h3o_net_displacement_ang, h3o_hop_contribution, oh_committed_hops, oh_net_displacement_ang,
-oh_hop_contribution, anim_frames`.
+oh_hop_contribution` (`anim_frames`, the count of frames sampled for the removed 3D output, is
+in summaries written before VIZ_SPEC phase 4 only; nothing reads it). `*_hop_contribution` is a diagnostic projection (F14), not
+pooled by ensemble_aggregate; the mechanism fraction is `hop_fraction` below.
 
 ### 5.4 Other per-run files
 `msd_oxygen.csv (t_ps,msd_ang2)`, `ion_counts.csv (frame,t_ps,n_OH,n_H3O)`,
@@ -153,6 +168,28 @@ oh_hop_contribution, anim_frames`.
 n_frames_total, full_{n,s_tot,s_hop,s_veh}` (L,), `block_{n,s_tot,s_hop,s_veh}` (n_blocks, Lb) zero-padded.
 Accumulators are unnormalised sums + origin counts, additive across runs (`IonMSDAccumulator.__add__`).
 `msd_decomposition_summary.json` and `min_residence_scan.json` carry `hop_labelling` ("retro"; absent = pre-fix).
+`msd_decomposition_summary.json` and `ensemble_summary.json` carry per species
+`{hop,vehicular,cross}_fraction` = D_x/D_total `{value,error}`, jackknifed jointly (F14; sum to 1).
+`ion_trace.npz` is written whether or not the H-bond stage runs (F13).
+
+### 5.5 Scene file (`viz.scene.save_scene`, format_version 1; written by results/build_scene.py)
+`<name>.npz` (no pickles) + `<name>.json`. F frames, nO / nH displayed atoms. Indices in `h3o`, `oh`,
+`hbonds`, `wire` are display indices; `o_src` / `h_src` map them to per-species source indices.
+
+| array | shape | meaning |
+|---|---|---|
+| o_pos, h_pos | (F,nO,3), (F,nH,3) | drawing positions, Å; drawn − stored = integer × that frame's box per axis |
+| o_src, h_src | (nO,), (nH,) | per-species source index |
+| box, frame, segment | (F,3), (F,), (F,) | per-frame box; global frame; segment number (hard cut between segments) |
+| h3o, oh | (F,) | tracked ion oxygen (from ion_trace.npz, never re-identified), −1 = absent |
+| hbonds, hbond_offsets, hbond_geom | (B,3), (F+1,), (B,2) | (donor O, H, acceptor O) among displayed atoms; O–O Å (minimum image), D–H…A deg |
+| wire, wire_offsets | (W,), (F+1,) | directed H3O+ → OH- oxygens per frame (empty: none, incl. merged-gap frames) |
+| shell | (nO,) | 0 = ion or wire oxygen in any frame, k = k-th H-bond shell (renderer fades k > 0) |
+
+JSON: format_version, units, mode (clip/snapshot), timestep_ps, recombination_frame, hbond_cutoff_ang (2.85),
+hbond_min_angle_deg, wire_definition, display_set_rule, shells, episodes, segments, gap_merge, pad,
+frames_after, frame_stride, lookback_start, sources, git_commit, created. Readers: the phase-3 renderers.
+Style, camera and resolution are not in the scene (render config).
 
 ## 6. Where each key algorithm lives
 

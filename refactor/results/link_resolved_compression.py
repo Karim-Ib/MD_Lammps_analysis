@@ -44,7 +44,9 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
 
 from mdwater.config import AtomTypes
 from results.analyze_wire_compression import per_link_series
@@ -137,7 +139,7 @@ def collect(run_dir: Path, hdf5: Path, approach_ps: float, dt: float,
 
 def build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float,
           bin_fs: float, dt: float, cutoff: float, angle: float,
-          types: AtomTypes) -> dict:
+          types: AtomTypes, plot_style: str = "thesis") -> dict:
     series = []
     for rd, h5 in pairs:
         s = collect(rd, h5, approach_ps, dt, cutoff, angle, types)
@@ -186,7 +188,7 @@ def build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float,
                                       for s in series]))
     pooled["res_spread"] = (pooled["res_max"][0] - pooled["res_min"][0],
                             np.hypot(pooled["res_max"][1], pooled["res_min"][1]))
-    _figure_pooled(centres, pooled, out, approach_ps, len(series))
+    _figure_pooled(centres, pooled, out, approach_ps, len(series), plot_style)
 
     fin = np.flatnonzero(np.isfinite(pooled["res_min"][0]))
     if fin.size:
@@ -207,95 +209,22 @@ def build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float,
         }
 
     if panels:
-        _figure(centres, panels, out, approach_ps, len(series))
+        _figure(centres, panels, out, approach_ps, len(series), plot_style)
     (out / "link_resolved_compression.json").write_text(json.dumps(result, indent=2))
     return result
 
 
-def _figure_pooled(t, p, out, approach_ps, n_events):
+def _figure_pooled(t, p, out, approach_ps, n_events, plot_style="thesis"):
     """All wire lengths pooled via length-controlled per-link residuals."""
-    fig, ax = plt.subplots(3, 1, figsize=(9, 10), sharex=True,
-                           gridspec_kw={"height_ratios": [1.6, 1, 1]},
-                           constrained_layout=True)
-    for key, colour, lab in (("res_max", "tab:orange", "least compressed link"),
-                             ("res_mean", "k", "mean over links"),
-                             ("res_min", "tab:blue", "most compressed link")):
-        m, e = p[key]
-        ax[0].plot(t, m, lw=2.1, color=colour, label=lab)
-        ok = np.isfinite(m) & np.isfinite(e)
-        ax[0].fill_between(t[ok], (m - e)[ok], (m + e)[ok], color=colour, alpha=0.2)
-    ax[0].axhline(0, c="k", lw=1.1)
-    ax[0].set_ylabel("link O–O relative to a typical wire\n"
-                     r"of the same length ($\AA$)")
-    ax[0].set_title("If compression were collective, all three curves would fall "
-                    "together", fontsize=11)
-    ax[0].legend(fontsize=8); ax[0].grid(alpha=0.3)
-
-    m, e = p["frac_compressed"]
-    ax[1].plot(t, m, lw=2.4, color="tab:purple")
-    ok = np.isfinite(m) & np.isfinite(e)
-    ax[1].fill_between(t[ok], np.clip((m - e)[ok], 0, 1), np.clip((m + e)[ok], 0, 1),
-                       color="tab:purple", alpha=0.25)
-    ax[1].axhline(1.0, ls=":", c="k", lw=1)
-    ax[1].set_ylim(0, 1.05); ax[1].grid(alpha=0.3)
-    ax[1].set_ylabel("fraction of links\nbelow baseline")
-    ax[1].set_title("The discriminator that survives the wire shortening: "
-                    "1 = every link compressed", fontsize=10)
-
-    m, e = p["n_links"]
-    ax[2].plot(t, m, lw=2.0, color="dimgrey")
-    ok = np.isfinite(m) & np.isfinite(e)
-    ax[2].fill_between(t[ok], (m - e)[ok], (m + e)[ok], color="dimgrey", alpha=0.25)
-    ax[2].set_ylabel("links in the wire")
-    ax[2].set_xlabel("time before recombination (fs)")
-    ax[2].grid(alpha=0.3)
-    ax[2].set_title("…and why spread(max−min) is NOT usable here: the link "
-                    "count itself collapses", fontsize=10)
-    for a in ax:
-        a.axvline(0, ls="--", c="k", lw=1.2)
-        a.set_xlim(-approach_ps * 1000.0, 0)
-    fig.suptitle(f"Link-resolved compression, all wire lengths pooled "
-                 f"({n_events} events)", fontsize=12)
-    fig.savefig(out / "link_resolved_pooled.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+    fig, _ = plots.plot_link_resolved_pooled(t, p, approach_ps=approach_ps,
+                                             n_events=n_events, style=plot_style)
+    save_figure(fig, out / "link_resolved_pooled.png", plot_style, close=True)
 
 
-def _figure(t, panels, out, approach_ps, n_events):
-    fig, axes = plt.subplots(2, len(panels), figsize=(6.2 * len(panels), 8),
-                             squeeze=False, sharex=True, constrained_layout=True)
-    for col, (k, c) in enumerate(panels):
-        ax = axes[0, col]
-        for key, colour, lab in (("max", "tab:orange", "longest link"),
-                                 ("mean", "k", "mean"),
-                                 ("min", "tab:blue", "shortest link")):
-            m, e = c[key]
-            ax.plot(t, m, lw=2.0, color=colour, label=lab)
-            ok = np.isfinite(m) & np.isfinite(e)
-            ax.fill_between(t[ok], (m - e)[ok], (m + e)[ok], color=colour, alpha=0.2)
-        ax.set_ylabel(r"O–O distance along wire ($\AA$)")
-        ax.set_title(f"{k}-oxygen bridge ({k - 1} links)")
-        ax.grid(alpha=0.3); ax.legend(fontsize=8)
-        ax.axvline(0, ls="--", c="k", lw=1.2)
-
-        ax = axes[1, col]
-        m, e = c["spread"]
-        ax.plot(t, m, lw=2.2, color="tab:red")
-        ok = np.isfinite(m) & np.isfinite(e)
-        ax.fill_between(t[ok], (m - e)[ok], (m + e)[ok], color="tab:red", alpha=0.25)
-        ax.set_ylabel(r"spread = longest $-$ shortest ($\AA$)")
-        ax.set_xlabel("time before recombination (fs)")
-        ax.grid(alpha=0.3); ax.axvline(0, ls="--", c="k", lw=1.2)
-        ax.annotate("grows → localised\nflat → collective", xy=(0.03, 0.85),
-                    xycoords="axes fraction", fontsize=9, style="italic",
-                    color="dimgrey")
-    for a in axes.ravel():
-        a.set_xlim(-approach_ps * 1000.0, 0)
-    fig.suptitle(f"Link-resolved wire geometry approaching recombination "
-                 f"({n_events} events)\n"
-                 "collective compression = all three curves fall together and the "
-                 "spread stays flat", fontsize=12)
-    fig.savefig(out / "link_resolved_compression.png", dpi=140, bbox_inches="tight")
-    plt.close(fig)
+def _figure(t, panels, out, approach_ps, n_events, plot_style="thesis"):
+    fig, _ = plots.plot_link_resolved_by_length(t, panels, approach_ps=approach_ps,
+                                                n_events=n_events, style=plot_style)
+    save_figure(fig, out / "link_resolved_compression.png", plot_style, close=True)
 
 
 def main() -> None:
@@ -311,6 +240,7 @@ def main() -> None:
     p.add_argument("--hbond-min-angle", type=float, default=150.0)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
 
@@ -320,7 +250,7 @@ def main() -> None:
         pairs.append((Path(rd), Path(h5)))
     res = build(pairs, a.out, a.approach_ps, a.bin_fs, a.timestep_ps,
                 a.hbond_cutoff, a.hbond_min_angle,
-                AtomTypes(hydrogen=a.h_type, oxygen=a.o_type))
+                AtomTypes(hydrogen=a.h_type, oxygen=a.o_type), a.plot_style)
     print(f"\n{res['n_events']} events")
     for k, v in res["by_wire_length"].items():
         print(f"  {k}-oxygen bridge: spread {v['spread_first_ang']:.3f} -> "

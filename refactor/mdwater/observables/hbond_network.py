@@ -219,16 +219,35 @@ class WireSeries:
         return self.n_oxygens > 0
 
 
-def wire_lifetimes(has_wire: NDArray[np.bool_]) -> tuple[float, NDArray[np.int64]]:
-    """Lengths (in frames) of each contiguous run where a wire exists.
+def wire_lifetimes(has_wire: NDArray[np.bool_],
+                   frames: NDArray[np.integer] | None = None,
+                   stride: int = 1) -> tuple[float, NDArray[np.int64]]:
+    """Lengths of each contiguous run where a wire exists.
+
+    Without ``frames`` the samples are taken as consecutive and lengths are in
+    samples. With ``frames`` (the frame index of each sample, sampled every
+    ``stride`` frames) a wire run is also broken wherever consecutive samples
+    are more than ``stride`` frames apart (e.g. a stretch with no tracked ion),
+    and lengths are returned in frames (samples x ``stride``, so quantised to
+    ``stride``) -- FINDINGS F5.
 
     Returns ``(mean_lifetime, lifetimes)``. ``mean`` is 0.0 when no wire ever
     forms. Ports the legacy ``get_bond_lifetime`` without its divide-by-zero.
     """
     has_wire = np.asarray(has_wire, dtype=bool)
+    if frames is not None:
+        frames = np.asarray(frames, dtype=np.int64)
+        if frames.shape != has_wire.shape:
+            raise ValueError("frames must match has_wire in shape")
+        gap_before = np.concatenate([[False], np.diff(frames) > stride])
+    else:
+        gap_before = np.zeros(has_wire.shape, dtype=bool)
     lifetimes: list[int] = []
     run = 0
-    for present in has_wire:
+    for present, gap in zip(has_wire, gap_before):
+        if gap and run:
+            lifetimes.append(run)
+            run = 0
         if present:
             run += 1
         elif run:
@@ -236,9 +255,39 @@ def wire_lifetimes(has_wire: NDArray[np.bool_]) -> tuple[float, NDArray[np.int64
             run = 0
     if run:
         lifetimes.append(run)
-    arr = np.asarray(lifetimes, dtype=np.int64)
+    scale = stride if frames is not None else 1
+    arr = np.asarray(lifetimes, dtype=np.int64) * scale
     mean = float(arr.mean()) if arr.size else 0.0
     return mean, arr
+
+
+def wire_episodes(has_wire: NDArray[np.bool_], *, gap_merge: int = 50) -> list[tuple[int, int]]:
+    """All connecting-wire episodes as half-open ``[start, end)``, in time order.
+
+    The Grotthuss wire flickers on/off, so frames where a wire exists are merged
+    across gaps of up to ``gap_merge`` absent frames: two wire frames ``a < b``
+    with ``b - a - 1 <= gap_merge`` absent frames between them belong to one
+    episode. ``start`` is the first and ``end - 1`` the last wire frame of the
+    episode (no padding). Gap frames inside an episode keep ``has_wire = False``;
+    merging only groups frames, it never creates a wire.
+
+    Returns ``[]`` if no wire is ever present.
+    """
+    present = np.flatnonzero(np.asarray(has_wire, dtype=bool))
+    if present.size == 0:
+        return []
+    episodes: list[tuple[int, int]] = []
+    ep_start = ep_end = int(present[0])
+    ep_end += 1                               # half-open
+    for f in present[1:]:
+        f = int(f)
+        if f - ep_end <= gap_merge:
+            ep_end = f + 1
+        else:
+            episodes.append((ep_start, ep_end))
+            ep_start, ep_end = f, f + 1
+    episodes.append((ep_start, ep_end))
+    return episodes
 
 
 def last_wire_episode(has_wire: NDArray[np.bool_],
@@ -248,50 +297,21 @@ def last_wire_episode(has_wire: NDArray[np.bool_],
                       end_limit: int | None = None) -> tuple[int, int] | None:
     """Locate the final connecting-wire episode as a half-open ``[start, end)``.
 
-    The Grotthuss wire flickers on/off (see ``REPORT.md``: ~130 short events over
-    the ion lifetime), so a raw contiguous run is too short to watch the ions
-    approach. Frames where a wire exists are first **merged** across gaps of up to
-    ``gap_merge`` absent frames into one episode; the *last* merged episode is then
-    padded by ``pad`` frames on each side. This yields the window over which the
-    two ions are effectively bridged right up to recombination.
+    The last episode of :func:`wire_episodes` (flicker merged across
+    ``gap_merge`` absent frames), padded by ``pad`` frames on each side and
+    clamped to ``[0, T)`` or ``[0, end_limit)`` (e.g. the recombination frame, so
+    the window never runs past the event).
 
-    Parameters
-    ----------
-    has_wire : (T,) bool -- True on frames with a continuous H3O+->OH- wire. Index
-        is a local frame index into whatever series the caller built.
-    gap_merge : absent-frame gaps up to this length do not split an episode.
-    pad : frames added before/after the merged episode (clamped to [0, T) or
-        ``end_limit``).
-    end_limit : optional hard cap on the returned ``end`` (e.g. the recombination
-        frame, so the window never runs past the event). Defaults to ``T``.
-
-    Returns
-    -------
-    ``(start, end)`` half-open, or ``None`` if no wire is ever present.
+    Returns ``(start, end)`` half-open, or ``None`` if no wire is ever present.
     """
     mask = np.asarray(has_wire, dtype=bool)
     T = mask.size
     cap = T if end_limit is None else int(min(end_limit, T))
-    present = np.flatnonzero(mask)
-    if present.size == 0:
+    episodes = wire_episodes(mask, gap_merge=gap_merge)
+    if not episodes:
         return None
-
-    # Walk episodes forward, merging across <= gap_merge absent frames; keep last.
-    ep_start = int(present[0])
-    ep_end = int(present[0]) + 1              # half-open
-    last: tuple[int, int] = (ep_start, ep_end)
-    for f in present[1:]:
-        f = int(f)
-        if f - ep_end <= gap_merge:
-            ep_end = f + 1
-        else:
-            last = (ep_start, ep_end)
-            ep_start, ep_end = f, f + 1
-    last = (ep_start, ep_end)
-
-    start = max(0, last[0] - pad)
-    end = min(cap, last[1] + pad)
-    return start, end
+    first, last = episodes[-1]
+    return max(0, first - pad), min(cap, last + pad)
 
 
 # ---------------------------------------------------------------------------
@@ -306,9 +326,11 @@ class ProtonJumpResult:
     flips (proton rattling) are filtered out first. The ion's net displacement
     over its lifetime is split into the summed hop-vector ``R_jump`` and the
     remaining vehicular part ``R_vehicular = R_total - R_jump``. The jump
-    *contribution* is the projection of ``R_jump`` onto the net displacement,
-    so jump + vehicular contributions sum to 1 -- a physically standard way to
-    say "what fraction of the ion's net travel was carried by proton transfer".
+    *contribution* is the projection of ``R_jump`` onto the net displacement
+    (jump + vehicular = 1). It describes this one realisation only and is
+    ill-conditioned when the net displacement is short (FINDINGS F14); the
+    mechanism fraction is ``hop_fraction`` = D_hop/D_total from
+    :func:`mdwater.observables.ion_msd.jackknife_diffusion`.
     """
     committed_index: NDArray[np.int64]      # (T,) de-rattled ion oxygen identity
     jump_frames: NDArray[np.int64]          # frames of committed identity changes
@@ -336,7 +358,14 @@ class ProtonJumpResult:
 
     @property
     def jump_contribution(self) -> float:
-        """Projection of R_jump onto the net displacement (jump+veh = 1)."""
+        """Projection of R_jump onto the net displacement (jump+veh = 1).
+
+        Diagnostic only, not a mechanism fraction (FINDINGS F14): it is
+        normalised by one realisation's |R_total|^2, so when the net
+        displacement is short it is unbounded (real runs give -0.04 ... 1.30).
+        Use ``hop_fraction`` = D_hop/D_total from
+        :func:`mdwater.observables.ion_msd.jackknife_diffusion` instead.
+        """
         n2 = float(self.R_total @ self.R_total)
         return float((self.R_jump @ self.R_total) / n2) if n2 > 0 else 0.0
 

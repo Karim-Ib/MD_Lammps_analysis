@@ -28,19 +28,20 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
 from mdwater.observables.ion_msd import (
     block_msd_sem,
     jackknife_diffusion,
     load_decomposition,
 )
-from mdwater import plotting
+from mdwater.viz import plots as vplots
+from mdwater.viz.style import save_figure
 
 
 def aggregate(root: Path, out: Path, species: tuple[str, ...],
               fit_range: tuple[float, float],
-              fit_lag_ps: tuple[float, float] | None) -> dict:
+              fit_lag_ps: tuple[float, float] | None,
+              plot_style: str = "thesis") -> dict:
     out.mkdir(parents=True, exist_ok=True)
     summary: dict = {}
     for sp in species:
@@ -76,35 +77,18 @@ def aggregate(root: Path, out: Path, species: tuple[str, ...],
                    delimiter=",",
                    header="lag_ps,msd_tot,msd_veh,msd_hop,msd_cross,n_origins",
                    comments="", fmt="%.6g")
-        fig, ax = plotting.plot_msd_decomposition(
-            pooled, fit=jk, bands=bands,
-            title=f"{sp} MSD decomposition — {n_runs} run(s), error: {err_kind}")
-
-        # Mark where the curve stops being an ensemble. A run only contributes at
-        # lag tau if its ion-present segment is longer than tau, and the ions have
-        # different lifetimes -- so past the shortest lifetime the pooled curve is
-        # carried by fewer and fewer runs, and eventually by one. The count
-        # weighting handles that correctly, but a reader cannot see it, and the
-        # long-lag tail then looks like an ensemble result when it is one
-        # trajectory. Shade it.
+        # Where the curve stops being an ensemble: a run contributes at lag tau only if its
+        # ion-present segment is longer than tau, so past the shortest lifetime the pooled
+        # curve is carried by fewer runs, and past the second-longest by one. The count
+        # weighting handles that, but a reader cannot see it -- shade it.
         lifetimes = sorted(float(f.lag_times[np.max(np.flatnonzero(f.n > 1))])
                            for f in fulls if np.any(f.n > 1))
-        if n_runs >= 2 and lifetimes:
-            tau_all = lifetimes[0]     # beyond this, < n_runs contribute
-            tau_one = lifetimes[-2]    # beyond this, a single run carries the curve
-            xmax = ax.get_xlim()[1]
-            if tau_all < xmax:
-                ax.axvspan(tau_all, min(tau_one, xmax), color="grey", alpha=0.10,
-                           zorder=0)
-                ax.axvline(tau_all, ls=":", c="grey", lw=1.2,
-                           label=f"< {n_runs} runs contribute (τ > {tau_all:.0f} ps)")
-            if tau_one < xmax:
-                ax.axvspan(tau_one, xmax, color="tab:red", alpha=0.10, zorder=0)
-                ax.axvline(tau_one, ls=":", c="tab:red", lw=1.2,
-                           label=f"single run only (τ > {tau_one:.0f} ps)")
-            ax.legend(fontsize=7, ncol=2)
-        fig.savefig(out / f"ensemble_msd_decomp_{sp}.png", dpi=140, bbox_inches="tight")
-        plt.close(fig)
+        coverage = ((n_runs, lifetimes[0], lifetimes[-2])
+                    if n_runs >= 2 and len(lifetimes) >= 2 else None)
+        fig, _ = vplots.plot_msd_decomposition(
+            pooled, fit=jk, bands=bands, band_label=err_kind, run_coverage=coverage,
+            style=plot_style, title=f"{sp} MSD decomposition, {n_runs} run(s)")
+        save_figure(fig, out / f"ensemble_msd_decomp_{sp}.png", plot_style, close=True)
         summary_extra = {"ion_lifetimes_ps": [round(v, 3) for v in lifetimes],
                          "ensemble_valid_to_ps": round(lifetimes[0], 3) if lifetimes else None,
                          "single_run_beyond_ps": (round(lifetimes[-2], 3)
@@ -126,7 +110,8 @@ def aggregate(root: Path, out: Path, species: tuple[str, ...],
               f"D_tot={d['D_total']['value']:.4f}+/-{d['D_total']['error']:.4f} = "
               f"veh {d['D_vehicular']['value']:.4f}+/-{d['D_vehicular']['error']:.4f} + "
               f"hop {d['D_hop']['value']:.4f}+/-{d['D_hop']['error']:.4f} + "
-              f"cross {d['D_cross']['value']:.4f}+/-{d['D_cross']['error']:.4f} A^2/ps")
+              f"cross {d['D_cross']['value']:.4f}+/-{d['D_cross']['error']:.4f} A^2/ps; "
+              f"hop fraction D_hop/D_tot {d['hop_fraction']['value']:.3f}+/-{d['hop_fraction']['error']:.3f}")
     (out / "ensemble_summary.json").write_text(json.dumps(summary, indent=2))
     return summary
 
@@ -142,9 +127,11 @@ def main() -> None:
                    help="fit window as fraction of trajectory length (default 0.01 0.05)")
     p.add_argument("--fit-lag-ps", type=float, nargs=2, default=None,
                    help="explicit fit window in ps (overrides --fit-range)")
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     args = p.parse_args()
     fit_lag = tuple(args.fit_lag_ps) if args.fit_lag_ps else None
-    aggregate(args.root, args.out, tuple(args.species), tuple(args.fit_range), fit_lag)
+    aggregate(args.root, args.out, tuple(args.species), tuple(args.fit_range), fit_lag,
+              args.plot_style)
 
 
 if __name__ == "__main__":

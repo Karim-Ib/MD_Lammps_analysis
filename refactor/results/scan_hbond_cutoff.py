@@ -35,7 +35,9 @@ from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
 
 from mdwater import constants
 from mdwater.config import AtomTypes, HBondConfig
@@ -129,27 +131,16 @@ def scan(hdf5: Path, values: list[float], max_frames: int, stride: int,
     return rows
 
 
-def plot(rows: list[dict], out: Path) -> None:
-    c = [r["cutoff_ang"] for r in rows]
-    fig, ax = plt.subplots(1, 3, figsize=(13, 3.8))
-    ax[0].plot(c, [100 * r["wire_present_fraction"] for r in rows], "o-")
-    ax[0].set_ylabel("wire present (% of frames)")
-    ax[1].plot(c, [r["mean_wire_n_oxygen"] for r in rows], "o-")
-    ax[1].set_ylabel("mean oxygens in wire")
-    ax[2].plot(c, [r["mean_oh_cluster_bonds"] for r in rows], "o-", label="OH-")
-    ax[2].plot(c, [r["mean_h3o_cluster_bonds"] for r in rows], "s-", label="H3O+")
-    ax[2].set_ylabel("mean cluster bonds")
-    ax[2].legend()
-    for a in ax:
-        a.set_xlabel("O-O cutoff (A)")
-        a.grid(alpha=0.3)
-        a.axvline(constants.HBOND_OO_HOPREADY_ANGSTROM, ls=":", c="tab:red", lw=1)
-        a.axvline(constants.HBOND_OO_CUTOFF_ANGSTROM, ls=":", c="tab:blue", lw=1)
-    fig.suptitle("Wire statistics vs H-bond cutoff "
-                 "(red = hop-ready 2.85 A, blue = structural 3.5 A)")
-    fig.tight_layout()
-    fig.savefig(out / "hbond_cutoff_scan.png", dpi=150)
-    plt.close(fig)
+def plot(rows: list[dict], out: Path, plot_style: str = "thesis") -> None:
+    fig, _ = plots.plot_cutoff_scan(
+        [r["cutoff_ang"] for r in rows],
+        [100 * r["wire_present_fraction"] for r in rows],
+        [r["mean_wire_n_oxygen"] for r in rows],
+        [r["mean_oh_cluster_bonds"] for r in rows],
+        [r["mean_h3o_cluster_bonds"] for r in rows],
+        hop_ready=constants.HBOND_OO_HOPREADY_ANGSTROM,
+        structural=constants.HBOND_OO_CUTOFF_ANGSTROM, style=plot_style)
+    save_figure(fig, out / "hbond_cutoff_scan.png", plot_style, close=True)
 
 
 def main() -> None:
@@ -165,6 +156,7 @@ def main() -> None:
     p.add_argument("--hbond-network-depth", type=int, default=3)
     p.add_argument("--hydrogen-type", type=int, default=1)
     p.add_argument("--oxygen-type", type=int, default=2)
+    p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
 
     a.out.mkdir(parents=True, exist_ok=True)
@@ -175,7 +167,7 @@ def main() -> None:
         json.dumps({"source": str(a.hdf5), "wire_definition": WIRE_DEFINITION_DIRECTED,
                     "rows": rows}, indent=2),
         encoding="utf-8")
-    plot(rows, a.out)
+    plot(rows, a.out, a.plot_style)
     print(f"wrote {a.out/'hbond_cutoff_scan.json'} and .png")
 
 

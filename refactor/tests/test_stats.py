@@ -134,3 +134,27 @@ def test_blocking_curve_supports_per_bin_series():
 def test_blocking_curve_needs_enough_samples():
     with pytest.raises(ValueError):
         blocking_curve(np.zeros(3), max_blocks=8)
+
+
+def test_mechanism_fractions_sum_to_one_with_correlated_errors():
+    """F14: hop/veh/cross fractions of D_total sum to 1 in the point estimate
+    and in every leave-one-out sample (so the fraction errors are consistent)."""
+    idx, pos = _fake_ion(4000, 40, 3)
+    blocks = block_decomposition(idx, pos, np.array([1e5] * 3), 1.0, n_blocks=8)
+    jk = jackknife_diffusion(blocks, fit_lag_ps=(5.0, 40.0))
+    fr = [jk[k][0] for k in ("hop_fraction", "vehicular_fraction", "cross_fraction")]
+    assert sum(fr) == pytest.approx(1.0, abs=1e-9)
+    assert jk["hop_fraction"][0] == pytest.approx(jk["D_hop"][0] / jk["D_total"][0])
+    assert np.isfinite(jk["hop_fraction"][1]) and jk["hop_fraction"][1] > 0
+
+
+def test_hop_fraction_zero_without_hops():
+    """Hand-checkable: an ion that never changes identity has no hop channel."""
+    rng = np.random.default_rng(5)
+    T = 3000
+    idx = np.zeros(T, dtype=int)
+    pos = np.cumsum(rng.standard_normal((T, 3)) * 0.1, axis=0)
+    blocks = block_decomposition(idx, pos, np.array([1e5] * 3), 1.0, n_blocks=6)
+    jk = jackknife_diffusion(blocks, fit_lag_ps=(5.0, 40.0))
+    assert jk["hop_fraction"][0] == 0.0
+    assert jk["vehicular_fraction"][0] == pytest.approx(1.0)

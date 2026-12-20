@@ -56,6 +56,12 @@ HBOND_OO_HOPREADY_ANGSTROM: float = 2.85
 RDF_DEFAULT_NBINS: int = 200
 RDF_DEFAULT_START_ANGSTROM: float = 0.01
 
+# --- Van der Waals radii (Bondi, J. Phys. Chem. 68, 441 (1964)) -------------
+# Used only to size atoms in 3D renderings (one common scale factor), never in
+# an observable.
+VDW_RADIUS_O_ANGSTROM: float = 1.52
+VDW_RADIUS_H_ANGSTROM: float = 1.20
+
 # --- Legacy compatibility ---------------------------------------------------
 # Old code used 3.0 A as the O-O H-bond cutoff and 3.6 A in another entry
 # point; both are exposed for tests that pin against the pre-refactor result.

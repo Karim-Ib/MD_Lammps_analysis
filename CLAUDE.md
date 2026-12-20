@@ -20,7 +20,7 @@ Grotthuss hop/vehicular decomposition, H-bond wires. Thesis code: correctness > 
 - Production data (read-only): `Z:\cluster_runs\n_608\...`; outputs `refactor/results/outputs*/` (gitignored).
 
 ## Commands
-- Tests: `cd refactor && python -m pytest -q` (py3.9 venv; 181 pass at a819e85)
+- Tests: `cd refactor && python -m pytest -q` (py3.9 venv; 323 pass)
 - Index: `python docs/tools/gen_index.py` (`--check` drift report, `--quiet` for hooks)
 - Repro: `python docs/repro/F<n>_<slug>.py [--real]` from repo root
 - Pipeline: `python refactor/results/run_ensemble.py ...` (stages skip if output exists; `--force` redoes *all* stages incl. the 12 GB HDF5 conversion — after a fix, delete the affected stage outputs instead)

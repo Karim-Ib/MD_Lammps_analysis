@@ -1,4 +1,4 @@
-# mdwater — refactored MD analysis for water autoionization
+# mdwater — MD analysis for water autoionization
 
 A Python package for analysing LAMMPS molecular-dynamics trajectories of
 liquid water and its ionic species (OH⁻, H₃O⁺). Built for
@@ -6,9 +6,13 @@ neural-network-potential (n2p2 / HDNN) simulations of water autoionization
 and ion recombination via the Grotthuss mechanism, but usable for any
 orthorhombic LAMMPS water trajectory.
 
-This README describes every public entry point in the refactor. A separate
-audit (`AUDIT.md` in the parent directory, embedded in the git history) lists
-what changed relative to the legacy `src/` package.
+This README describes every public entry point of the package, the physics
+conventions it implements (§9) and the production pipeline under `results/` (§10).
+On-disk formats are specified in `../docs/ARCHITECTURE.md` §5.
+
+**New here?** Read §4 (units), run `notebooks/01_tutorial.ipynb`, then
+`notebooks/04_mechanism_and_pipeline.ipynb` (the thesis analysis: ion tracking,
+hop/vehicular decomposition, Grotthuss wires, the pipeline), then §10.
 
 ---
 
@@ -33,27 +37,27 @@ what changed relative to the legacy `src/` package.
    - 6.11 [`mdwater.water_box`](#611-mdwaterwater_box)
    - 6.12 [`mdwater.plotting`](#612-mdwaterplotting)
    - 6.13 [`mdwater.trajectory`](#613-mdwatertrajectory)
+   - 6.14 [`mdwater.stats`](#614-mdwaterstats)
 7. [Notebook tour](#7-notebook-tour)
 8. [Testing](#8-testing)
-9. [Physics fixes vs the legacy code](#9-physics-fixes-vs-the-legacy-code)
+9. [Physics conventions](#9-physics-conventions)
+10. [Production pipeline (`results/`)](#10-production-pipeline-results)
 
 ---
 
 ## 1. Overview
 
-The refactor is a strict superset of the legacy `src/tools/*.py` and
-`src/water_md_class.py` on physics, but reorganised into small focused
-modules and with every correctness bug from the audit fixed. Design goals:
+`mdwater` is organised as small, focused modules around a few design
+principles:
 
-- **Physics correctness first.** Circular-mean centre of mass, correct
+- **Physics correctness first.** Circular-mean centre of mass,
   Luzar–Chandler H-bond geometry, PBC-unwrapped MSD, minimum-image
-  distance everywhere. No hardcoded atom counts, atom-type IDs, or box
-  sizes.
+  distance with the per-frame box everywhere. No hardcoded atom counts,
+  atom-type IDs, or box sizes. Every average carries an error bar.
 - **Single source of truth.** One `pbc` module implements minimum image /
   wrap / unwrap / circular mean; every geometry, observable and ion
-  module calls into it. Five duplicate implementations in the legacy code
-  are gone.
-- **No god object.** The `Trajectory` façade holds only arrays and
+  module calls into it. Defaults live in `constants.py` / `config.py`.
+- **Thin trajectory container.** The `Trajectory` façade holds only arrays and
   configuration. All physics lives in `mdwater.observables`,
   `mdwater.ions`, `mdwater.geometry`. Every observable is a plain function
   that takes numpy arrays and returns a dataclass result.
@@ -124,11 +128,12 @@ ion_traj = trj.ion_trajectory()                          # all ions per frame
 recomb   = trj.recombination()                           # dwell-time based
 
 # --- Plotting ------------------------------------------------------------
-from mdwater import plotting
-plotting.plot_rdf([rdf_oo])
-plotting.plot_msd(msd, diffusion_coefficient=D)
-plotting.plot_hbond_network_3d(bonds, trj.oxygen_positions[100],
-                                box=trj.box_size[100])
+from mdwater.viz import plots
+from mdwater.viz.style import save_figure
+fig, ax = plots.plot_rdf([rdf_oo])                      # thesis preset by default
+fig, ax = plots.plot_msd(msd, diffusion_coefficient=D, style="slides")
+save_figure(fig, "msd.png", "thesis")                   # -> msd.pdf + msd.png
+# 3D: build a scene (mdwater.viz.scene) and render it (mdwater.viz.backends.pyvista), §6.12
 ```
 
 ---
@@ -188,8 +193,9 @@ refactor/
 │   │   ├── lammpstrj_stream.py  # streaming LAMMPS -> HDF5
 │   │   ├── hdf5_backend.py      # lazy/full HDF5 loader
 │   │   └── writers.py           # LAMMPS dump / data writers
+│   ├── stats.py            # block averages, blocking curve, jackknife
 │   ├── ions/
-│   │   ├── tracker.py           # per-frame ion identification
+│   │   ├── tracker.py           # ion identification + continuity tracking
 │   │   ├── recombination.py     # linear-scan + dwell-time detector
 │   │   └── displacement.py      # Grotthuss-style ion-pair seeding
 │   ├── observables/
@@ -197,16 +203,22 @@ refactor/
 │   │   ├── hbond.py             # Luzar–Chandler H-bond geometry
 │   │   ├── msd.py               # PBC-unwrapped MSD + Einstein D
 │   │   ├── rotational.py        # rotational MSD + P₁/P₂
-│   │   └── ion_distance.py      # minimum-image ion pair distance
+│   │   ├── ion_distance.py      # minimum-image ion pair distance
+│   │   ├── hbond_network.py     # ion H-bond network, Grotthuss wires, hops
+│   │   └── ion_msd.py           # vehicular/hop MSD decomposition + errors
 │   ├── water_box/
 │   │   └── generator.py    # random pure-water box + LAMMPS data writer
-│   ├── plotting.py         # (fig, ax)-returning plot helpers
+│   ├── plotting.py         # compatibility shim: re-exports the 2D figures
+│   ├── viz/                # style.py, plots.py (all 2D figures), scene.py (3D scene files), render_*.py, backends/pyvista.py
 │   └── trajectory.py       # the Trajectory façade
-├── tests/                  # pytest suite (76 tests, ~2s)
+├── results/                # production drivers (python -m results.<name>, §10)
+├── tests/                  # pytest suite (323 tests, ~30 s)
 └── notebooks/
-    ├── _build_notebooks.py             # programmatic notebook builder
-    ├── 01_tutorial.ipynb               # full end-to-end tour (85 cells)
-    └── 02_test_suite_walkthrough.ipynb # narrated regression suite (46 cells)
+    ├── _build_*.py                     # notebook generators (edit these, not the .ipynb)
+    ├── 01_tutorial.ipynb               # building blocks, synthetic + real data
+    ├── 02_test_suite_walkthrough.ipynb # narrated core checks
+    ├── 03_ensemble_evaluation.ipynb    # pooled n=608 results
+    └── 04_mechanism_and_pipeline.ipynb # ion transport mechanism + pipeline
 ```
 
 ---
@@ -219,10 +231,8 @@ uses `from __future__ import annotations` so it runs on Python 3.9+.
 
 ### 6.1 `mdwater.constants`
 
-Central bag of physical constants and default parameters. Everything
-elsewhere imports from here so magic numbers cannot drift between modules
-(the legacy code duplicated `M_H = 1.00784` in three places, one of them
-with a different value).
+Central set of physical constants and default parameters. Everything
+elsewhere imports from here, so a value is defined exactly once.
 
 **Fundamental constants (CODATA-2018 / SI-2019).**
 
@@ -262,7 +272,7 @@ with a different value).
 |---|---|---|
 | `HBOND_OO_CUTOFF_ANGSTROM` | `3.5` Å | Luzar–Chandler 1996 O-O cutoff |
 | `HBOND_MIN_ANGLE_DEG` | `150.0` degrees | Luzar–Chandler D-H⋯A minimum |
-| `LEGACY_HBOND_OO_CUTOFF_ANGSTROM` | `3.0` Å | for tests pinning against pre-refactor output |
+| `LEGACY_HBOND_OO_CUTOFF_ANGSTROM` | `3.0` Å | tighter alternative O-O cutoff (not used by the analysis) |
 | `RDF_DEFAULT_NBINS` | `200` | |
 | `RDF_DEFAULT_START_ANGSTROM` | `0.01` | RDF bin start |
 
@@ -304,8 +314,8 @@ library raises.
 
 ### 6.3 `mdwater.logging_utils`
 
-Replaces the legacy pattern of unconditional `print` calls (which fired
-even in `verbosity="silent"`).
+Package logging, honouring the `Verbosity` setting (nothing is printed
+in `verbosity="silent"`).
 
 - `get_logger(name: str | None = None) -> logging.Logger`
   Returns the package logger, or a submodule child if `name` is provided.
@@ -339,8 +349,8 @@ class AtomTypes:
 Maps species roles to LAMMPS atom-type IDs. Raises `ConfigError` if the
 two IDs collide.
 
-*Legacy relation.* Removes the `type == 1 → H`, `type == 2 → O` hardcodes
-scattered through the legacy sources.
+Every module takes atom types from here, so trajectories from other force
+fields work by passing a different `AtomTypes`.
 
 #### `HBondConfig`
 
@@ -354,9 +364,9 @@ class HBondConfig:
 
 Validation: cutoff must be positive; angle must lie in `[0, 180]`.
 
-*Legacy relation.* Consolidates the two divergent defaults (`check_hbond`
-used 3.0 Å, `get_hydrogen_bonds` used 3.6 Å) into a single documented
-value.
+The production pipeline uses a tighter 2.85 Å O–O cutoff
+(`HBOND_OO_HOPREADY_ANGSTROM`) for proton-transfer-ready bonds; wire
+statistics depend strongly on this choice (`results/scan_hbond_cutoff.py`).
 
 #### `RDFConfig`
 
@@ -463,8 +473,8 @@ never checked for triclinic tilt here — that's the parser's job.
   r_unwrapped_t = r_t - shift_t
   ```
 
-  Required before differencing to compute MSD; skipping this step made
-  the legacy `get_MSD` spike whenever any atom crossed a box face.
+  Required before differencing to compute an MSD: otherwise every crossing
+  of a box face would add a spurious jump of one box length.
 
   `box` may be `(3,)` (constant box) or `(T, 3)` (NPT with per-frame
   box).
@@ -524,10 +534,8 @@ row-set of hydrogens (and oxygens); a mismatch raises
 `InconsistentTrajectoryError`. The check catches parser bugs where atom
 rows drift across frames without the load-time id sort catching it.
 
-*Legacy relation.* The legacy `get_split_species` materialised an
-`(T × nH × 5)` copy on top of the trajectory and cast to a Python list of
-views (~10 GB for a 10⁵-frame, 2560-H trajectory). The refactor keeps
-just the 3D array — memory footprint is unchanged from `self.atoms`.
+The split returns array views, so it adds no memory on top of the
+trajectory itself.
 
 ---
 
@@ -539,10 +547,8 @@ vectorised, has an explicit `box` argument, and delegates PBC handling to
 
 #### 6.7.1 `mdwater.geometry.com`
 
-Mass-weighted centre of mass under PBC. Both variants share
-`pbc.circular_mean` internally — the legacy code had two divergent
-implementations (`get_com` correct, `get_com_dynamic` had a `=-` typo and
-did not use the circular trick).
+Mass-weighted centre of mass under PBC. Both variants use
+`pbc.circular_mean`, so molecules straddling a box face are handled exactly.
 
 - `com_water(hydrogen_scaled, oxygen_scaled) -> com`
 
@@ -589,7 +595,7 @@ did not use the circular trick).
   φ = arccos(clip(p · q, -1, 1)) · (p × q) / |p × q|
   ```
 
-  With numerical guards the legacy code missed:
+  With numerical guards:
   - `arccos` domain clipped to `[-1, 1]` (no NaN on floating overshoot).
   - `|p × q| < 1e-12` short-circuits to zero (no NaN when the vectors
     coincide).
@@ -622,9 +628,8 @@ Sensible KDTree defaults.
 
   Constructs `scipy.spatial.cKDTree` with `boxsize=box` for PBC-aware
   neighbour queries. Applies `clip_for_ckdtree` before construction so
-  positions land strictly inside `[0, L)`. Default `leafsize=16` — a
-  balanced value; the legacy code passed `leafsize=N` (the atom count)
-  which degenerates the tree to a single leaf (i.e. linear scan).
+  positions land strictly inside `[0, L)`. Default `leafsize=16` keeps
+  queries logarithmic.
 
 - `nearest_species(source, target, box, leafsize=16) -> (distances, indices)`
 
@@ -665,8 +670,7 @@ LAMMPS `data` file (single-frame configuration + box).
   y, z), and the optional triclinic tilt line `"<xy> <xz> <yz> xy xz yz"`.
   If any tilt is non-zero, raises `TriclinicNotSupportedError`.
 
-  *Legacy relation.* Fixes the hardcoded `n_atoms = 1824` in the legacy
-  parser (which overrode the value read from the file).
+  The atom count is always taken from the file header.
 
 #### 6.8.2 `mdwater.io.lammpstrj`
 
@@ -830,9 +834,6 @@ Simple, deduplicated writers.
   Writes a single-frame LAMMPS `data` file with `atom_style atomic`.
   `atom_type_masses` is a sequence of masses indexed by type (1-based).
 
-  The legacy `write_lammpstrj` had its body duplicated across the
-  `_dir is None` and `_dir given` branches, which had drifted; this is
-  the single deduplicated implementation.
 
 ---
 
@@ -968,11 +969,9 @@ Luzar–Chandler geometric H-bond criterion, correctly implemented.
   Returns a list of `HBond` records. Bonds are reported once from the
   donor side.
 
-  **Legacy relation.** The legacy `check_hbond` built `r_ha = H - OA`
-  (points *away from* acceptor) so linear geometries gave `cos θ = +1`,
-  θ = 0°, and the `θ ≥ 150` threshold rejected *every* linear H-bond.
-  It also confused local-vs-global indices of the bonding hydrogen. Both
-  bugs are fixed here.
+  Angle convention: both vectors point *from* the hydrogen (H→D and H→A),
+  so a perfectly linear D–H⋯A bond has θ = 180°, and the bonding hydrogen
+  is reported by its global index.
 
 - `build_hbond_wire(seed_oxygen: int, bonds: Sequence[HBond], max_depth: int = 8) -> list[list[int]]`
 
@@ -1004,9 +1003,8 @@ Mean squared displacement + Einstein-relation diffusion.
   ```
 
   The trajectory is **unwrapped across PBC first** so a molecule crossing
-  a box face does not produce a spurious L²-sized displacement. The
-  legacy `get_MSD` differenced wrapped coords in scaled units and produced
-  a dimensionless MSD; here everything is Angstrom in, Å² out.
+  a box face does not produce a spurious L²-sized displacement. Angstrom
+  in, Å² out.
 
 - `translational_diffusion(msd: MSDResult, config: MSDConfig | None = None) -> D`
 
@@ -1019,9 +1017,6 @@ Mean squared displacement + Einstein-relation diffusion.
 
   `lo`, `hi` are `int(lo_frac · T)`, `int(hi_frac · T)` from
   `MSDConfig.fit_range`. In 3D, slope = 6·D. Returns D in Å²/ps.
-
-  The legacy fitter called `scipy.ndimage.median` (a 2D image filter)
-  as if it were `np.median`; that is fixed here.
 
 #### 6.9.4 `mdwater.observables.rotational`
 
@@ -1068,7 +1063,121 @@ water dipole (polarization) vector.
 
 - `ion_pair_distance(oh_positions: (T, 3), h3o_positions: (T, 3), box: (3,) or (T, 3)) -> (T,)`
 
-  Minimum-image OH⁻ to H₃O⁺ distance per frame. Returns Å.
+  Minimum-image OH⁻ to H₃O⁺ distance per frame. Returns Å. Under NPT pass the
+  per-frame box `(T, 3)` — a single box mis-images pairs near a face.
+
+#### 6.9.6 `mdwater.observables.hbond_network`
+
+Ion-centric H-bond graph, Grotthuss wires and proton hopping. All functions
+take a list of `HBond` (from `find_hydrogen_bonds`) or index/position arrays.
+
+- `ion_hbond_network(bonds, ion_o_idx, max_depth=None) -> IonNetwork` — BFS
+  cluster reachable from the ion (depth-limited: the full H-bond graph
+  percolates). `IonNetwork.n_bonds`, `.n_oxygens`, `.edges`.
+- `connecting_wire(bonds, source_o, target_o, directed=True) -> list[int] | None`
+  — shortest **directed** donor→acceptor path, oxygen indices from source to
+  target. Call it as `connecting_wire(bonds, h3o_idx, oh_idx)`: a proton relay
+  needs every link to point from H₃O⁺ towards OH⁻. `directed=False` returns
+  the undirected shortest path, for comparison. Constants
+  `WIRE_DEFINITION_DIRECTED/UNDIRECTED` are written into outputs as provenance.
+- `build_adjacency(bonds, directed=False)` — the graph the BFS walks.
+- `wire_bond_distances(wire, O, box)` / `wire_oo_distance(...)` — per-link /
+  mean O–O distance along a wire (compression measure).
+- `wire_lifetimes(has_wire, frames=None, stride=1) -> (mean, lifetimes)` — length
+  of each contiguous wire episode. Pass the sampled `frames` and `stride` so a
+  gap in the sampled series ends an episode and lengths come out in frames.
+- `last_wire_episode(has_wire, gap_merge=50, pad=100, end_limit=None)` — the
+  final wire episode before recombination, `[start, end)`.
+- `committed_identity(idx, min_residence=1)` / `committed_identity_flags(...)` —
+  **de-rattling**: a new pivot oxygen is accepted only after it has held the ion
+  for `min_residence` consecutive frames (default 20 = 10 fs in the pipeline);
+  shorter visits are rattling, not hops.
+- `hop_step_labels(committed, raw) -> bool (T,)` — **retro labelling**: every step `i-1→i` is booked once, as hop or vehicular. Steps of
+  an excursion away from the committed pivot are hop if the excursion ends in a
+  commit, vehicular if it returns to the pivot (or is still open at the end).
+  Hence `r_hop + r_veh` is exactly the raw path.
+- `proton_jump_analysis(idx, pos, box, min_residence=1) -> ProtonJumpResult` —
+  per-run hop statistics: `n_jumps`, `jump_frames`, `jump_displacements`,
+  `mean_jump_distance`, `R_total`, `R_jump`, `R_vehicular`, `jump_rate_per_frame`.
+  `jump_contribution` (projection of `R_jump` on `R_total`) is a **diagnostic**
+  that is ill-conditioned for short net displacement; for the mechanism use
+  `hop_fraction` from `ion_msd.jackknife_diffusion`.
+- `transition_state_structure(bonds, ion_o_idx, hydrogen_to_oxygen)` — first
+  H-bond shell and protons around the ion, for figures/animations.
+
+#### 6.9.7 `mdwater.observables.ion_msd`
+
+Exact decomposition of the ion MSD into vehicular and Grotthuss parts:
+
+```
+r_tot(t) = r_veh(t) + r_hop(t)          (retro labels, per step, in place)
+MSD_tot  = MSD_veh + MSD_hop + 2 C_cross
+D_total  = D_veh + D_hop + D_cross      (Einstein slopes / 2d; linear in MSD)
+```
+
+`D_cross` (negative in water: hops and drift anti-correlate) is part of the
+answer, not noise. `D_total` is **independent of `min_residence`** (tested
+exactly); only the split between channels depends on it.
+
+- `ion_msd_decomposition(idx, pos, box, timestep_ps, min_residence=1, dimension=3, species="ion") -> IonMSDAccumulator`
+  — FFT MSD sums per contiguous ion-present segment (gaps are never bridged).
+  `box` may be `(3,)` or per-frame `(T, 3)`.
+- `IonMSDAccumulator` — additive: `acc_a + acc_b` pools runs/blocks
+  count-weighted per lag. Properties `lag_times, msd_tot, msd_veh, msd_hop,
+  msd_cross, n`; `fit_diffusion(fit_lag_ps=(lo, hi))` returns D_total/D_vehicular/
+  D_hop/D_cross in Å²/ps; `save/load`.
+- `block_decomposition(..., n_blocks=8)` — independent per-block accumulators
+  for a within-run error (mildly correlated; prefer across-run errors).
+- `jackknife_diffusion(samples, fit_lag_ps=None, point=None) -> dict` —
+  `{key: (value, error)}` for `D_total, D_vehicular, D_hop, D_cross` and the
+  mechanism fractions `hop_fraction, vehicular_fraction, cross_fraction`
+  (= D_x / D_total, sum to 1, jackknifed jointly). The fit window is fixed
+  once in absolute ps from `point` and reused for every leave-one-out sample.
+- `block_msd_sem(blocks)` — per-lag error bands for plots.
+- `save_decomposition / load_decomposition` — `msd_decomp_*.npz` (full + blocks).
+- `HOP_LABELLING = "retro"` — written to outputs as provenance.
+
+#### `recombination_approach` — who closes the gap before recombination
+
+From the tracked ion series only (arrays in, dataclasses out):
+
+- `closure_split(h3o_index, h3o_pos, oh_index, oh_pos, box, start, stop, min_residence) -> ClosureSplit`
+  — d(t) − d(t0) over a window split into H3O+ hop / H3O+ vehicular / OH- hop / OH- vehicular.
+  Per step both ions move; each ion's share is the two-player Shapley value (mean of "moves
+  first" and "moves second"), so the channels sum to Δd exactly and a still ion gets exactly 0.
+  Hop vs vehicular from the retro labels of the whole series (`step_hop_labels`). Also the
+  ions' displacements projected on the initial H3O+→OH- axis (`x_h3o`, `x_oh`) and the
+  excursion masks (raw pivot off the committed one).
+- `hop_events(ion_index, ion_pos, partner_pos, box, min_residence, species) -> HopEvents` —
+  every committed hop with the ion distance before it and after the ion's own relocation
+  (partner fixed), its length, and `tail_committed` (accepted on the shortened window at the
+  series end: in a trace cut at recombination, the final transfer itself).
+- `isotropic_toward_probability(l, d)` = (1 − l/2d)/2: chance that an isotropic hop of length
+  l lands closer to a partner at distance d (exact while d + l < L/2).
+
+Committed hops need `min_residence` frames (10 fs by default), so the final proton transfer of
+a wire is not resolved by these observables; see `results/recombination_direction.py`.
+
+#### `proton_transfer` — order of the proton flips in a frozen wire
+
+No ion labels: a directed wire O_0 (H3O+) … O_n (OH-) with bridging protons H_1 … H_n is
+frozen at a reference frame and only distances between those atoms are used.
+
+- `link_delta(o_pos, h_pos, box, oxygens, protons)` — δ_k = d(O_{k−1}–H_k) − d(O_k–H_k), (T, n);
+  < 0 on the donor, 0 shared, > 0 transferred.
+- `flip_times(delta, t, delta0, hold, initial_state=None) -> FlipTimes` — committed flips per
+  link: beyond ±delta0 and held for `hold` frames; time = interpolated zero crossing just
+  before. `tau` = last flip to the acceptor if the link ends there.
+- `charge_ladder(owner, oxygens) -> ChargeLadder` — n_H − 2 per wire oxygen from nearest-O
+  ownership; `leaked` where the set's total charge is not 0 (a proton left the set).
+- `classify_order(tau, concerted) -> TransferOrder` — forward (H3O+ end first), backward
+  (OH- end first), mixed, single, incomplete; `concerted` if the final flips span less than
+  `concerted`; intermediate lifetimes.
+- `clean_reference_wire(h_pos, o_pos, h_owner, box, h3o, oh, config, delta0)` — the frame's
+  directed wire and bridging protons if every proton is on its donor (δ < −delta0), else None.
+- `first_flip(ft)`, `first_link_position(link, n)`, `uniform_first_link_null(n_links)` — the
+  earliest committed flip, its position (H3O+ end / middle / OH- end) and the expected
+  fractions if every link were equally likely to go first.
 
 ---
 
@@ -1093,9 +1202,21 @@ seeding.
   per_frame  : list[IonFrame]
 
   @property has_any_ion : (T,) bool — True where any ion exists
-  first_oh()  -> (T,) int64   index of first OH⁻ per frame, or -1
-  first_h3o() -> (T,) int64   index of first H₃O⁺ per frame, or -1
+  first_oh()  -> (T,) int64   lowest-index OH⁻ per frame, or -1  (DIAGNOSTIC ONLY)
+  first_h3o() -> (T,) int64   lowest-index H₃O⁺ per frame, or -1 (DIAGNOSTIC ONLY)
+  track_continuous(oxygen_positions, box, max_hop_ang=3.5, species="h3o",
+                   seed_position=None) -> (idx (T,), pos (T, 3))
   ```
+
+  **Use `track_continuous` for anything time-differenced** (MSD, hops,
+  ion distance). `first_*` picks the lowest array index, so when a transient
+  extra ion appears the "ion" teleports across the box. `track_continuous`
+  follows one ion: each frame it takes the candidate nearest (minimum image,
+  per-frame box) to the previous frame's position, and accepts it only within
+  `max_hop_ang` (one O–O shell, 3.5 Å); otherwise the frame is a gap (`-1`,
+  NaN position) rather than a jump. `seed_position` carries the track across
+  chunk boundaries (`run_full_analysis` passes the last tracked position of the
+  previous chunk), so chunking cannot break continuity.
 
 - `assign_hydrogen_to_oxygen(hydrogen_pos, oxygen_pos, box) -> (nH,)`
 
@@ -1114,8 +1235,8 @@ seeding.
   H₃O⁺  if coord == 3
   ```
 
-  Returns *all* matching indices (the legacy tracker only kept the
-  first). Coordination thresholds are configurable via
+  Returns *all* matching indices, so transient extra ions during a proton
+  transfer are kept. Coordination thresholds are configurable via
   `RecombinationConfig.ho_coord_*`.
 
 - `track_ions(hydrogen_series: (T, nH, 3), oxygen_series: (T, nO, 3), box_series: (T, 3), config: RecombinationConfig | None = None) -> IonTrajectory`
@@ -1145,11 +1266,9 @@ seeding.
   there and `frame=0` is returned when the counter first crosses the
   threshold.
 
-  *Legacy relation.* The legacy `get_recombination_time_binary` did a
-  bisection assuming monotone "ions → no ions" transition. Grotthuss
-  shuttling routinely produces transient reformation events, so the
-  binary search returned an arbitrary flip index; the dwell filter
-  eliminates that failure mode.
+  The dwell requirement matters because proton shuttling produces many
+  transient ion-free frames before the ions are really gone; a single
+  ion-free frame is not a recombination.
 
 #### 6.10.3 `mdwater.ions.displacement`
 
@@ -1275,9 +1394,8 @@ Private helpers `_resolve_box`, `_clip_into_box`, `_generate_grid_positions`,
 `water_box` alone builds *pure* water. To produce MD starting configurations
 for an autoionization study you need one OH⁻ / H₃O⁺ pair per box — a
 **net-neutral** system (total charge 0), which is what the `n_608` "neutral"
-runs actually are. The driver `results/generate_ion_inputs_n608.py` chains the
-three building blocks that were previously only wired together inline in the
-tutorial notebook:
+runs actually are. The driver `results/generate_ion_inputs_n608.py` chains three
+building blocks:
 
 ```
 generate_water_box(...)                    # neutral 608-water box (ambient ρ)
@@ -1318,149 +1436,187 @@ runs where bonding is dynamic.
 
 ---
 
-### 6.12 `mdwater.plotting`
+### 6.12 `mdwater.viz` and `mdwater.plotting`
 
-Presentation layer. Every function:
+Presentation layer (design: `docs/VIZ_SPEC.md`). `mdwater.viz.plots` holds every 2D
+figure; `mdwater.viz.style` holds the presets, colours and the save helper;
+`mdwater.plotting` re-exports the 2D functions (so `from mdwater import plotting` keeps
+working). 3D pictures come from scenes (below). matplotlib is a soft
+dependency (`pip install mdwater[plot]`); `import mdwater` and `import mdwater.viz.style`
+do not import it.
 
-- returns `(fig, ax)` (or a `FuncAnimation` for animations), so callers
-  save / style / close as they wish;
-- takes plain numpy arrays or result dataclasses — never a `Trajectory`;
-- has no `plt.show()` inside (blocks in scripts, useless in notebooks);
-- has no printing, no logging, no side effects other than figure
-  construction.
+#### Styles (`mdwater.viz.style`)
 
-Because plotting is a soft dependency, `matplotlib` is not required at
-package install; install `mdwater[plot]` to enable this module.
+| preset | width | label / tick / legend | font | titles | output |
+|---|---|---|---|---|---|
+| `"thesis"` (default) | 6.5 in (165 mm) | 10 / 9 / 9 pt | Computer Modern (matplotlib's `cmr10` + `cm` mathtext) | off | PDF + PNG at 300 dpi |
+| `"slides"` | 10 in | 18 / 16 / 16 pt | sans-serif | on | PNG at 200 dpi |
 
-#### Smoothing helper
+- `PlotStyle` (frozen dataclass): `width_in`, `aspect`, font sizes, `font`, `titles`,
+  `formats`, `dpi`, `line_width`; `.size(width_fraction, aspect)` gives a figsize.
+  Derive variants with `dataclasses.replace(THESIS, width_in=4.8)`.
+- `style_context(style)`: a `matplotlib.rc_context`; global `rcParams` are restored on
+  exit. Every plot function draws inside it.
+- `save_figure(fig, path, style, close=False) -> [paths]`: writes every format of the
+  style; `x.png` with the thesis preset gives `x.pdf` and `x.png`.
+- `COLORS`: Okabe-Ito based, colour-blind safe. Reserved, same meaning in every figure:
+  H₃O⁺ vermilion `#D55E00`, OH⁻ blue `#0072B2`, wire purple `#CC79A7`, transferring
+  proton orange-gold `#E69F00`. Mechanism split: total black, vehicular sky blue, hop
+  bluish green, cross grey. `CYCLE` (unnamed series such as wire links) never uses a
+  reserved hue.
+- Label strings are ASCII + mathtext (`H3O`, `OH`, `ANG`, `ANG2`, `D_UNIT`, `pm(v, e)`),
+  so they render without missing glyphs in both fonts.
 
-- `hull_moving_average(x: (T,), window: int) -> (T,)`
+#### Common behaviour of every function in `mdwater.viz.plots`
 
-  Hull moving average smoothing (Alan Hull, 2005):
+- Inputs are arrays or result dataclasses, never a `Trajectory`, never a file.
+  Returns `(fig, ax)`, or `(fig, axes)` for multi-panel figures.
+- Keyword options: `style`, `figsize`, `ax` (single-panel functions) and `title`,
+  `legend_loc` (any matplotlib location, `"outside"`, `"none"`), `xlabel`, `ylabel`,
+  `xlim`, `ylim`, `xscale`, `yscale`. An unknown option raises `TypeError`.
+- Titles are drawn only when the style has `titles=True`; numbers such as a fitted D
+  are always in the legend or a text box. Multi-panel figures get `(a)`, `(b)`, … labels.
+- Error bands are drawn whenever an uncertainty is passed; the legend names it
+  (block SEM, jackknife over runs/events).
 
-  ```
-  HMA(n) = WMA( 2·WMA(x, n/2) - WMA(x, n), sqrt(n) )
-  ```
+#### Smoothing
 
-  Where WMA is the linear-weighted moving average with weights
-  `1, 2, ..., n`. NaN-padded at the start so lengths line up; the first
-  `~n/2 + sqrt(n)` outputs are NaN and can be masked cleanly.
-  Implementation uses `np.convolve` (vectorised) — the legacy code used
-  `pd.DataFrame.rolling.apply` with a Python function which was orders
-  of magnitude slower.
+- `hull_moving_average(x: (T,), window: int) -> (T,)` — Hull (2005):
+  `HMA(n) = WMA(2·WMA(x, n/2) − WMA(x, n), √n)` with linear weights `1..n`.
+  The first `(window − 1) + (round(√window) − 1)` outputs are NaN (incomplete input);
+  every other output is exact (a constant stays that constant; a line comes out shifted
+  by a fixed lag). It uses past points only, so it lags the data, and its negative
+  weights can overshoot a step.
 
-Private helper `_wma(x, window)` shared internally.
+#### Observable figures
 
-#### 1D observable plots
+| function | draws |
+|---|---|
+| `plot_rdf(results, *, labels=None, sems=None, sem_label="block SEM")` | one or several g(r) with optional bands; colour by pair (O-O black, O around OH⁻ blue, O around H₃O⁺ vermilion) |
+| `plot_rdf_grid(results, *, ncols=3, labels=None)` | one panel per g(r); items need `.r`, `.gr`, `.pair_type` |
+| `plot_msd(result, *, diffusion_coefficient=None, diffusion_error=None, dimension=3, fit_range=None, loglog=False, sem=None)` | MSD with optional `2dDt` line, shaded fit range, log-log view, SEM band |
+| `plot_rotational_msd(t, msd, *, d_rot=None)` | rotational MSD with optional `4D_r t` |
+| `plot_orientation_correlation(t, *, c1=None, c2=None)` | C₁ and/or C₂ |
+| `plot_ion_distance(distance, *, time=None, recombination_frame=None)` | ion separation with optional recombination marker |
+| `plot_ion_speed(oh_speed, h3o_speed, *, dt_ps=1.0)` | ion speeds |
+| `plot_ion_counts(t, n_oh, n_h3o, *, recombination_time=None, max_points=20000)` | instantaneous ion counts, down-sampled to ≤ `max_points` |
+| `plot_ion_pair_distance(t, distance)` | separation for the frames where both ions exist |
+| `plot_hbond_count_timeseries(counts, *, frame_indices=None, n_water=None, smooth_window=None)` | H-bonds per frame or participation `2·N_HB/N_water`, optional Hull MA |
+| `plot_hbond_ratio(oh_counts, h3o_counts, n_water, *, smooth_window=None)` | ion H-bond counts / N_water |
+| `plot_ion_cluster_size(t, oh_bonds, h3o_bonds, *, smooth_window, depth, recombination_x=None)` | H-bonds within `depth` of each ion, raw and Hull MA |
+| `plot_wire_length_histogram(wire_lengths, *, bins=10)` | wire-length histogram |
+| `plot_wire_length_timeseries(n_oxygens, *, time=None, recombination_x=None, smooth_window=None)` | oxygens in the directed wire, wire frames shaded |
+| `plot_wire_oo_distance(oo_distance, *, time=None, recombination_x=None)` | mean O-O along the wire (NaN = no wire, gaps) |
+| `plot_cutoff_scan(cutoff, wire_percent, mean_wire_oxygens, oh_bonds, h3o_bonds, *, hop_ready, structural)` | wire statistics vs H-bond cutoff |
+| `plot_proton_jump_summary(result, *, timestep_ps=1.0)` | cumulative committed hops; hop / vehicular / net vector magnitudes of one realisation |
+| `plot_msd_decomposition(acc, *, fit=None, bands=None, band_label="block SEM", max_lag_fraction=0.5, run_coverage=None)` | total / vehicular / hop / 2×cross and their sum; D values in a text box; `run_coverage=(n_runs, tau_all, tau_one)` shades lags carried by fewer runs or one run |
+| `plot_min_residence_scan(threshold_fs, species)` | D components and surviving hops vs the de-rattle threshold |
 
-- `plot_rdf(result: RDFResult | Sequence[RDFResult], *, labels: Sequence[str] | None = None, ax: Axes | None = None, figsize: (float, float) = (7, 4), title: str | None = None) -> (fig, ax)`
+#### Ensemble and pre-recombination figures
 
-  Plot one or several RDFs on shared axes. Draws a horizontal reference
-  line at g(r) = 1. Legend labels default to `RDFResult.pair_type`.
+| function | draws |
+|---|---|
+| `plot_ensemble_rdf(panels)` | ensemble g(r) per pair type, runs behind, jackknife band, first-peak position in the legend |
+| `plot_ensemble_msd(t, msd, err, *, runs=(), d_value=None, d_error=None)` | ensemble oxygen MSD with `6Dt`; local log-log slope |
+| `plot_recombination_survival(t, survival, names, times, *, n_recombined, n_runs, n_censored)` | Kaplan–Meier S(t); per-run times, censored runs marked |
+| `plot_compression_ensemble(t, t2, residuals, r_mean, r_err, p_mean, p_err, d_mean, d_err, *, window_fs)` | length-controlled wire O-O residual per event and mean (> 2σ stretch shaded); P(wire); ion separation |
+| `plot_link_resolved_pooled(t, pooled, *, approach_ps, n_events)` | least / mean / most compressed link residual; fraction of compressed links; link count |
+| `plot_link_resolved_by_length(t, panels, *, approach_ps, n_events)` | per wire length: longest / mean / shortest link and their spread |
+| `plot_wire_compression_run(tau_fs, n_oxygens, links, oo_mean, ion_distance, lengths, episode_min, terminal, *, hbond_cutoff)` | one run: per-link O-O, wire length, ion separation, residual per wire episode |
+| `plot_proton_position(t, curves, delta, *, reference, approach_ps, n_events)` | covalent O-H and H…O, O…O, asymmetry δ, literature reference lines |
+| `plot_approach_spacetime(panels, *, timestep_ps, recombination_frames)` | per recombining run: both ions projected on the initial H3O+→OH- axis; Δd split into H3O+/OH- × hop/vehicular (sums to the total); rattles held, final event shaded |
+| `plot_first_flip_position(observed, null, commit, *, n_episodes, n_runs, final=None)` | which link of a transient wire flips first vs the uniform null (final transfers overlaid); probability that an attempt at each end commits |
+| `plot_final_transfer(events, *, delta0, ncols=2)` | per event: proton coordinate δ_k(t) per link of the frozen wire with final flip times, and the charge ladder (n_H − 2 per wire oxygen) |
+| `plot_hop_activity_vs_distance(centres, rate, toward, null, *, counts, n_runs, min_count=5)` | committed hop rate per ion vs ion distance; fraction of hops toward the partner vs the isotropic null; hop counts per bin |
 
-- `plot_rdf_grid(results: Sequence[RDFResult], *, ncols: int = 3, labels: Sequence[str] | None = None, figsize: (float, float) | None = None, suptitle: str | None = None) -> (fig, axes)`
+`mdwater.plotting.plot_rdf_grid_from_directory(directory, *, ncols=3, suffix="_RDF_averaged.csv")`
+reads RDF CSVs (two rows g(r), r or two columns r, g(r)) and draws them with `plot_rdf_grid`.
 
-  One panel per RDF arranged in an `ncols` × `⌈N/ncols⌉` grid. Excess
-  axes are removed.
+#### 3D pictures
 
-- `plot_msd(result: MSDResult, *, diffusion_coefficient: float | None = None, dimension: int = 3, ax: Axes | None = None, figsize: (float, float) = (7, 4), title: str | None = None) -> (fig, ax)`
-
-  Plot MSD(t) with an optional dashed `2·d·D·t` reference line.
-
-- `plot_rotational_msd(t, msd, *, d_rot: float | None = None, ax, figsize=(7, 4), title=None) -> (fig, ax)`
-
-  Plot rotational MSD in rad² with an optional `4·D_r·t` reference line.
-
-- `plot_orientation_correlation(t, *, c1=None, c2=None, ax, figsize=(7, 4)) -> (fig, ax)`
-
-  Plot P₁(t) and/or P₂(t) reorientation correlation functions with a
-  reference line at zero. At least one of `c1`, `c2` must be provided.
-
-- `plot_ion_distance(distance: (T,), *, time: (T,) | None = None, recombination_frame: int | None = None, ax, figsize=(7, 4)) -> (fig, ax)`
-
-  Ion-ion distance timeseries. If `recombination_frame` is given, a
-  dashed vertical line marks it.
-
-- `plot_ion_speed(oh_speed: (K1,), h3o_speed: (K2,), *, dt_ps: float = 1.0, ax, figsize=(7, 4)) -> (fig, ax)`
-
-  Two-series speed plot for OH⁻ and H₃O⁺.
-
-- `plot_hbond_count_timeseries(counts: (F,), *, frame_indices: (F,) | None = None, n_water: int | None = None, smooth_window: int | None = None, ax, figsize=(7, 4)) -> (fig, ax)`
-
-  H-bond count per frame. If `n_water` is provided, the y-axis is
-  normalised to "participation per water": `2 · counts / n_water`
-  (each bond is shared between two waters). Optional HMA overlay.
-
-- `plot_hbond_ratio(oh_counts, h3o_counts, n_water, *, smooth_window: int | None = None, figsize=(7, 4)) -> (fig, ax)`
-
-  Two-series `counts / n_water` plot with optional HMA overlay of both.
-  Legacy-compatible for figures reproduced from the pre-refactor code.
-
-- `plot_wire_length_histogram(wire_lengths: (K,), *, bins: int = 10, ax, figsize=(6, 4)) -> (fig, ax)`
-
-  Histogram of H-bond wire lengths (integer edge counts).
-
-#### 3D structural plots
-
-- `plot_hbond_network_3d(bonds: Sequence[HBond], oxygen_positions: (N, 3), *, highlight: Sequence[int] | None = None, box: (3,) | None = None, figsize=(7, 6), title=None) -> (fig, ax)`
-
-  3D visualisation of a single frame's H-bond graph. Each bond is drawn
-  as a straight line between donor and acceptor oxygens. If `box` is
-  given, positions are wrapped into `[0, L)` first for a compact figure.
-  Highlighted oxygen indices (e.g. an ion) get large red markers.
-
-- `plot_hbond_wire_3d(wire: Sequence[int], oxygen_positions: (N, 3), *, box: (3,) | None = None, ax=None, figsize=(7, 6), title=None) -> (fig, ax)`
-
-  A single Grotthuss-style wire. Endpoints coloured red (seed) and blue
-  (target); intermediate oxygens magenta.
-
-- `plot_oxygen_positions_3d(positions: (N, 3), *, color: (N,) | None = None, figsize=(7, 6), title=None) -> (fig, ax)`
-
-  3D scatter of oxygens with optional colour vector (e.g. distance from
-  centroid). Colorbar added when `color` is provided.
-
-#### Animation
-
-- `animate_hbond_network_3d(bonds_per_frame: Sequence[Sequence[HBond]], oxygen_positions: (T, N, 3), *, box: (3,) | None = None, highlight_per_frame: Sequence[Sequence[int]] | None = None, interval_ms: int = 200, figsize=(7, 6)) -> FuncAnimation`
-
-  Frame-scrubbing 3D animation. In Jupyter, embed as HTML with
-  `HTML(ani.to_jshtml())`. Replaces the legacy Slider/Button widgets,
-  which needed a live GUI backend and could not survive `nbconvert`.
-
-- `animate_ion_network_3d(...) -> FuncAnimation`
-
-  Both-ion H-bond network + connecting wire over frames. Oxygens and
-  abstract O–O edges only (no hydrogens).
-
-- `RecombinationScene` dataclass + `animate_recombination_approach(scenes: Sequence[RecombinationScene], oxygen_positions: (T, nO, 3), hydrogen_positions: (T, nH, 3), *, box=None, frame_labels=None, interval_ms=120, figsize=(9, 8)) -> FuncAnimation`
-
-  Fine-resolution "watch the ions recombine" animation. Unlike
-  `animate_ion_network_3d`, it renders the **actual molecules**: OH⁻ (blue ●)
-  and H₃O⁺ (red ▲) oxygens, every wire/cluster water as its oxygen **plus
-  owned hydrogens** with covalent O–H sticks, hydrogen bonds drawn H⋯O, the
-  Grotthuss wire heavy purple, and the **bridging protons highlighted gold**.
-  Each frame's title annotates the ion-pair distance and mean wire O–O
-  distance, so the collective compression and proton relay leading to
-  recombination are directly visible. `RecombinationScene` carries the
-  per-frame draw data (ion indices, display oxygens, owned H, bonds as
-  `(donor_o, h_idx, acceptor_o)`, wire, bridging H); the analysis driver
-  assembles the scenes so heavy computation stays out of the plotting layer.
-  Intended to run per-frame over the last connecting-wire episode located by
-  `hbond_network.last_wire_episode`. Driver:
-  `results/visualize_recombination.py`.
+3D structure pictures and animations are not matplotlib figures: build a scene with
+`mdwater.viz.scene` (driver `results/build_scene.py`) and render it with
+`mdwater.viz.backends.pyvista` (driver `results/render_scene.py`), see §6.12.
 
 #### CSV grid loader
 
 - `plot_rdf_grid_from_directory(directory: str | Path, *, ncols: int = 3, suffix: str = "_RDF_averaged.csv", figsize=(float, float) | None = None) -> (fig, axes)`
 
   Load every `*<suffix>` CSV under `directory`, one per panel. Accepts
-  both the legacy row-major layout (row 0 = g, row 1 = r) and the more
-  usual column-major layout (col 0 = r, col 1 = g).
+  both row-major (row 0 = g, row 1 = r) and column-major (col 0 = r,
+  col 1 = g) layouts.
 
 Private helper `_get_axes(ax, figsize)` returns `(fig, ax)` for a fresh
 figure or reuses the passed-in axes.
 
 ---
+
+#### Scenes for 3D rendering (`mdwater.viz.scene`)
+
+A *scene* is everything a 3D renderer needs to draw stored frames, written once and
+rendered as often as needed: `<name>.npz` (plain arrays) + `<name>.json` (metadata;
+format in `docs/ARCHITECTURE.md` §5.5). Renderers (PyVista, Blender) are added in
+VIZ_SPEC phase 3; style, camera and resolution are not part of a scene.
+
+- **Atoms.** A fixed set per clip: every oxygen that is H₃O⁺, OH⁻ or on the wire in any
+  frame (`shell` 0), plus `shells` layers of H-bonded neighbours (default 1, meant to be
+  drawn faded), plus every H whose nearest oxygen is displayed in any frame.
+- **Ions** come from `ion_trace.npz` only (traces without `tracking="continuous"` are
+  rejected); −1 = absent, never filled. The trace ends at recombination, so later frames
+  have no ions and no wire.
+- **H-bonds** use the hop-ready criterion 2.85 Å / 150° (not the 3.5 Å liquid criterion),
+  so many ordinary H-bonds are not drawn; the wire is the directed H₃O⁺ → OH⁻ path.
+- **Positions** are drawing positions, unwrapped so bonded atoms sit at their
+  minimum-image distance even across the box boundary and for wires longer than half a
+  box. Each atom differs from its stored position by whole box lengths of that frame
+  (NPT). Distances between atoms that are not bonded can exceed the minimum image.
+- **Clips** cover the last N merged wire episodes (default N = 1, flicker gaps up to 50
+  frames merged, 100 frames padding), running on 100 frames past recombination; separate
+  episodes are joined by hard cuts (`segment`), and atom placement restarts at each cut.
+
+```python
+from mdwater.viz.scene import load_scene
+s = load_scene("scenes/run0_clip")
+f = s.n_frames - 101                      # last frame before recombination
+s.o_pos[f], s.wire_at(f), s.hbonds_at(f), s.o_src[s.h3o[f]]
+```
+
+#### Rendering scenes (`mdwater.viz.backends.pyvista`, extra `viz3d`)
+
+`pip install mdwater[viz3d]` (PyVista 0.46.x, the last line for Python 3.9, plus imageio
+with a bundled ffmpeg). A *render config* (JSON, `mdwater.viz.render_config.RenderConfig`)
+holds the look, the camera and the output size; the scene is not changed by rendering.
+
+| what you see | convention |
+|---|---|
+| red / white spheres | water O / H; radius = 0.3 × Bondi van der Waals radius |
+| vermilion / blue sphere + halo | tracked H₃O⁺ / OH⁻ oxygen (from the trace) |
+| faded molecules | H-bond shells 1, 2, … around the ions and the wire |
+| O–H sticks | radius full below 1.10 Å, zero above 1.45 Å, smooth between (drawing convention, not a bond order) |
+| thin grey tubes | H-bonds (H → acceptor O) at 2.85 Å / 150°, fading at the edges of the criterion (wire links never fade) |
+| thick purple tubes, gold H | the directed H₃O⁺ → OH⁻ wire and its transferring protons |
+
+The camera follows the smoothed centre of the displayed oxygens (atoms are never
+smoothed); without a saved camera it looks perpendicular to the wire. Video frames carry the time
+relative to recombination and a colour key (dot = atom, thin line = H-bond, thick line = wire,
+in the drawing colour; black label); turn the key off with `output.legend = false`. With
+matplotlib installed, labels use the same mathtext as the 2D figures (H₃O⁺, Å, DejaVu Sans);
+without it they fall back to ASCII. `output.font_size` is in pixels at 1080 p and scales with
+the image height.
+
+Stills (`--png`): `output.snapshot_width_in` × `snapshot_dpi` pixels wide (default 6.5 in at
+300 dpi; use 600 for print). With `output.snapshot_trim` (default on) the image is cropped to
+the drawing plus `snapshot_margin_in` and rendered again larger, so the trimmed PNG still
+has the requested width with no resampling; the PNG carries the dpi, and `.render.json`
+records the final size. Sphere and tube resolution follows the image height
+(`output.mesh_resolution` overrides it), so print stills have round outlines.
+`camera.projection = "orthographic"` removes perspective (equal lengths look equal at any
+depth), framed like the perspective view at the focal point; useful when O–O distances
+along the wire are compared by eye. Screen-space ambient occlusion (`look.ssao`) is off by
+default: it darkens atoms inside the translucent ion halos. Every output gets a
+`<output>.render.json` with the config, the scene metadata and these caption notes.
+Video frames are kept as PNGs next to the MP4 and reused on the next run (resume); delete
+that folder after changing the look.
 
 ### 6.13 `mdwater.trajectory`
 
@@ -1586,14 +1742,31 @@ Internal (init=False) fields cache derived data:
 
   Wraps `ion_pair_distance` on the first OH⁻ and first H₃O⁺ per frame
   from the cached ion trajectory. Frames missing an ion produce NaN.
+  This is a quick look; for time series that must follow one ion, use the
+  continuity-tracked positions (`IonTrajectory.track_continuous`, as the
+  production pipeline does).
+
+### 6.14 `mdwater.stats`
+
+Error estimation for correlated MD data. A trajectory is one correlated sample,
+so naive frame-to-frame scatter underestimates errors badly.
+
+- `block_average(values, n_blocks=8, axis=0) -> (mean, sem)` — split the series
+  into contiguous blocks and use the scatter of block means.
+- `blocking_curve(values, max_blocks=64, axis=0) -> (block_lengths, n_blocks, sem)` —
+  SEM as a function of block size; it should plateau once blocks are longer
+  than the correlation time. Use it to check that `n_blocks` is sensible.
+- `jackknife(samples, statistic) -> (estimate, error)` — delete-one jackknife
+  over independent samples (runs, or blocks), for any statistic.
+- `format_pm(value, err, sig=2) -> str` — compact `value ± err` formatting.
 
 ---
 
 ## 7. Notebook tour
 
-Two Jupyter notebooks under `notebooks/`. Both are generated by
-`_build_notebooks.py` — edit that script and rerun rather than
-hand-editing the JSON.
+Four Jupyter notebooks under `notebooks/`, each generated by a `_build_*.py`
+script (01/02: `_build_notebooks.py`) — edit the script and rerun rather than
+hand-editing the JSON. Suggested order: 01 → 04 → 03 (02 is reference).
 
 - **`01_tutorial.ipynb`** (85 cells) — comprehensive tour with synthetic
   and real data. Sections:
@@ -1610,19 +1783,43 @@ hand-editing the JSON.
   10. Writers
   11. Plotting helpers (single, overlaid, grid RDFs; MSD + Einstein
      overlay; ion distance with recombination marker; H-bond timeseries
-     with HMA smoothing; 3D H-bond network; embedded HTML animation)
+     with HMA smoothing; a hand-built scene across the box boundary, rendered with PyVista)
   12. Real trajectory (`n_608`) end-to-end analysis using the streaming
-     lazy-load path with `snapshot_range=(0, 150)`; oxygen 3D snapshot,
+     lazy-load path with `snapshot_range=(0, 150)`; whole-box 3D snapshot,
      three partial RDFs (single + overlaid + grid), H-bond timeseries +
-     3D network, MSD + Einstein fit, rotational MSD + orientation
+     3D network around one oxygen (snapshot scene), MSD + Einstein fit, rotational MSD + orientation
      correlations, ion tracking, ion-pair seeding, HDF5 compression
      report
 
-- **`02_test_suite_walkthrough.ipynb`** (46 cells, 64 assertions) — a
-  narrated executable version of the `pytest` suite. Every check is
+- **`02_test_suite_walkthrough.ipynb`** (46 cells) — a
+  narrated executable version of the core `pytest` checks. Every check is
   printed as `[PASS] <description>` or `[FAIL] ...` for quick visual
   scanning. Sections mirror the pytest layout plus a real-trajectory
-  section that runs sanity checks against `n_608`.
+  section that runs sanity checks against `n_608`. (The full suite is
+  `tests/`, §8.)
+
+- **`04_mechanism_and_pipeline.ipynb`** (generated by
+  `_build_mechanism_notebook.py`) — the thesis analysis on hand-checkable
+  synthetic data, then on real output:
+  continuity tracking (`track_continuous`) vs lowest-index; de-rattling and
+  retro hop/vehicular labels; `proton_jump_analysis`; directed vs undirected
+  Grotthuss wire; wire lifetimes with sampling gaps; MSD decomposition with
+  jackknife errors and the hop fraction; `D_total` invariance under
+  `min_residence`; how to run the production pipeline (§10) and read
+  `summary.json`, `ion_trace.npz` and the ensemble files. §8 is a figure gallery:
+  every `mdwater.viz.plots` function not shown in 01 (24 of 31), redrawn from saved
+  driver outputs (Figures 1–4 included); the three that need per-frame HDF5 data
+  (link-resolved and single-run compression) on a stamped synthetic input next to
+  the saved real figure. Drivers switch matplotlib to Agg on import, so the notebook
+  re-enables `%matplotlib inline` after importing one. Executes in ~4.5 min (live
+  cutoff scan on 20 HDF5 frames; skipped if the HDF5 is not reachable).
+
+- **`03_ensemble_evaluation.ipynb`** (generated by
+  `_build_ensemble_notebook.py`) — reads `results/outputs_ensemble/` and
+  presents the pooled n=608 results: RDFs, oxygen D, Kaplan–Meier
+  recombination survival, H-bond/wire statistics, the ion MSD
+  decomposition, pre-recombination wire compression. Run it after the
+  pipeline.
 
 ---
 
@@ -1635,175 +1832,271 @@ pip install -e '.[test]'
 pytest
 ```
 
-Current status: **76 tests, ~2 s wall clock**.
+Current status: **323 tests collected** (parametrised cases counted), ~30 s.
+Use `python -m pytest -q` from `refactor/` in the Python 3.9 venv. The physics
+tests check conserved quantities or hand-checkable cases rather than stored
+reference output.
 
-Coverage by module:
-
-| Test file | Assertions | What it pins |
+| Test file | test functions | What it pins |
 |---|---|---|
-| `test_pbc.py` | 9 | minimum image, multi-period wrap, unwrap regression, clip-for-KDTree, circular mean across boundary |
-| `test_com.py` | 5 | com_water interior + boundary, com_dynamic OH⁻/H₂O/H₃O⁺, 5-column input, regression for `=- 1` typo |
-| `test_hbond.py` | 6 | linear D-H⋯A accepted at 180°, perpendicular rejected, cutoff, PBC bond, config validation, wire BFS |
-| `test_msd.py` | 5 | zero drift, wrapped ballistic (regression), 3D Brownian D ≈ 0.5, config validation |
-| `test_rdf.py` | 3 | uniform-gas tail → 1, hard-core → 0 below cutoff, r_max clamp to L/2 |
-| `test_recombination.py` | 4 | transient dwell rejected, sustained dwell accepted, never-ionised, never-recombining |
-| `test_streaming_parity.py` | 3 | eager vs streamed atoms match, box matches, idempotent |
-| `test_water_box.py` | 4 | min-OO respected, 2:1 stoichiometry, writer round-trip, seeded determinism |
-| `test_lammps_data.py` | 5 | n_atoms parsed for 12/300/1500 (no 1824 hardcode), box parsed, atom IDs and types preserved |
-| `test_ion_tracker.py` | 3 | pure water no ions, single H₃O⁺/OH⁻, multi-ion frame preserves all four |
-| `test_species.py` | 3 | default types, custom types, index drift detected |
-| `test_triclinic_headers.py` | 2 | zero-tilt triclinic header accepted, non-zero rejected |
-| `test_hdf5_partial_load.py` | 5 | snapshot_range lazy/full, streamed partial matches full, scaled → Å conversion, idempotent conversion |
-| `test_plotting.py` | 19 | HMA smoothing, RDF single/multi/grid, MSD/rotational/orientation, ion distance + speed, H-bond timeseries/ratio, 3D network/wire, animation `to_jshtml`, CSV grid loader |
-| `test_integration.py` | 3 | end-to-end LAMMPS data round-trip, `.lammpstrj` round-trip, recombination on pure water |
+| `test_com.py` | 5 | Centre of mass under PBC. |
+| `test_displacement.py` | 7 | Grotthuss-style ion-pair seeding geometry. |
+| `test_hbond.py` | 6 | Hydrogen-bond geometric criterion. |
+| `test_hbond_network.py` | 31 | ion network BFS, directed/undirected wire, de-rattling, retro hop labels, proton jumps, wire lifetimes incl. sampling gaps |
+| `test_hbond_window.py` | 2 | ion-lifetime window and sample-gap episodes in run_full_analysis |
+| `test_hdf5_partial_load.py` | 5 | Partial HDF5 loading through ``Trajectory.from_hdf5`` and the streamed path. |
+| `test_integration.py` | 3 | End-to-end: generate a water box, write it, read it back, run observables. |
+| `test_ion_distance.py` | 2 | per-frame NPT box in ion-pair distance, driver helper |
+| `test_ion_msd.py` | 11 | FFT MSD vs brute force, cross-term algebra, rattle telescoping, D_total + total displacement invariant under min_residence on a PBC shell walk, hop through intermediate |
+| `test_ion_trace_written.py` | 1 | end-to-end synthetic run without H-bond stage still writes ion_trace.npz |
+| `test_ion_tracker.py` | 8 | Ion identification. |
+| `test_lammps_data.py` | 3 | LAMMPS data-file parser: no hardcoded n_atoms. |
+| `test_msd.py` | 9 | Mean-squared displacement and translational diffusion. |
+| `test_pbc.py` | 12 | Periodic boundary condition primitives. |
+| `test_plotting.py` | 23 | 2D plotting smoke tests via the `plotting` shim; exact HMA checks (constant, linear lag). |
+| `test_viz_plots.py` | 77 | Every 2D figure renders in both presets without missing glyphs and restores rcParams; common options, titles, save formats, reserved colours; `import mdwater` stays matplotlib-free; `replot_run` draws exactly the saved columns. |
+| `test_viz_scene.py` | 17 | Scene geometry (VIZ_SPEC §11): bonded distances stay minimum-image across the boundary and for wires longer than half a box, whole-box shifts with a per-frame box, no jumps, re-seeding at cuts; ions only from a continuous trace (F21, F22 cases); none after recombination; episode merging and clip windows; save/load round trip. |
+| `test_viz_render.py` | 18 | Renderer conventions on numbers: legend colours and mark types = drawing, mathtext labels = 2D figure labels, mesh resolution and font scale with image height, orthographic framing = perspective at the focal plane, crop box (colour and alpha), wire links never faded, stick strength (full/zero/monotone, shared proton), gold = wire-bond H, H-bond fading, camera smoothing never moves atoms and resets at cuts, auto view perpendicular to the wire, overlay times, resume, config round trip; `import mdwater` loads no VTK; off-screen PyVista smoke test (skipped without PyVista). |
+| `test_proton_transfer.py` | 12 | Flip order in a frozen wire: δ = −asymmetry on the donor, + after transfer, minimum-imaged; exact interpolated crossings and forward order on a synthetic relay; backward / mixed / single / incomplete / concerted classification; a shared proton that falls back is no flip; failed-then-final transfer; hysteresis edge and unfinished hold; known starting side; charge ladder conserves charge through the relay and flags a proton leaving the set; clean reference wire found (and rejected mid-transfer or without an ion); first flip, end positions and the uniform null. |
+| `test_rdf.py` | 7 | Radial distribution function normalization checks. |
+| `test_recombination.py` | 6 | Ion tracking and recombination detection. |
+| `test_recombination_approach.py` | 9 | Gap-closing split: four channels sum exactly to Δd (PBC, NPT box, wrapped input); a still ion gets exactly 0; mirror-symmetric approach shares ½/½; a pure hop lands in the hop channel; retro labels keep context before the window; hop toward/away and tail-commit flag; isotropic null (1 − l/2d)/2 = Monte Carlo. |
+| `test_rotational.py` | 6 | Rotational MSD / reorientation correlation. |
+| `test_species.py` | 3 | Species split: no magic ints, indexing stable across frames. |
+| `test_stats.py` | 14 | block averaging, jackknife D errors, hop/veh/cross fractions sum to 1, save/load |
+| `test_streaming_parity.py` | 2 | Eager parser vs streaming HDF5 parser must produce identical data. |
+| `test_triclinic_headers.py` | 2 | LAMMPS dumps often use `BOX BOUNDS xy xz yz` even for orthogonal boxes. |
+| `test_water_box.py` | 7 | Water-box generator physics. |
 
 ---
 
-## 9. Physics fixes vs the legacy code
+## 9. Physics conventions
 
-Every item below is a *correctness* fix — the legacy code produced
-incorrect numbers, not just slow or ugly numbers. All are pinned by tests
-in Section 8.
+The definitions below are what every number produced by `mdwater` rests on.
+Each is pinned by tests (§8), most of them by a conserved quantity or a case
+that can be checked by hand.
 
-1. **`get_com_dynamic` typo (`md_class_functions.py:284-289`).**
-   The line `if temp[0] > 1.0: temp[0] =- 1` is `temp[0] = -1` (assignment
-   to −1), not `temp[0] -= 1`. Any CoM that landed slightly outside
-   `[0, 1)` was silently clamped to ±1, corrupting every MSD, ion speed,
-   and rotational diffusion result derived from it. Fix: `com_dynamic`
-   uses `pbc.circular_mean` — no manual wrap needed.
+**Geometry and periodic boundaries**
 
-2. **H-bond angle vector direction (`md_class_functions.py:~445`).**
-   Legacy code built `r_hd = OD − H` (donor-pointing) but `r_ha = H − OA`
-   (acceptor-*repelling*). For a linear D-H⋯A geometry these are
-   parallel, so `arccos(cos)` gave 0°; the `θ ≥ 150` threshold therefore
-   *rejected* every linear H-bond. Fix: both vectors point *from H*,
-   linear gives 180°.
+1. **Minimum image with the per-frame box.** All distances go through
+   `pbc.minimum_image`; under NPT the box of *that* frame is used (ion-pair
+   distance, wire geometry, MSD unwrapping, RDF cutoff).
+2. **Centre of mass by circular mean** (`pbc.circular_mean`), so a molecule
+   straddling a box face has its CoM next to the face, not in the middle of
+   the box.
+3. **Unwrapped trajectories for anything time-differenced** (`unwrap_trajectory`);
+   MSD is in Å², D in Å²/ps.
+4. **Stable atom identity.** Parsers sort every frame by atom id, so row `i`
+   is the same atom in every frame.
+5. **Orthorhombic boxes only.** Zero-tilt triclinic headers are read as
+   orthogonal; non-zero tilt raises `TriclinicNotSupportedError`.
+6. **Coordinates** are `xs · L` (relative to the box origin); HDF5 mirrors
+   record whether the source was scaled (`scaled_in_file`) and are converted
+   identically to the eager path.
 
-3. **Local vs global H index in H-bond (`md_class_functions.py:~429`).**
-   `bonding_H = r_list.index(min(r_list))` is an index into
-   `current_mol[:-1]` (local), but was then used to index the global H
-   array. Fixed by carrying the global index explicitly.
+**Structure**
 
-4. **`expand_system` view mutation
-   (`water_md_class.py:1917, 1935`).** Legacy code took a view of
-   `self.trajectory[timestep]` and multiplied it by the box length; the
-   view mutation permanently corrupted the stored snapshot. The refactor
-   never stores mutable derived views on `Trajectory`; observables
-   receive read-only slices.
+7. **H-bonds** follow Luzar–Chandler: O–O cutoff and D–H⋯A angle measured with
+   both vectors from H (linear bond = 180°).
+8. **RDFs** use a per-frame cutoff of L/2 and average over explicitly chosen
+   frames; structural pairs use the whole trajectory, ion-centred RDFs the ion
+   lifetime.
 
-5. **MSD not unwrapped, wrong units
-   (`water_md_class.py:~2149-2182`).** Legacy `get_MSD` differenced
-   *wrapped* CoM coordinates in *scaled* units, so any molecule crossing
-   a box face spiked MSD by L² and the extracted D was dimensionless.
-   Fix: `compute_msd` unwraps via `pbc.unwrap_trajectory` and returns Å².
+**Ions**
 
-6. **`get_translational_diffusion` used wrong function
-   (`water_md_class.py:~2184-2195`).** Legacy called
-   `scipy.ndimage.median` (a 2D image filter) as if it were `np.median`,
-   and indexed the resulting scalar as an array. Fix: `polyfit` linear
-   fit over configurable diffusive window.
+9. **Ion identification** assigns every H to its nearest O and classifies by
+   H count (1 = OH⁻, 3 = H₃O⁺); *all* ions in a frame are kept.
+10. **Continuity tracking.** One ion is followed through time by
+    nearest-to-previous position within one O–O shell (`track_continuous`);
+    an unmatched frame is a gap, never a jump.
+11. **Recombination** requires an ion to have existed and then an ion-free
+    stretch of at least `min_dwell_frames`; transient ion-free frames during
+    proton shuttling do not count.
 
-7. **Recombination binary search
-   (`water_md_class.py:~2217-2242`).** Legacy assumed monotone
-   "ions → no ions" transition, which Grotthuss shuttling routinely
-   violates. Fix: linear scan with configurable
-   `min_dwell_frames` window.
+**Transport mechanism**
 
-8. **Hardcoded `n_atoms = 1824` in LAMMPS data parser
-   (`water_md_class.py:528`).** Legacy hardcoded the atom count in the
-   middle of the parse loop, overriding whatever the file declared. Fix:
-   `read_lammps_data` reads from the header.
+12. **De-rattling.** A new pivot oxygen is committed only after holding the
+    ion for `min_residence` frames.
+13. **Retro step labelling.** Every step is booked once, as hop or vehicular
+    (an excursion is a hop if it ends in a commit, vehicular if it returns),
+    so `r_hop + r_veh` equals the raw path and D_total is independent of
+    `min_residence`.
+14. **Exact MSD decomposition** D_total = D_veh + D_hop + D_cross from one
+    linear fit window; the mechanism is reported as `hop_fraction` =
+    D_hop / D_total with a jackknife error.
+15. **Grotthuss wire** = shortest directed donor→acceptor H-bond path from
+    H₃O⁺ to OH⁻; statistics are taken over the ion lifetime, and wire
+    lifetimes are measured in frames with sampling gaps respected.
 
-9. **`remove_atoms` wrong index array
-   (`water_md_class.py:~1973-1980`).** Legacy used `NN_list[H_idx]` as
-   row indices to delete oxygens; the intended `atom_id` array was
-   never consulted. Not directly reimplemented — `Trajectory` never
-   deletes atoms; downstream editors work on copies.
+**Statistics**
 
-10. **`parallel_computations.py:170, 180` missing array argument.**
-    `np.savetxt(path)` with no data would crash at aggregation. Not
-    reimplemented — parallel RDF aggregation was replaced by the
-    vectorised `compute_rdf` path that runs single-threaded in seconds.
+16. **Every average carries an error bar**: block averages within a run,
+    delete-one-run jackknife across independent runs (§10).
+17. **Defaults come from the literature** (`constants.py`), never tuned on the
+    simulation output being analysed.
 
-11. **Exception-based array/list dispatch
-    (`water_md_class.py:1237-1284`).** `get_neighbour_KDT` used a
-    `try/except` chain to dispatch between array and list layouts,
-    executed per snapshot in lazy-load mode. Fix: explicit `isinstance`
-    checks or eliminated entirely because the refactor uses arrays only.
+---
 
-12. **Ion cache silently dropped duplicates
-    (`water_md_class.py:735-741`).** Legacy `_identify_and_cache_ions`
-    kept only the first OH⁻ and first H₃O⁺ per frame; a transient
-    double-hydronium during a Grotthuss hop lost the extra ion. Fix:
-    `identify_ions` returns *all* matching indices per frame.
+## 10. Production pipeline (`results/`)
 
-13. **RDF trajectory average truncated at
-    `recombination_time` unconditionally** (`water_md_class.py:1479`).
-    Even OO and HH RDFs were truncated. Fix: `RDFResult` averages over
-    an explicit `frame_indices` argument; `Trajectory.rdf` passes
-    everything for structural pair types and only restricts for
-    ion-centred RDFs.
+The drivers in `results/` turn raw LAMMPS dumps into every number in the thesis.
+Run them **from `refactor/`** as modules (`python -m results.<name>`). Each is
+self-documenting: `python -m results.<name> --help` prints the method and options.
+All outputs go under `results/outputs*/` (git-ignored). 2D figures are drawn by
+`mdwater.viz.plots`; every driver that draws them takes `--plot-style thesis|slides` (default `thesis`:
+each `x.png` is written together with a vector `x.pdf`). No analysis driver writes 3D output:
+3D pictures and videos are made separately with `build_scene` + `render_scene`.
 
-14. **Non-constant box (NPT) cutoff mis-set
-    (`rdf_calculations.py:31-32`).** Legacy used `min(box_sizes[0])/2`
-    for the whole trajectory. Fix: `compute_rdf` computes the cutoff
-    per frame; `np.interp` reprojects onto a reference grid before
-    averaging if the box fluctuated enough to change bin edges.
+### 10.1 Stages and data flow
 
-15. **`_calc_rdf_cross` Python-level loop
-    (`rdf_calculations.py:216`).** Legacy iterated over hydrogen atoms in
-    Python. Fix: `_cross_histogram` uses `cKDTree.query_ball_tree`.
+```
+trjwater.lammpstrj ──(1) stream_lammpstrj_to_hdf5──► trjwater.h5          (once, ~12 GB)
+trjwater.h5 ──(2) run_full_analysis──► <run>/summary.json, ion_trace.npz, *.csv, *.png
+<run>/ion_trace.npz ──(3) decompose_ion_msd──► <run>/msd_decomp_{H3O,OH}.npz, msd_decomposition_summary.json
+<run>/hbond_network_timeseries.csv + h5 ──(4) analyze_wire_compression──► <run>/compression/
+           (1)–(4) per run are orchestrated by run_ensemble
+all runs ──(5) ensemble_aggregate────────────► ensemble/ensemble_overview.json, ensemble_*.csv
+all runs ──(6) aggregate_msd_decomposition──► ensemble/ensemble_summary.json, ensemble_msd_decomp_*
+all runs ──(7) scan_min_residence───────────► ensemble/min_residence_scan.*
+recombining runs ──(8) ensemble_compression, link_resolved_compression, proton_position
+all runs ──(9) recombination_direction───────► ensemble/recombination_direction.*, hop_activity_vs_distance.*
+recombining runs ──(10) final_transfer_order──► ensemble/final_transfer_order.*
+all runs ──(11) transient_transfer_order──────► ensemble/transient_transfer_order.*
+```
 
-16. **Streaming parser deprecated `np.fromstring`
-    (`md_class_functions.py:639`).** Fix: shared `_consume_snapshot`
-    reads line-by-line, no deprecated APIs.
+`run_full_analysis` streams the HDF5 in chunks (default 5000 frames) so a
+200 001-frame run fits in RAM. Per run it writes: oxygen MSD + D (with jackknife
+error), RDFs (O–O, ion-centred) with block SEM, ion counts, continuity-tracked ion
+trace, recombination (dwell-time criterion), ion-pair distance, ion H-bond
+cluster sizes, directed Grotthuss wire statistics (sampled every `--hbond-stride`
+= 5 frames because H-bond detection is the cost), proton-jump statistics and the
+2D figures (no 3D output; see `build_scene` / `render_scene`). A full n=608 run takes ~50 min.
 
-17. **Triclinic dumps silently misparsed.** Legacy read only lo/hi
-    columns from `ITEM: BOX BOUNDS xy xz yz`, dropping the tilts.
-    Fix: `TriclinicNotSupportedError` for any nonzero tilt; zero-tilt
-    triclinic headers (a common LAMMPS quirk) are accepted and treated
-    as orthogonal.
+### 10.2 Commands (as used for the n=608 ensemble)
 
-18. **HDF5 file lifecycle (`water_md_class.py:414-442`).** Legacy kept
-    the file open via `__del__`, which errored at interpreter shutdown.
-    Fix: `HDF5Trajectory` exposes explicit `.close()` and is a context
-    manager; `Trajectory.close()` forwards.
+```bash
+cd refactor
+SRC=Z:/cluster_runs/n_608/run_20251210_n608_neutral/results
+E=results/outputs_ensemble
 
-19. **Atom row shuffling across frames.** Legacy code assumed row `i` in
-    every frame referred to the same physical atom. Many LAMMPS
-    `dump custom` outputs violate this; the legacy `_identify_and_cache_ions`
-    then produced nonsense on the `n_608` trajectory. Fix: parsers sort
-    each frame by atom id on load (`sort_atoms_by_id`).
+# per-run stages (1)-(4) for runs 1-4; skip ensemble aggregation here
+python -u -m results.run_ensemble --source-root $SRC \
+    --runs neutral_run_1 neutral_run_2 neutral_run_3 neutral_run_4 \
+    --out $E --skip-aggregate
 
-20. **Packaging: `pip install -e .` didn't work.** Legacy repo had no
-    `pyproject.toml`. Fix: proper `pyproject.toml` with `setuptools`
-    backend, src-layout, all packages declared explicitly. UTF-16 BOM in
-    the legacy `requirements.txt` is gone.
+# ensemble stages
+python -m results.ensemble_aggregate --root $E --out $E/ensemble
+python results/aggregate_msd_decomposition.py --root $E --out $E/ensemble --fit-lag-ps 1.0 5.0
+python results/scan_min_residence.py --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} \
+    --out $E/ensemble --values 1 5 10 20 40 80 160 320 640 1200 --fit-lag-ps 1.0 5.0
 
-21. **Star imports.** Legacy `water_md_class.py` did
-    `from src.tools.md_class_functions import *` and pulled `h5py`
-    transitively (never imported explicitly). Fix: explicit imports
-    throughout.
+# pre-recombination analyses: recombining runs only (run_4 never recombines)
+python -m results.ensemble_compression --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} --out $E/ensemble
+R="results/outputs/neutral_run_0=$SRC/neutral_run_0/trjwater.h5 $E/neutral_run_1=$SRC/neutral_run_1/trjwater.h5 \
+   $E/neutral_run_2=$SRC/neutral_run_2/trjwater.h5 $E/neutral_run_3=$SRC/neutral_run_3/trjwater.h5"
+python -m results.link_resolved_compression --runs $R --out $E/ensemble --approach-ps 1.5
+python -m results.proton_position          --runs $R --out $E/ensemble --approach-ps 1.0
 
-22. **HMA smoothing performance.** Legacy `calculate_hma` used
-    `pd.DataFrame.rolling.apply` with a Python function. Fix:
-    `plotting.hull_moving_average` uses `np.convolve` — vectorised.
+# who closes the gap (recombining runs) + hop activity vs ion distance (all runs); ion_trace only
+python -m results.recombination_direction --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} \
+    --out $E/ensemble --window-ps 5.0
 
-23. **Interactive plot widgets.** Legacy Slider/Button widgets required
-    a live GUI backend and could not survive `nbconvert`. Fix:
-    `animate_hbond_network_3d` returns a `FuncAnimation` that Jupyter
-    can render via `to_jshtml()`.
+# order of the proton flips in each final transfer (recombining runs; reads the HDF5)
+python -m results.final_transfer_order --runs $R --out $E/ensemble
+# the same for every transient wire episode of all runs (statistics; ~8 min)
+python -m results.transient_transfer_order --runs $R $E/neutral_run_4=$SRC/neutral_run_4/trjwater.h5 \
+    --out $E/ensemble
+```
 
-24. **Water-box generator clip-into-box bug (this refactor's own).**
-    The initial port had `upper = box − np.nextafter(box, 0)` which
-    evaluates to ~1e-15 for a 10 Å box, collapsing every position to
-    zero. Fix: `upper = np.nextafter(box, np.zeros_like(box))`.
-    Regression-tested.
+A single run without the orchestrator:
 
-25. **Streaming vs eager scale mismatch (this refactor's own).** After
-    adding the streaming path, `Trajectory.from_hdf5` did not
-    unscale coordinates that had been stored in `xs ys zs` form. Any
-    observable using the streamed loader silently ran in fractional
-    coords. Fix: HDF5 attribute `scaled_in_file` is honoured on load;
-    `atoms[..., 2:5] *= (hi - lo)` per frame when the source was
-    scaled. Regression-tested to be bit-identical with the eager path.
+```bash
+python -m results.run_full_analysis --hdf5 <run>/trjwater.h5 --out <outdir>   # add --source to convert first
+python -m results.decompose_ion_msd --trace <outdir>/ion_trace.npz --out <outdir>
+```
+
+Restyle a run's 2D figures without re-reading the trajectory (after a plotting change only;
+a change to an observable needs the full analysis):
+
+```bash
+python -m results.replot_run --run <outdir> [<outdir> ...] [--plot-style slides]
+```
+
+It redraws `msd_oxygen`, `ion_counts`, `ion_pair_distance`, `rdf`, the four H-bond/wire time
+series and `proton_jumps_h3o` from the CSVs, `summary.json` and `ion_trace.npz`, and refuses to
+draw if the hop count recomputed from the trace disagrees with `summary.json`.
+`msd_decomp_*` come from `decompose_ion_msd`, `compression/` from `analyze_wire_compression`.
+
+Build a scene file for 3D rendering (§6.12; reads the HDF5 read-only, a few minutes per clip).
+Rendering is not part of `run_full_analysis` / `run_ensemble`: build scenes **after** a run's
+analysis (the scene reads that run's `ion_trace.npz` and `summary.json`, so a scene built before
+a re-analysis is stale). Every path is given on the command line; nothing has a default output
+location. A practical convention is a `scenes/` folder inside the run folder (git-ignored with
+the rest of `results/outputs*/`):
+
+```bash
+R=results/outputs_ensemble/neutral_run_1                                       # one analysed run
+python -m results.build_scene --run $R --out $R/scenes/clip                    # last wire episode
+python -m results.build_scene --run $R --out $R/scenes/clip3 --n-episodes 3
+python -m results.build_scene --run $R --out $R/scenes/snap_20ps --snapshot --time 20.0
+python -m results.build_scene --run $R --out $R/scenes/o17 --snapshot --frame 60000 --centre-o 17
+python -m results.build_scene --run $R --out $R/scenes/box --snapshot --frame 60000 --whole-box
+```
+
+Render it (PNG width = `snapshot_width_in` × `snapshot_dpi`; MP4 1920×1080 at 30 fps, one
+stored frame per video frame = 15 fs of simulation per second of video). Outputs go where
+`--png` / `--mp4` point; each gets `<output>.render.json`, an MP4 also a `<name>_frames/` folder:
+
+```bash
+python -m results.render_scene --scene $R/scenes/clip --mp4 $R/scenes/clip.mp4 --stride 2
+python -m results.render_scene --scene $R/scenes/clip --png $R/scenes/clip_m50fs.png --time-fs -50
+python -m results.render_scene --scene $R/scenes/clip --pick-camera --config $R/scenes/print.json  # interactive
+python -m results.render_scene --scene $R/scenes/clip --png $R/scenes/clip_m50fs.png --config $R/scenes/print.json
+```
+
+A render config is plain JSON; any subset of keys works, e.g. a print still:
+
+```json
+{"output": {"snapshot_dpi": 600}, "camera": {"projection": "orthographic"}}
+```
+
+Other drivers: `scan_hbond_cutoff` (wire statistics vs H-bond cutoff — they are
+strongly cutoff-dependent), `generate_ion_inputs_n608` (seeded net-neutral ion-pair
+LAMMPS inputs; **note its default density 0.997 g/cm³ differs from the 0.90 the
+NNP equilibrates at**, see `docs/STATUS.md`), `make_subset` (small test cuts).
+
+### 10.3 Things that bite
+
+- **Stages skip if their output exists.** After a code change the existing outputs
+  are reused as they are. `--force` redoes *every* stage including the 12 GB HDF5
+  conversion; instead move/delete the affected stage outputs (e.g.
+  `summary.json` to redo analysis, `msd_decomposition_summary.json` to redo the
+  decomposition) and rerun.
+- **Aggregators glob recursively** under `--root`: keep copies of earlier outputs
+  *outside* `outputs_ensemble/` or they get pooled as extra runs.
+- **Ensemble errors are delete-one-run jackknife** over independent runs. With
+  n = 4 runs the error itself is ~50 % uncertain; treat it as an order of magnitude.
+- **Recombination-aligned analyses** need recombining runs; censored runs enter
+  only the Kaplan–Meier survival curve.
+- **Every output carries provenance keys** (`wire_definition`, `hop_labelling`,
+  `tracking`, ...), so a file states which definitions produced it
+  (`../docs/ARCHITECTURE.md` §5 lists them).
+- **Check for duplicate runs** (checksum `ion.data`) before pooling a new batch.
+
+### 10.4 Reading the outputs
+
+```python
+import json, numpy as np
+s  = json.load(open("results/outputs_ensemble/neutral_run_1/summary.json"))
+s["diffusion_coefficient_ang2_per_ps"], s["recombination"]["time_ps"]
+s["hbond_network"]["wire_present_fraction"]          # directed wires, ion lifetime only
+
+z  = np.load("results/outputs_ensemble/neutral_run_1/ion_trace.npz")
+z["first_h3o"], z["h3o_pos"], z["box"]               # continuity-tracked, per-frame box
+
+ens = json.load(open("results/outputs_ensemble/ensemble/ensemble_summary.json"))
+ens["H3O"]["D_hop"], ens["H3O"]["hop_fraction"]      # {"value": ..., "error": ...}
+```
+
+`notebooks/03_ensemble_evaluation.ipynb` presents all ensemble files;
+`notebooks/04_mechanism_and_pipeline.ipynb` explains what each quantity means.

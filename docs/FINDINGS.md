@@ -13,11 +13,11 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 
 | ID | sev | one line | status | effect on existing results |
 |---|---|---|---|---|
-| F1 | A | ion-MSD hop/veh split drops excursion steps → D_total depends on min_residence | **fixed in working tree** (retro), tests below | f7e76dd code: H3O+ D_tot +0.8 % at mr=20, ±10–15 % at mr 80–320; published (old-code) D_cross −0.086 → −0.059 under a correct split |
+| F1 | A | ion-MSD hop/veh split drops excursion steps → D_total depends on min_residence | **fixed 45ebe7e** (retro), tests below; outputs regenerated | f7e76dd code: H3O+ D_tot +0.8 % at mr=20, ±10–15 % at mr 80–320; published (old-code) D_cross −0.086 → −0.059 under a correct split |
 | F2 | A | Grotthuss wire is an *undirected* path; a proton-relay path needs donor→acceptor links H3O+→OH- (code's own stated definition) | **fixed 45ebe7e** (directed default), tests below; outputs regenerated 2026-12-19 (wire fraction 0.077→0.047 ± 0.011, compression headline unchanged; STATUS) | mid-lifetime wire frequency 17.3 % → 13.4 % pooled (runs 1–3: 10.0→4.8, 1.8→0.0, 3.5→0.2 %); final 2 ps 73–100 % of wires survive |
 | F3 | B | hop through an uncommitted intermediate: first step booked vehicular, counted as one hop | **fixed a819e85** (retro); regenerated: run_2 0.960→0.992, run_4 1.296→1.202 (full pipeline, current ion traces) | mr=20: 0–2 of 255–750 commits per run; hop contribution run_2 0.960→1.013, run_4 1.296→1.202 |
 | F4 | B | ion-pair distance uses one box for all frames under NPT | **fixed a819e85**; regenerated (max distance −0.12…0 Å per run) | ~17 % of frames at 3.3 Å separation wrong by ~0.24 Å (mean bias 0.04 Å); feeds ensemble_compression approach curve |
-| F5 | B | wire/cluster stats not windowed to ion lifetime; wire lifetimes ignore sample gaps | reproduced (synthetic) · latent | none: 0 post-recombination samples in runs 0–4; one sample gap (run_2) |
+| F5 | B | wire/cluster stats not windowed to ion lifetime; wire lifetimes ignore sample gaps | **fixed** (`hbond_window_stats`, frame-aware `wire_lifetimes`) | measured from CSVs: run_2 wire events 85→86, mean lifetime 43.4→42.9 frames; runs 0,1,3,4 unchanged; 0 post-end / absent-ion samples |
 | F6 | C | scaled→Å conversion drops box origin `lo` (NPT rescales about centre) | reproduced (synthetic + real lo drift) | constant ~0.01 Å² added to MSD, <0.1 % on D |
 | F7 | C | `_RangeView` negative / out-of-window indexing | reproduced · latent | none (no caller) |
 | F8 | C | LAMMPS data reader: blank line in Atoms block → zero row, last atom lost | reproduced | none known |
@@ -25,20 +25,23 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 | F10 | C | after a -1 gap the first frame is committed without residence check | reproduced | traces have ≤2 segments; negligible |
 | F11 | C | block accumulators re-derive committed identity per block (not a partition) | reproduced (real) | hop counts equal at mr=20; 45 vs 47 at mr=320; errors only |
 | F12 | C | `polarization_vector` built in fractional coords | reproduced · latent | none (cubic boxes) |
-| F13 | C | `ion_trace.npz` only written when the H-bond stage runs | static | none |
-| F14 | C | `jump_contribution` (projection on one run's net displacement) is ill-conditioned | evidence in F3 output | per-run values −0.04 … 1.30; prefer D_hop/D_total |
+| F13 | C | `ion_trace.npz` only written when the H-bond stage runs | **fixed** (written unconditionally; end-to-end test) | none |
+| F14 | C | `jump_contribution` (projection on one run's net displacement) is ill-conditioned | **fixed**: `hop_fraction` = D_hop/D_total jackknifed; projection no longer pooled | pooled hop fraction H3O+ 0.819 ± 0.069, OH- 0.557 ± 0.112 (runs 1–4) |
 | F15 | C | `.lammpstrj` reader hardcodes header layout; no timesteps stored or checked | static | none: production = one `run`, dump every step (in.lmp verified) |
 | F16 | C | `Trajectory.rdf("OH_ion"/"H3O_ion")` uses lowest-index ion (diagnostic reducer) | static | none: production uses track_continuous |
 | F17 | C | `track_continuous` re-seeds after a gap/rejection by lowest index, no continuity | static · latent | ≥2 same-species ions in ≤0.005 % of frames |
 | F18 | C | water-box writer emits a tilt line for positions generated orthogonal | static · latent | none (triclinic unsupported anyway) |
 | F19 | C | constants: `M_H = 1.00784` labelled "IUPAC-2021 conventional" (that is 1.008); LAMMPS runs use 1.00794 | static | ~1e-4 relative in density conversions |
+| F20 | C | `hull_moving_average` leaves the first root−1 finite outputs as zero-padded partial averages (constant 1.0 → min 0.13 at window 201) | **fixed in working tree**; reproduced, tests below | plots only (H-bond count/ratio/cluster HMA curves): start of the smoothed curve dips; no reported number uses it |
+| F21 | C | 3D plot centring averages ion/anchor positions without minimum image | static (VIZ_SPEC §9 reports a reproduction; no script in `docs/repro/`) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | 3D figures only; avoided in `viz/scene.py` (regression tests) |
+| F22 | C | `visualize_recombination.py` highlights the lowest-index ion per frame, not the tracked ion | static (confirmed from code) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | effect on run 0's old HTML not measured (HTML deleted); avoided in `viz/scene.py` (D4) |
 | P1 | info | production runs start at 0 K from an unequilibrated generated box | evidence: log.lammps | T reaches ~300 K within 0.5 ps; ≤0.5 ps offset on 23–57 ps recombination times |
 
 ---
 
 ## F1 — ion-MSD decomposition does not conserve the total displacement (A, reproduced → fixed)
 
-**Status 2026-12-19: fixed in working tree (uncommitted, base f7e76dd).**
+**Status 2026-12-19: fixed in 45ebe7e.**
 `hbond_network.hop_step_labels` (retro labelling) + `ion_msd._cumulative_split` now book
 every step in place; provenance `hop_labelling="retro"` in `msd_decomposition_summary.json`
 and `min_residence_scan.json`. Covered by `tests/test_ion_msd.py::
@@ -108,7 +111,7 @@ with mr=3 puts 5.0 Å in the hop channel. (3) A pure rattle A→B→A puts ≈0 
 
 ## F2 — Grotthuss wire ignores H-bond direction (A, reproduced → fixed)
 
-**Status 2026-12-19: fixed in working tree (uncommitted).** `connecting_wire(..., directed=True)`
+**Status 2026-12-19: fixed in 45ebe7e.** `connecting_wire(..., directed=True)`
 is the default (BFS on donor→acceptor edges, H3O+ → OH-); `directed=False` keeps the old
 definition. All callers pass (H3O+, OH-) in that order (checked). Provenance
 `wire_definition` written to summary.json (`hbond_network`), compression_stats.json,
@@ -121,7 +124,7 @@ is the undirected definition (re-running it now prints the directed one in both 
 **Where:** `observables/hbond_network.py:49` `build_adjacency` (undirected) used by
 `connecting_wire:130`; consumers: run_full_analysis (wire_present_fraction,
 mean_wire_n_oxygens, wire lifetimes), analyze_wire_compression, link_resolved_compression,
-ensemble_compression, proton_position, visualize_recombination, scan_hbond_cutoff.
+ensemble_compression, proton_position, scan_hbond_cutoff (and visualize_recombination, since removed).
 
 **Defect.** A path H3O+ – W – OH- counts as a wire even when a link is donated against
 the proton-flow direction (e.g. OH- donates to W). Such a chain cannot relay a proton
@@ -201,7 +204,7 @@ Feeds `ion_pair_distance.csv` → `ensemble_compression.py` approach curve
 **Fix.** Pass `np.stack([ion_oxy[t][1] for t in paired])`. **Test:** pair straddling a face
 in a box that differs from frame 0 → distance equals the per-frame minimum image.
 
-## F5 — wire/cluster statistics window and lifetime sampling (B, reproduced, latent)
+## F5 — wire/cluster statistics window and lifetime sampling (B, reproduced, latent → fixed)
 
 **Where:** `run_full_analysis.py` hb_* lists (filled for all frames with a tracked ion, never
 cut at `end`), `wire_lifetimes(wnoxy > 0)` on the sampled series.
@@ -211,6 +214,10 @@ would bite for runs with post-recombination transient ions.
 **Fix.** Restrict hb arrays to `hbf < end`; compute lifetimes on frame indices (split runs
 where the frame gap > hbond_stride). Note lifetimes are quantised to 5 frames (2.5 fs) by
 sampling. **Test:** synthetic series with a gap → two events.
+**Fixed:** `run_full_analysis.hbond_window_stats` windows to `[0, end)`, lifetimes via
+`wire_lifetimes(frames=, stride=)`; cluster means also skip samples where that ion is absent
+(previously clipped −1 → 0; 0 such samples in runs 0–4). Tests: `test_hbond_window.py`,
+`test_wire_lifetimes_split_at_sample_gap`. Existing summaries not regenerated (run_2 effect above).
 
 ## F6 — scaled coordinates converted without the box origin (C, reproduced)
 
@@ -260,6 +267,46 @@ atoms at rest while the box rescales about its centre → zero displacement.
   Velocities section → runs start at 0 K; T ≈ 300 K after 0.5 ps (log.lammps). Recombination
   times (23–57 ps) carry ≤0.5 ps of heating transient; consider discarding the first ps or
   stating it.
+  Start structure (read from `water_box/generator.py`, 2026-12-19): O on a perturbed
+  simple-cubic grid (n=608 at 0.90 g/cm³: 9³ sites, 3.03 Å, σ ≈ 0.16 Å), random orientations,
+  no H-bond network; the ion pair is seeded into this box at t = 0. Not ice-like (no barrier,
+  late-time RDF/D are liquid), but structural/H-bond relaxation (~ps) overlaps the start of
+  the recombination clock. **Suspected, not measured.** Checks from existing data: box/density
+  time series over the first ~10 ps; windowed O–O RDF and S(k≈2.07 Å⁻¹) in 1–2 ps windows.
+  Protocol for new runs: pure-water NPT at 300 K with `velocity create` for 50–100 ps, seed
+  ions into snapshots ≥10 ps apart.
+
+
+## F20–F22 (C; from VIZ_SPEC §9, 2026-12-19)
+
+- **F20** (reproduced → **fixed in working tree**; the function now lives in `viz/plots.py`, re-exported
+  by `plotting`; repro re-run at session end 2026-12-19: output identical to the recorded `.out`)
+  `hull_moving_average`: the final
+  WMA(root) pass ran on `2·WMA(half) − WMA(window)` with its leading NaNs replaced by 0, but only
+  the first `half + root − 2` outputs were masked. Outputs `window−1 … window+root−3` mixed real
+  values with zeros. Repro `docs/repro/F20_hma_startup_bias.py`, pre-fix output
+  `F20_hma_startup_bias.472422a.out`: constant 1.0 → min 0.400 / 0.250 / 0.133 at windows
+  20 / 51 / 201 (3 / 6 / 13 wrong values). Fix: mask the first `(window−1) + (root−1)` outputs.
+  Re-run (`.out`): first finite index 22 / 56 / 213, 0 wrong values. Tests
+  `tests/test_plotting.py::test_hma_constant_input_is_exact[2,5,20,51,201]` (exact constant,
+  first valid index) and `::test_hma_linear_input_has_fixed_lag[5,20,51,201]` (a line comes out
+  shifted by lag `(2·half−window−1)/3 + (root−1)/3`); all but window 2 fail on 472422a (there
+  the old and new masks coincide). Callers: `plot_hbond_count_timeseries`, `plot_hbond_ratio`,
+  `plot_wire_length_timeseries`, inline figure in `run_full_analysis.py` (H-bond cluster size).
+- **F21** (static; closed, code removed in VIZ_SPEC phase 4) `plotting.py` 3D helpers (`centre = positions[anchors].mean(axis=0)`,
+  lines ~667/712/842) average positions without minimum image, so a pair split across a boundary
+  is centred half a box away. VIZ_SPEC §9 states it was reproduced (2 Å pair drawn 24 Å apart in
+  a 26 Å box); no repro script is in this repo. The code was deleted (VIZ_SPEC §8, phase 4). The new
+  scene placement avoids it: `tests/test_viz_scene.py::test_f21_two_ions_close_across_boundary_are_drawn_close`,
+  `::test_cluster_across_boundary_keeps_minimum_image_bond_lengths` (both fail if wrapped positions are drawn).
+- **F22** (static, confirmed from code; closed, script removed in VIZ_SPEC phase 4) `results/visualize_recombination.py` `build()`
+  calls `identify_ions` per frame and takes `oh_indices[0]` / `h3o_indices[0]`: the lowest-index
+  ion, not the tracked identity from `ion_trace.npz`. With two same-species ions in a frame the
+  wrong one is highlighted and used for the wire. Not measured on run 0's existing HTML. Resolved
+  by VIZ_SPEC D4: `viz/scene.py` takes ions only from `ion_trace.npz` and `load_ion_trace` rejects
+  traces without `tracking="continuous"`; tests
+  `tests/test_viz_scene.py::test_f22_spurious_lower_index_h3o_does_not_change_highlight`,
+  `::test_trace_without_continuous_tracking_is_rejected`.
 
 ---
 

@@ -18,7 +18,13 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 | `species.py` | split (T,N,5) into H/O slices by type | `split_species` | checks index stability on 3 frames only |
 | `stats.py` | block average, blocking curve, jackknife, `format_pm` | `block_average`, `jackknife` | `n_blocks=8` is a convention — check `blocking_curve` |
 | `trajectory.py` | facade for in-RAM use: constructors + cached species/ions + observable shortcuts | `Trajectory.from_hdf5(mode="full", snapshot_range=…)`, `.oxygen_positions`, `.box_size`, `.ion_trajectory()`, `.hydrogen_to_oxygen` | F6 lo dropped; F9 cache ignores config; F16 ion RDF via lowest index; `mode="lazy"` still materialises (use snapshot_range) |
-| `plotting.py` | figures only, returns (fig, ax) / animations | `plot_msd`, `plot_rdf`, `plot_msd_decomposition`, `animate_ion_network_3d` | none physics-relevant |
+| `plotting.py` | compatibility shim: re-exports the 2D API of `viz.plots` | `plot_rdf_grid_from_directory` | no 3D code since VIZ_SPEC phase 4 (3D = `viz.scene` + `viz.backends.pyvista`); new code imports `viz.plots` |
+| `viz/style.py` | presets (thesis/slides), reserved colours, mathtext labels, save helper | `THESIS`, `SLIDES`, `style_context`, `save_figure`, `COLORS` | apply only via `style_context` (rcParams restored); `save_figure` re-enters it (tick formatting is read at draw time); thesis writes PDF + PNG |
+| `viz/scene.py` | scene file for 3D renderers: display set, PBC drawing positions, ion highlights from the trace, save/load | `build_scene`, `place_atoms`, `select_display_set`, `load_ion_trace`, `clip_segments`, `save_scene`/`load_scene` | arrays in, never opens a trajectory; rejects traces without `tracking="continuous"`; placement re-seeds at every segment (hard cut); bonded drawn distances = minimum image, non-bonded drawn distances may exceed it; H-bonds stored only between displayed atoms |
+| `viz/render_config.py` | look, camera, output size (JSON), separate from the scene | `RenderConfig`, `Look`, `Camera`, `Output` | colours default to `style.COLORS`; unknown keys rejected; atom radii = `vdw_scale` × Bondi radii (`constants.VDW_RADIUS_*`); `ssao` off by default (darkens atoms inside halos); `font_size` is px at 1080 p |
+| `viz/render_geometry.py` | what each frame shows, numpy only | `oh_sticks`, `stick_strength`, `transfer_protons`, `hbond_opacity`, `camera_centres`, `default_view`, `overlay_lines`, `legend_entries`, `crop_box`, `mesh_resolution`, `parallel_scale` | sticks by drawn O-H distance (full < 1.10 Å, 0 > 1.45 Å), not by assignment; gold = H of wire H-bonds; camera smoothed per segment, atoms never |
+| `viz/backends/pyvista.py` | PyVista renderer: snapshot PNG, resumable PNG frames -> MP4, interactive camera pick | `render_snapshot`, `render_clip`, `pick_camera`, `quiet_vtk` | draws only what `render_geometry` returns; existing frame PNGs are reused (delete the frames dir after changing the look); trimmed stills are re-rendered larger (window capped at 8192 px), never resampled; mathtext needs matplotlib (ASCII fallback); `pick_camera` stores a perspective camera (orthographic scale is derived from it) |
+| `viz/plots.py` | every 2D figure, `(fig, ax)` out, common `**opts` | `plot_msd_decomposition`, `plot_compression_ensemble`, `hull_moving_average` | titles only in slides, so numbers go in legend/text box; labels must stay ASCII + mathtext (cmr10 lacks Unicode Å, ⁺, −); `hull_moving_average` NaN for the first `(window−1)+(round(√window)−1)` points (F20 fixed) and lags the data |
 
 ## mdwater.geometry
 | module | purpose | entry points | pitfalls |
@@ -47,37 +53,44 @@ FINDINGS.md). Signatures, line numbers, callers/callees: `docs/generated/API_IND
 | module | purpose | entry points | pitfalls |
 |---|---|---|---|
 | `hbond.py` | per-frame Luzar-Chandler-style H-bonds | `find_hydrogen_bonds` (~100 ms/frame at n=608) | criterion is O-O + D-H…A ≥ 150°, not the H-O_D…O_A ≤ 30° variant; `build_hbond_wire` is an unused BFS |
-| `hbond_network.py` | ion network, connecting wire, wire geometry, de-rattling, hop/vehicular vectors, transition structures | `connecting_wire`, `wire_bond_distances`, `committed_identity(_flags)`, `proton_jump_analysis`, `last_wire_episode`, `wire_lifetimes` | F2 fixed: `connecting_wire` directed by default, pass (H3O+, OH-) in that order; `hop_step_labels` = retro hop/veh step labels; F3 fixed (`proton_jump_analysis` uses retro labels); F10 commit after gap; F14 jump_contribution conditioning |
+| `hbond_network.py` | ion network, connecting wire, wire geometry, de-rattling, hop/vehicular vectors, transition structures | `connecting_wire`, `wire_bond_distances`, `committed_identity(_flags)`, `proton_jump_analysis`, `wire_episodes`, `last_wire_episode`, `wire_lifetimes` | F2 fixed: `connecting_wire` directed by default, pass (H3O+, OH-) in that order; `hop_step_labels` = retro hop/veh step labels; F3 fixed (`proton_jump_analysis` uses retro labels); F10 commit after gap; `jump_contribution` is a diagnostic only (F14) — use `hop_fraction`; `wire_lifetimes(frames=, stride=)` splits at sample gaps (F5) |
 | `ion_msd.py` | hop/veh/cross MSD decomposition with additive accumulators, block jackknife | `ion_msd_decomposition`, `block_decomposition`, `jackknife_diffusion`, `save/load_decomposition`, `IonMSDAccumulator` | F1 fixed (retro, conserving; `HOP_LABELLING` provenance); F11 blocks re-derive identity |
 | `msd.py` | windowed FFT MSD + Einstein fit | `compute_msd`, `translational_diffusion`, `msd_sum_fft` | default `fit_range` (0.2, 0.8) is long-lag; drivers fit 1–5 % / explicit ps |
 | `rdf.py` | species and ion-centred RDFs under NPT | `compute_rdf`, `compute_ion_rdf`, `RDFResult.coordination_number` | — |
 | `rotational.py` | rotational MSD (4 D_r t), P1/P2 correlations | `rotational_msd`, `rotational_diffusion` | not run in production |
 | `ion_distance.py` | per-frame min-image ion separation | `ion_pair_distance` | pass a (T,3) box under NPT (F4 fixed in the driver) |
+| `proton_transfer.py` | flip order in a frozen wire: per-link δ, committed flips with hysteresis, charge ladder, order class | `link_delta`, `flip_times`, `charge_ladder`, `classify_order`, `clean_reference_wire`, `first_flip`, `first_link_position`, `uniform_first_link_null` | pass `initial_state=-1` when the reference has every proton on its donor (else the start side is inferred from the first frame beyond ±delta0); leaks before the reference are expected (wire not assembled yet) |
+| `recombination_approach.py` | gap-closing split (Shapley per step, retro labels) and committed hops with distance to the partner | `closure_split`, `hop_events`, `isotropic_toward_probability`, `step_hop_labels` | labels must be computed on the whole series, then sliced (retro context); tail-committed hops at a recombination cut are the final transfer, not approach hops; isotropic null exact only for d + l < L/2 |
 
 ## mdwater.water_box
-| `generator.py` | random rigid-water box: perturbed grid, O-O overlap relaxation, orientation search for H | `generate_water_box`, `WaterBoxSpec`, `write_lammps_data`, `intermolecular_contacts` | check `n_min_OO_violations == 0`; F18 triclinic writer |
+| `generator.py` | random rigid-water box: perturbed grid, O-O overlap relaxation, orientation search for H | `generate_water_box`, `WaterBoxSpec`, `write_lammps_data`, `intermolecular_contacts` | check `n_min_OO_violations == 0`; F18 triclinic writer; output keeps simple-cubic O order (σ ≈ 0.16 Å at 0.90 g/cm³) and has no H-bond network: equilibrate as pure water before seeding ions (FINDINGS P1) |
 
 ## results/ (drivers)
 | script | role | reads → writes | pitfalls |
 |---|---|---|---|
-| `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, figures | F4 fixed (`paired_ion_separation`); F5 window; F13 trace only with H-bond stage |
+| `run_full_analysis.py` | production per-run analysis (chunked) | HDF5 → summary.json, ion_trace.npz, CSVs, 2D figures (no 3D since VIZ_SPEC phase 4) | F4 fixed (`paired_ion_separation`); F5 fixed (`hbond_window_stats`); F13 fixed (trace always written) |
 | `decompose_ion_msd.py` | ion-MSD decomposition + block jackknife per run | ion_trace.npz → msd_decomp_*.{npz,csv,png}, msd_decomposition_summary.json | per-run default fit window is 1–5 % of the run (differs per run); the ensemble uses 1–5 ps |
 | `run_ensemble.py` | orchestrates convert → analyze → decompose → wire compression per run; stages skipped if output exists | Z:/…/trjwater.lammpstrj → outputs_ensemble/<run>/ | skip-if-exists means code fixes do **not** propagate; `--force` also re-converts the HDF5 — delete the stage outputs instead |
-| `ensemble_aggregate.py` | across-run jackknife pooling, Kaplan-Meier survival | per-run summary/CSVs → ensemble_overview.json, ensemble_*.csv | pools wire_present_fraction (F2), hop_contribution (F3/F14) |
+| `ensemble_aggregate.py` | across-run jackknife pooling, Kaplan-Meier survival | per-run summary/CSVs → ensemble_overview.json, ensemble_*.csv | pools wire_present_fraction (F2); does not pool hop_contribution (F14) — mechanism fraction is in aggregate_msd_decomposition's ensemble_summary.json |
 | `aggregate_msd_decomposition.py` | sums per-run accumulators | msd_decomp_*.npz → ensemble_msd_decomp_* | `rglob`s `--root`: any copy of msd_decomp_*.npz below it is pooled (keep backups elsewhere) |
 | `scan_min_residence.py` | sensitivity of the split to min_residence | ion_trace.npz → min_residence_scan.json | D_total invariant by construction (true since the F1 fix; was false at f7e76dd) |
 | `scan_hbond_cutoff.py` | wire statistics vs O-O cutoff | HDF5 + ion re-tracking | inherits F2 |
-| `analyze_wire_compression.py`, `link_resolved_compression.py`, `ensemble_compression.py`, `proton_position.py`, `visualize_recombination.py` | pre-recombination wire geometry, per link, event-aligned; animation | HDF5 + ion_trace.npz (+ ion_pair_distance.csv) | inherit F2; ensemble_compression inherits F4 |
+| `analyze_wire_compression.py`, `link_resolved_compression.py`, `ensemble_compression.py`, `proton_position.py` | pre-recombination wire geometry, per link, event-aligned | HDF5 + ion_trace.npz (+ ion_pair_distance.csv) | inherit F2; ensemble_compression inherits F4 |
+| `recombination_direction.py` | Figure 1 (gap closing per recombining run) + Figure 2 (hop rate / direction vs ion distance, jackknife over runs) | ion_trace.npz + summary.json → ensemble/recombination_direction.{json,png,pdf}, per-run CSV, hop_activity_vs_distance.{csv,png,pdf} | window ends ≥ min_residence frames before recombination (final transfer unresolved, its start distance reported); Figure 2 drops tail-committed hops; bins stop at 12 Å by default |
+| `transient_transfer_order.py` | Figure 4: which link flips first over all transient wire episodes; commit probability of an attempt by end | HDF5 + ion_trace.npz + hbond_network_timeseries.csv → ensemble/transient_transfer_order.{json,png,pdf} | episodes = n_wire_events definition; the episode running into recombination is excluded (Phase A); first events after a proton left the set are excluded; few committed flips (15 of 697 episodes) |
+| `final_transfer_order.py` | Figure 3: order of the proton flips in each final transfer | HDF5 + ion_trace.npz + summary.json → ensemble/final_transfer_order.{json,png,pdf}, per-event CSV | reference = latest clean directed wire ≥ min_residence before recombination; flips only after it; validity: completion, leaks after reference, max proton step, δ0 robustness |
 | `generate_ion_inputs_n608.py` | net-neutral input generation with SeedSequence scheme | → .data + manifest.json | default density 0.997 (see STATUS decision) |
 | `make_subset.py` | first N frames of a dump | — | — |
 
 ## notebooks/
-`_build_notebooks.py` / `_build_ensemble_notebook.py` generate `01_tutorial`, `02_test_suite_walkthrough`,
-`03_ensemble_evaluation` (code lives in strings, so the call graph does not see it; the
-`.ipynb` imports are indexed in IMPORTS.md).
+`_build_notebooks.py` (01, 02), `_build_ensemble_notebook.py` (03), `_build_mechanism_notebook.py` (04
+mechanism + pipeline) generate the notebooks (code lives in strings, so the call graph does not see it; the
+`.ipynb` imports are indexed in IMPORTS.md). After editing a builder: run it, then
+`jupyter nbconvert --to notebook --execute --inplace <nb>.ipynb` (all four executed clean 2026-12-19;
+02 = 64 PASS). 03 and 04 §7 read `results/outputs_ensemble/` and degrade gracefully if absent.
 
 ## tests/
-167 tests; synthetic fixtures (`conftest.py` builds water boxes). Import-based coverage map in
+187 tests; synthetic fixtures (`conftest.py` builds water boxes). Import-based coverage map in
 `generated/IMPORTS.md`: no direct tests for `geometry.distances`, `geometry.neighbors`,
 `observables.ion_distance`, `logging_utils`. D_total invariance (F1), directed wires (F2), intermediate-hop jumps (F3) and NPT ion
 distance (F4) are tested since 2026-12-19.

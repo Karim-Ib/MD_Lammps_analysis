@@ -175,6 +175,24 @@ def test_wire_lifetimes():
     assert m0 == 0.0 and l0.size == 0
 
 
+def test_wire_lifetimes_split_at_sample_gap():
+    """F5: samples every 5 frames, no samples in frames 15..995 (ion untracked).
+    Two wire episodes 985 frames apart are two events of 15 and 10 frames,
+    not one event of 5 samples."""
+    frames = np.array([0, 5, 10, 1000, 1005])
+    has_wire = np.ones(5, dtype=bool)
+    mean, lifetimes = wire_lifetimes(has_wire, frames=frames, stride=5)
+    assert list(lifetimes) == [15, 10]
+    assert mean == pytest.approx(12.5)
+    # Regular sampling: frames-aware result is the sample count x stride.
+    frames = np.arange(9) * 5
+    hw = np.array([0, 1, 1, 0, 0, 1, 1, 1, 0], dtype=bool)
+    _, lt = wire_lifetimes(hw, frames=frames, stride=5)
+    assert list(lt) == [10, 15]
+    with pytest.raises(ValueError):
+        wire_lifetimes(hw, frames=frames[:-1], stride=5)
+
+
 def test_proton_jump_analysis():
     # Ion oxygen identity: 0,0,1,1,2  -> committed jumps at t=2 and t=4.
     idx = np.array([0, 0, 1, 1, 2])

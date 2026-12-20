@@ -15,7 +15,6 @@ import numpy as np
 import pytest
 
 from mdwater import plotting
-from mdwater.observables.hbond import HBond
 from mdwater.observables.msd import MSDResult
 from mdwater.observables.rdf import RDFResult
 
@@ -36,6 +35,32 @@ def test_hma_smooths_noisy_signal():
     tail = smoothed[~np.isnan(smoothed)]
     assert np.std(tail) < np.std(signal)
     assert np.isclose(np.nanmean(tail), signal.mean(), atol=0.2)
+
+
+@pytest.mark.parametrize("window", [2, 5, 20, 51, 201])
+def test_hma_constant_input_is_exact(window):
+    # F20: a weighted average of a constant is that constant. Leading outputs whose
+    # inputs are incomplete must be NaN, never a partial (zero-padded) average.
+    y = plotting.hull_moving_average(np.full(1000, 1.0), window)
+    root = max(2, int(round(np.sqrt(window))))
+    first_valid = (window - 1) + (root - 1)
+    assert np.all(np.isnan(y[:first_valid]))
+    assert np.allclose(y[first_valid:], 1.0, rtol=0, atol=1e-12)
+
+
+@pytest.mark.parametrize("window", [5, 20, 51, 201])
+def test_hma_linear_input_has_fixed_lag(window):
+    # A WMA with weights 1..n lags a straight line by (n-1)/3. Hull's combination
+    # 2*WMA(half) - WMA(n) followed by WMA(root) is linear, so a line comes out as
+    # the same line shifted by lag = (2*half - window - 1)/3 + (root - 1)/3.
+    half = max(2, window // 2)
+    root = max(2, int(round(np.sqrt(window))))
+    lag = (2 * half - window - 1) / 3 + (root - 1) / 3
+    t = np.arange(1000, dtype=float)
+    y = plotting.hull_moving_average(2.0 + 0.5 * t, window)
+    ok = ~np.isnan(y)
+    assert np.flatnonzero(ok)[0] == (window - 1) + (root - 1)
+    assert np.allclose(y[ok], 2.0 + 0.5 * (t[ok] - lag), rtol=0, atol=1e-9)
 
 
 def test_hma_rejects_tiny_window():
@@ -77,7 +102,7 @@ def test_plot_msd_with_diffusion_overlay():
     result = MSDResult(t=t, msd=msd, n_molecules=100)
     fig, ax = plotting.plot_msd(result, diffusion_coefficient=0.1)
     labels = [l.get_label() for l in ax.lines]
-    assert any("D = " in l for l in labels)
+    assert any("0.1000" in l for l in labels)   # fitted D shown in the legend
 
 
 def test_plot_rotational_msd_and_orientation():
@@ -118,87 +143,6 @@ def test_plot_wire_length_histogram():
     lengths = np.array([1, 2, 2, 3, 3, 3, 4, 4, 5])
     fig, ax = plotting.plot_wire_length_histogram(lengths, bins=5)
     assert ax.patches  # histogram bars
-
-
-# ---------------------------------------------------------------------------
-# 3D plots
-# ---------------------------------------------------------------------------
-def test_plot_hbond_network_3d_smoke():
-    positions = np.random.default_rng(0).uniform(0, 10, size=(20, 3))
-    bonds = [
-        HBond(0, 0, 1, 2.8, 170),
-        HBond(1, 1, 2, 2.7, 175),
-        HBond(2, 2, 3, 2.9, 160),
-    ]
-    fig, ax = plotting.plot_hbond_network_3d(
-        bonds, positions, highlight=[0, 3], box=np.array([10., 10., 10.]),
-    )
-    assert ax.name == "3d"
-
-
-def test_plot_hbond_wire_3d_smoke():
-    positions = np.random.default_rng(1).uniform(0, 10, size=(6, 3))
-    fig, ax = plotting.plot_hbond_wire_3d(
-        [0, 1, 2, 3, 4], positions, box=np.array([10., 10., 10.]),
-    )
-    assert ax.name == "3d"
-
-
-def test_plot_hbond_wire_rejects_short():
-    positions = np.zeros((3, 3))
-    with pytest.raises(ValueError):
-        plotting.plot_hbond_wire_3d([0], positions)
-
-
-def test_plot_oxygen_positions_3d_with_color():
-    positions = np.random.default_rng(2).uniform(0, 10, size=(15, 3))
-    color = np.linalg.norm(positions, axis=1)
-    plotting.plot_oxygen_positions_3d(positions, color=color)
-
-
-# ---------------------------------------------------------------------------
-# Animation
-# ---------------------------------------------------------------------------
-def test_animate_hbond_network_3d_smoke():
-    T, N = 4, 8
-    rng = np.random.default_rng(0)
-    positions = rng.uniform(0, 10, size=(T, N, 3))
-    bonds_per_frame = [
-        [HBond(0, t, 1, 2.8, 170)] for t in range(T)
-    ]
-    ani = plotting.animate_hbond_network_3d(
-        bonds_per_frame, positions,
-        box=np.array([10., 10., 10.]),
-        highlight_per_frame=[[0]] * T,
-    )
-    # Rendering to jshtml would exercise the whole animation loop.
-    html = ani.to_jshtml()
-    assert "html" in html.lower() or "<div" in html
-
-
-def test_animate_recombination_approach_smoke():
-    T, nO, nH = 3, 4, 6
-    rng = np.random.default_rng(1)
-    O = rng.uniform(0, 10, size=(T, nO, 3))
-    H = rng.uniform(0, 10, size=(T, nH, 3))
-    scenes = [
-        plotting.RecombinationScene(
-            oh_idx=0, h3o_idx=1,
-            display_oxygens=[0, 1, 2],
-            owned_h=[[0], [1, 2], [3]],
-            bonds=[(1, 1, 0), (2, 3, 1)],
-            wire=[1, 2, 0],
-            bridging_h=[1, 3],
-            ion_pair_distance=3.1, wire_oo=2.7,
-        )
-        for _ in range(T)
-    ]
-    ani = plotting.animate_recombination_approach(
-        scenes, O, H, box=np.array([10., 10., 10.]),
-        frame_labels=[f"t={t}" for t in range(T)],
-    )
-    html = ani.to_jshtml()
-    assert "html" in html.lower() or "<div" in html
 
 
 # ---------------------------------------------------------------------------

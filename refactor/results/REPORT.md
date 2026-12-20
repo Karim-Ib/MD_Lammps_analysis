@@ -1,5 +1,17 @@
 # Refactor field test — full ion/MSD/recombination analysis of `neutral_run_0`
 
+> **Historical record (2026-08-01, code at 7da191c).** This documents the first
+> end-to-end field test and is kept unchanged as such. Several numbers below were
+> produced before the 2026-12-19 audit fixes and are superseded: the per-run
+> "hop contribution" (now a diagnostic only; use `hop_fraction`, F14), the
+> hop/vehicular/cross split (F1/F3), wire statistics (undirected wire, F2), and
+> run_0's oxygen D (0.311 here; 0.327 after the NPT unwrap fix). Current values:
+> `../../docs/STATUS.md`; what changed and why: `../README.md` §11 and
+> `../../docs/FINDINGS.md`. The 3D figures and HTML animations named below
+(`ion_network_3d.png`, `transition_h3o_3d.png`, `*_animation.html`) and the
+`--hbond-anim-stride` option no longer exist (removed 2026-12-19); 3D pictures are made
+with `results/build_scene.py` + `results/render_scene.py` (`../README.md` §6.12).
+
 **Goal:** verify the refactored `mdwater` package works end-to-end on a real
 trajectory too large to fit in RAM (11.4 GB, ~200k frames), doing the full ion
 analysis + MSD + recombination (no rotational diffusion).
