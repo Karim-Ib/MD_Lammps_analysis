@@ -3,7 +3,7 @@ verified against a819e85, 2026-12-19
 # Status
 
 ## Done (in code at f7e76dd)
-- Modular `mdwater` package replacing `src/` legacy; 290 tests pass (py3.9 venv).
+- Modular `mdwater` package replacing `src/` legacy; 323 tests pass (py3.9 venv).
 - Streaming dump → HDF5 and chunked production driver (`run_full_analysis.py`) that fits in RAM.
 - NPT-correct unwrap and RDF bin grid (fixed 2026-07-25 per memory).
 - Continuity-preserving ion tracking with chunk seeding (`track_continuous`), recombination
@@ -18,7 +18,8 @@ verified against a819e85, 2026-12-19
    (runs 0–4 full re-analysis + every ensemble stage). Results in the table below.
 4. **F14, F5, F13 fixed** (2026-12-19). Hop fraction D_hop/D_total (runs 1–4):
    H3O+ 0.819 ± 0.069, OH- 0.557 ± 0.112. F5 changes only run_2 (wire events 85→86, lifetime 43.4→42.9
-   frames, measured from CSV); its summary.json was not re-run for that. F13 no output effect.
+   frames); confirmed by the full re-run of 2026-12-20 (ensemble wire lifetime 37.18 ± 3.81 →
+   37.05 ± 3.74 frames). F13 no output effect.
 5. **Visualisation sub-package `mdwater.viz`** — spec `docs/VIZ_SPEC.md` (requirements agreed
    2026-12-19; phases and acceptance in its §10, open points in §12):
    - [x] Phase 0: F20 fix (`hull_moving_average`), FINDINGS F20–F22 — done in working tree.
@@ -57,29 +58,48 @@ verified against a819e85, 2026-12-19
    - Left from VIZ_SPEC (optional, not built): faint 3.5 A background H-bonds (§6.4), continuous
      window instead of hard cuts (§7.2). Open choices (§12): run/frame of the hero figure (after the
      re-run); 3D label font (DejaVu) vs thesis Computer Modern -- suggested: thesis stills without
-     overlay, key in the LaTeX caption. Scenes exist only for run 0 (scratchpad); build per run
-     after the re-run (`build_scene` reads that run's ion_trace.npz).
-6. C-level hygiene: F6, F7, F8, F9, F10, F11, F15–F19.
-7. Physics follow-ups not started: Yeh–Hummer finite-size correction for D; continuous charge
+     overlay, key in the LaTeX caption. Scenes built 2026-12-20 in each run's `scenes/`: last-wire
+     clip (runs 0–3; MP4 stride 2 + 600 dpi still at −50 fs, run 1 also −30 fs because its wire
+     is broken from −69 to −43 fs) and run 4 `snap_closest` (frame 101981, closest approach 4.27 Å).
+     Hero-figure choice open.
+6. **Recombination direction (working tree, 2026-12-20).** `results/recombination_direction.py`:
+   Figure 1 gap-closing split per recombining run, Figure 2 hop rate / direction vs ion distance
+   (outputs in ensemble/). Final transfer: `results/final_transfer_order.py` (Figure 3, frozen
+   wire, per-link delta flips). Runs 0, 1, 3 (2 links): backward (OH- end first), spreads
+   0.7 / 2.5 / 0.6 fs, all concerted (< 10 fs), same order at delta0 0.15/0.25/0.35 A; run 2:
+   1 link, one failed excursion (~13 fs, not held) before the final flip.
+   Phase B (`results/transient_transfer_order.py`, Figure 4; 697 transient episodes, 51 without
+   a clean reference, 157 with a proton leaving the set): an interior link never starts (0/14
+   committed, 0/68 zero crossings; uniform null 0.66). First committed flip H3O+ end 8 / OH-
+   end 6 (0.57 / 0.43 +/- 0.21). Attempts (first zero crossing) start at the H3O+ end
+   0.81 +/- 0.07 but commit 0.15 +/- 0.07 of the time vs 0.46 +/- 0.10 at the OH- end
+   (~2.4 sigma; 8 of 13 OH-end attempts from run 4). Suspected, not established: OH--end
+   attempts are rarer but more decisive, consistent with 3/3 final transfers starting there.
+7. C-level hygiene: F6, F7, F8, F9, F10, F11, F15–F19.
+8. Physics follow-ups not started: Yeh–Hummer finite-size correction for D; continuous charge
    coordinate (mCEC) for the decomposition; more runs (n=4 jackknife errors are ~50 % uncertain).
-8. Open decision: `generate_ion_inputs_n608.py` defaults to 0.997 g/cm³ while production runs
+9. Open decision: `generate_ion_inputs_n608.py` defaults to 0.997 g/cm³ while production runs
    equilibrate at ~0.90 (NNP property; memory "production-state-point"). New inputs at 0.997
    are a different state point and must not be pooled with runs 0–4 unless decided.
-9. Protocol note P1: runs start at 0 K from an unrelaxed perturbed-simple-cubic box with the ions
+10. Protocol note P1: runs start at 0 K from an unrelaxed perturbed-simple-cubic box with the ions
    already seeded; start-up bias on recombination times is suspected, not measured. Next: density
    and windowed RDF/S(k) over the first ~10 ps of runs 0–4; for new runs pre-equilibrate pure
    water 50–100 ps and seed into snapshots (FINDINGS P1).
 
 ## Stale results
-None known for runs 0–4 (all regenerated 2026-12-19 at a819e85; pre-fix copies in
+None. Full re-run 2026-12-20 at 04a85df (runs 0–4 per-run stages + every ensemble stage; previous
+outputs in `results/outputs/pre_rerun_04a85df/`). Every JSON value, CSV and npz compared with that
+archive: identical except the expected F5 change (run 2 wire events 85→86, lifetime 43.41→42.91
+frames; ensemble lifetime 37.18±3.81→37.05±3.74) and the summary key `anim_frames` → removed,
+`sampled_frames_after_end` added. summary.md no longer lists 3D HTML files.
+Earlier history (all regenerated 2026-12-19 at a819e85; pre-fix copies in
 `results/outputs/pre_F2_F4_fix_45ebe7e/` and `pre_F1_fix_f7e76dd/`, kept outside `outputs_ensemble/`
 because the aggregator globs recursively). The old run 0 `recomb_window.json` (archive only) came from the removed `visualize_recombination`; scenes replace it.
 Figures regenerated 2026-12-19 in the phase-1 style (thesis: PNG + PDF): ensemble/ and runs 0–4
 (per-run 2D figures via `results.replot_run`, msd_decomp_* and compression/ re-run). All 20 result
 JSONs compared before/after: identical. The F20 startup dip is gone from the HMA curves. Only the
 3D output was removed from the per-run driver (VIZ_SPEC phase 4); the existing runs' `summary.md`
-still list the deleted HTML files until re-analysed. A full per-run re-analysis is planned anyway
-(user, same day); it reproduces the same 2D figures.
+listed the deleted HTML files until the 2026-12-20 re-run.
 
 ## Regenerated results (2026-12-19, a819e85; ensemble = runs 1–4, jackknife)
 | quantity | before | after |

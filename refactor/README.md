@@ -212,7 +212,7 @@ refactor/
 │   ├── viz/                # style.py, plots.py (all 2D figures), scene.py (3D scene files), render_*.py, backends/pyvista.py
 │   └── trajectory.py       # the Trajectory façade
 ├── results/                # production drivers (python -m results.<name>, §10)
-├── tests/                  # pytest suite (290 tests, ~25 s)
+├── tests/                  # pytest suite (323 tests, ~30 s)
 └── notebooks/
     ├── _build_*.py                     # notebook generators (edit these, not the .ipynb)
     ├── 01_tutorial.ipynb               # building blocks, synthetic + real data
@@ -1137,6 +1137,48 @@ exactly); only the split between channels depends on it.
 - `save_decomposition / load_decomposition` — `msd_decomp_*.npz` (full + blocks).
 - `HOP_LABELLING = "retro"` — written to outputs as provenance.
 
+#### `recombination_approach` — who closes the gap before recombination
+
+From the tracked ion series only (arrays in, dataclasses out):
+
+- `closure_split(h3o_index, h3o_pos, oh_index, oh_pos, box, start, stop, min_residence) -> ClosureSplit`
+  — d(t) − d(t0) over a window split into H3O+ hop / H3O+ vehicular / OH- hop / OH- vehicular.
+  Per step both ions move; each ion's share is the two-player Shapley value (mean of "moves
+  first" and "moves second"), so the channels sum to Δd exactly and a still ion gets exactly 0.
+  Hop vs vehicular from the retro labels of the whole series (`step_hop_labels`). Also the
+  ions' displacements projected on the initial H3O+→OH- axis (`x_h3o`, `x_oh`) and the
+  excursion masks (raw pivot off the committed one).
+- `hop_events(ion_index, ion_pos, partner_pos, box, min_residence, species) -> HopEvents` —
+  every committed hop with the ion distance before it and after the ion's own relocation
+  (partner fixed), its length, and `tail_committed` (accepted on the shortened window at the
+  series end: in a trace cut at recombination, the final transfer itself).
+- `isotropic_toward_probability(l, d)` = (1 − l/2d)/2: chance that an isotropic hop of length
+  l lands closer to a partner at distance d (exact while d + l < L/2).
+
+Committed hops need `min_residence` frames (10 fs by default), so the final proton transfer of
+a wire is not resolved by these observables; see `results/recombination_direction.py`.
+
+#### `proton_transfer` — order of the proton flips in a frozen wire
+
+No ion labels: a directed wire O_0 (H3O+) … O_n (OH-) with bridging protons H_1 … H_n is
+frozen at a reference frame and only distances between those atoms are used.
+
+- `link_delta(o_pos, h_pos, box, oxygens, protons)` — δ_k = d(O_{k−1}–H_k) − d(O_k–H_k), (T, n);
+  < 0 on the donor, 0 shared, > 0 transferred.
+- `flip_times(delta, t, delta0, hold, initial_state=None) -> FlipTimes` — committed flips per
+  link: beyond ±delta0 and held for `hold` frames; time = interpolated zero crossing just
+  before. `tau` = last flip to the acceptor if the link ends there.
+- `charge_ladder(owner, oxygens) -> ChargeLadder` — n_H − 2 per wire oxygen from nearest-O
+  ownership; `leaked` where the set's total charge is not 0 (a proton left the set).
+- `classify_order(tau, concerted) -> TransferOrder` — forward (H3O+ end first), backward
+  (OH- end first), mixed, single, incomplete; `concerted` if the final flips span less than
+  `concerted`; intermediate lifetimes.
+- `clean_reference_wire(h_pos, o_pos, h_owner, box, h3o, oh, config, delta0)` — the frame's
+  directed wire and bridging protons if every proton is on its donor (δ < −delta0), else None.
+- `first_flip(ft)`, `first_link_position(link, n)`, `uniform_first_link_null(n_links)` — the
+  earliest committed flip, its position (H3O+ end / middle / OH- end) and the expected
+  fractions if every link were equally likely to go first.
+
 ---
 
 ### 6.10 `mdwater.ions`
@@ -1482,6 +1524,10 @@ do not import it.
 | `plot_link_resolved_by_length(t, panels, *, approach_ps, n_events)` | per wire length: longest / mean / shortest link and their spread |
 | `plot_wire_compression_run(tau_fs, n_oxygens, links, oo_mean, ion_distance, lengths, episode_min, terminal, *, hbond_cutoff)` | one run: per-link O-O, wire length, ion separation, residual per wire episode |
 | `plot_proton_position(t, curves, delta, *, reference, approach_ps, n_events)` | covalent O-H and H…O, O…O, asymmetry δ, literature reference lines |
+| `plot_approach_spacetime(panels, *, timestep_ps, recombination_frames)` | per recombining run: both ions projected on the initial H3O+→OH- axis; Δd split into H3O+/OH- × hop/vehicular (sums to the total); rattles held, final event shaded |
+| `plot_first_flip_position(observed, null, commit, *, n_episodes, n_runs, final=None)` | which link of a transient wire flips first vs the uniform null (final transfers overlaid); probability that an attempt at each end commits |
+| `plot_final_transfer(events, *, delta0, ncols=2)` | per event: proton coordinate δ_k(t) per link of the frozen wire with final flip times, and the charge ladder (n_H − 2 per wire oxygen) |
+| `plot_hop_activity_vs_distance(centres, rate, toward, null, *, counts, n_runs, min_count=5)` | committed hop rate per ion vs ion distance; fraction of hops toward the partner vs the isotropic null; hop counts per bin |
 
 `mdwater.plotting.plot_rdf_grid_from_directory(directory, *, ncols=3, suffix="_RDF_averaged.csv")`
 reads RDF CSVs (two rows g(r), r or two columns r, g(r)) and draws them with `plot_rdf_grid`.
@@ -1760,7 +1806,13 @@ hand-editing the JSON. Suggested order: 01 → 04 → 03 (02 is reference).
   Grotthuss wire; wire lifetimes with sampling gaps; MSD decomposition with
   jackknife errors and the hop fraction; `D_total` invariance under
   `min_residence`; how to run the production pipeline (§10) and read
-  `summary.json`, `ion_trace.npz` and the ensemble files.
+  `summary.json`, `ion_trace.npz` and the ensemble files. §8 is a figure gallery:
+  every `mdwater.viz.plots` function not shown in 01 (24 of 31), redrawn from saved
+  driver outputs (Figures 1–4 included); the three that need per-frame HDF5 data
+  (link-resolved and single-run compression) on a stamped synthetic input next to
+  the saved real figure. Drivers switch matplotlib to Agg on import, so the notebook
+  re-enables `%matplotlib inline` after importing one. Executes in ~4.5 min (live
+  cutoff scan on 20 HDF5 frames; skipped if the HDF5 is not reachable).
 
 - **`03_ensemble_evaluation.ipynb`** (generated by
   `_build_ensemble_notebook.py`) — reads `results/outputs_ensemble/` and
@@ -1780,7 +1832,7 @@ pip install -e '.[test]'
 pytest
 ```
 
-Current status: **290 tests collected** (parametrised cases counted), ~25 s.
+Current status: **323 tests collected** (parametrised cases counted), ~30 s.
 Use `python -m pytest -q` from `refactor/` in the Python 3.9 venv. The physics
 tests check conserved quantities or hand-checkable cases rather than stored
 reference output.
@@ -1802,11 +1854,13 @@ reference output.
 | `test_msd.py` | 9 | Mean-squared displacement and translational diffusion. |
 | `test_pbc.py` | 12 | Periodic boundary condition primitives. |
 | `test_plotting.py` | 23 | 2D plotting smoke tests via the `plotting` shim; exact HMA checks (constant, linear lag). |
-| `test_viz_plots.py` | 65 | Every 2D figure renders in both presets without missing glyphs and restores rcParams; common options, titles, save formats, reserved colours; `import mdwater` stays matplotlib-free; `replot_run` draws exactly the saved columns. |
+| `test_viz_plots.py` | 77 | Every 2D figure renders in both presets without missing glyphs and restores rcParams; common options, titles, save formats, reserved colours; `import mdwater` stays matplotlib-free; `replot_run` draws exactly the saved columns. |
 | `test_viz_scene.py` | 17 | Scene geometry (VIZ_SPEC §11): bonded distances stay minimum-image across the boundary and for wires longer than half a box, whole-box shifts with a per-frame box, no jumps, re-seeding at cuts; ions only from a continuous trace (F21, F22 cases); none after recombination; episode merging and clip windows; save/load round trip. |
 | `test_viz_render.py` | 18 | Renderer conventions on numbers: legend colours and mark types = drawing, mathtext labels = 2D figure labels, mesh resolution and font scale with image height, orthographic framing = perspective at the focal plane, crop box (colour and alpha), wire links never faded, stick strength (full/zero/monotone, shared proton), gold = wire-bond H, H-bond fading, camera smoothing never moves atoms and resets at cuts, auto view perpendicular to the wire, overlay times, resume, config round trip; `import mdwater` loads no VTK; off-screen PyVista smoke test (skipped without PyVista). |
+| `test_proton_transfer.py` | 12 | Flip order in a frozen wire: δ = −asymmetry on the donor, + after transfer, minimum-imaged; exact interpolated crossings and forward order on a synthetic relay; backward / mixed / single / incomplete / concerted classification; a shared proton that falls back is no flip; failed-then-final transfer; hysteresis edge and unfinished hold; known starting side; charge ladder conserves charge through the relay and flags a proton leaving the set; clean reference wire found (and rejected mid-transfer or without an ion); first flip, end positions and the uniform null. |
 | `test_rdf.py` | 7 | Radial distribution function normalization checks. |
 | `test_recombination.py` | 6 | Ion tracking and recombination detection. |
+| `test_recombination_approach.py` | 9 | Gap-closing split: four channels sum exactly to Δd (PBC, NPT box, wrapped input); a still ion gets exactly 0; mirror-symmetric approach shares ½/½; a pure hop lands in the hop channel; retro labels keep context before the window; hop toward/away and tail-commit flag; isotropic null (1 − l/2d)/2 = Monte Carlo. |
 | `test_rotational.py` | 6 | Rotational MSD / reorientation correlation. |
 | `test_species.py` | 3 | Species split: no magic ints, indexing stable across frames. |
 | `test_stats.py` | 14 | block averaging, jackknife D errors, hop/veh/cross fractions sum to 1, save/load |
@@ -1905,6 +1959,9 @@ all runs ──(5) ensemble_aggregate────────────► ens
 all runs ──(6) aggregate_msd_decomposition──► ensemble/ensemble_summary.json, ensemble_msd_decomp_*
 all runs ──(7) scan_min_residence───────────► ensemble/min_residence_scan.*
 recombining runs ──(8) ensemble_compression, link_resolved_compression, proton_position
+all runs ──(9) recombination_direction───────► ensemble/recombination_direction.*, hop_activity_vs_distance.*
+recombining runs ──(10) final_transfer_order──► ensemble/final_transfer_order.*
+all runs ──(11) transient_transfer_order──────► ensemble/transient_transfer_order.*
 ```
 
 `run_full_analysis` streams the HDF5 in chunks (default 5000 frames) so a
@@ -1939,6 +1996,16 @@ R="results/outputs/neutral_run_0=$SRC/neutral_run_0/trjwater.h5 $E/neutral_run_1
    $E/neutral_run_2=$SRC/neutral_run_2/trjwater.h5 $E/neutral_run_3=$SRC/neutral_run_3/trjwater.h5"
 python -m results.link_resolved_compression --runs $R --out $E/ensemble --approach-ps 1.5
 python -m results.proton_position          --runs $R --out $E/ensemble --approach-ps 1.0
+
+# who closes the gap (recombining runs) + hop activity vs ion distance (all runs); ion_trace only
+python -m results.recombination_direction --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} \
+    --out $E/ensemble --window-ps 5.0
+
+# order of the proton flips in each final transfer (recombining runs; reads the HDF5)
+python -m results.final_transfer_order --runs $R --out $E/ensemble
+# the same for every transient wire episode of all runs (statistics; ~8 min)
+python -m results.transient_transfer_order --runs $R $E/neutral_run_4=$SRC/neutral_run_4/trjwater.h5 \
+    --out $E/ensemble
 ```
 
 A single run without the orchestrator:

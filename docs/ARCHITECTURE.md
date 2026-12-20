@@ -26,7 +26,7 @@ refactor/                    the live code (installable package "mdwater", py>=3
                              backends/pyvista.py (scene -> PNG/MP4; lazy import, extra viz3d); docs/VIZ_SPEC.md
     plotting.py              re-exports viz.plots 2D functions (compatibility shim; no 3D code)
   results/                   drivers (scripts, imported as `results.<name>`), outputs*/ are gitignored data
-  tests/                     pytest suite (290 tests), synthetic fixtures in conftest.py
+  tests/                     pytest suite (323 tests), synthetic fixtures in conftest.py
   notebooks/                 01 tutorial, 02 test-suite walkthrough, 03 ensemble evaluation, 04 mechanism + pipeline; _build_*.py generate them
 src/ hist/ testing/          LEGACY pre-refactor code. Frozen, superseded. Do not edit or import.
 docs/                        this documentation; docs/generated/ is machine-written by docs/tools/gen_index.py
@@ -107,6 +107,10 @@ results/ensemble_aggregate.py        -> ensemble_overview.json, ensemble_*.csv  
 results/aggregate_msd_decomposition.py -> ensemble_msd_decomp_*.csv/png        (sums accumulators)
 results/ensemble_compression.py, link_resolved_compression.py, proton_position.py,
 results/scan_min_residence.py, scan_hbond_cutoff.py     -> ensemble/*.json/png  (sensitivity + mechanism)
+results/recombination_direction.py  (ion_trace.npz + summary.json only) -> ensemble/recombination_direction.*,
+                                        hop_activity_vs_distance.*  (who closes the gap; hop activity vs distance)
+results/final_transfer_order.py   (HDF5 + ion_trace.npz) -> ensemble/final_transfer_order.*  (proton flip order)
+results/transient_transfer_order.py (HDF5 + ion_trace.npz + wire timeseries) -> ensemble/transient_transfer_order.*
 notebooks/03_ensemble_evaluation.ipynb presents the ensemble outputs
 ```
 
@@ -125,7 +129,8 @@ property) — see STATUS.
   `scaled_in_file` (dropping `lo`, F6).
 
 ### 5.2 `ion_trace.npz` (written by run_full_analysis; read by decompose_ion_msd, scan_min_residence,
-aggregate_msd_decomposition, proton_position, analyze_wire_compression)
+aggregate_msd_decomposition, proton_position, analyze_wire_compression, recombination_direction,
+final_transfer_order, transient_transfer_order)
 | key | shape | meaning |
 |---|---|---|
 | first_h3o, first_oh | (end,) int64 | tracked ion oxygen index, -1 absent. Despite the name: continuity-tracked (`track_continuous`) since f7e76dd; lowest-index in older traces |
@@ -133,7 +138,7 @@ aggregate_msd_decomposition, proton_position, analyze_wire_compression)
 | box | (end, 3) float64 | per-frame box lengths |
 | timestep_ps | scalar | ps per frame |
 | min_residence | scalar int | de-rattle threshold used by the driver (default for decompose_ion_msd) |
-| tracking, max_hop_ang | scalar | provenance ("continuous", 3.5). **Absent in all existing traces (pre-f7e76dd)** |
+| tracking, max_hop_ang | scalar | provenance ("continuous", 3.5). Present in all traces since the 2026-12-20 re-run; absent in archived pre-f7e76dd traces |
 `end` = recombination frame if recombined else T. Written **only** when the H-bond network
 stage runs (not with `--no-hbond-network`).
 

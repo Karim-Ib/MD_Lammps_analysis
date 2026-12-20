@@ -123,3 +123,29 @@ verified against f7e76dd, 2026-12-19
 - Uncommitted: everything since 472422a (viz package, drivers, notebooks, docs).
 - Next: commit; tonight's full re-run WITHOUT --hbond-anim-stride; then scenes per run and the hero-figure
   choice; afterwards STATUS items 6-9.
+
+## 2026-12-20 — full re-run at 04a85df and per-run scenes
+- Re-ran per-run stages for runs 0–4 (HDF5 mirrors reused; 24–37 min each) and every ensemble stage
+  (README 10.2). Old outputs archived in results/outputs/pre_rerun_04a85df/.
+- Compared every JSON value, CSV and npz with the archive: identical except the F5 change (run 2 wire
+  events 85→86, lifetime 43.41→42.91 frames; ensemble lifetime 37.18±3.81→37.05±3.74) and the
+  anim_frames → sampled_frames_after_end key swap. (A first comparison pass skipped keys containing
+  "time"; caught and redone with exact-key skips.)
+- Scenes in each run's scenes/: last-wire clips runs 0–3 (286–888 frames, 1 shell), MP4 stride 2 and
+  600 dpi stills at −50 fs (run 1 also −30 fs: wire gap −69..−43 fs); run 4 snapshot at the closest
+  ion approach (frame 101981, 4.27 Å). No code changed; tests not re-run.
+- Next: hero-figure choice; STATUS items 6–9.
+
+## 2026-12-20 — recombination direction and proton flip order (Figures 1–4)
+- Goal: quantify who closes the gap at recombination (H3O+ vs OH-), then the order of the final flips.
+- New: observables/recombination_approach.py (Shapley split of Δd into hop/vehicular per ion, hop
+  events vs isotropic null), observables/proton_transfer.py (link δ, committed flips, charge ladder,
+  order class, clean reference wire, first-flip null); drivers recombination_direction,
+  final_transfer_order, transient_transfer_order; plots for all four figures. Outputs in ensemble/.
+- Results (suspected, n small): H3O+ share of Δd 0.43–0.70 (5 ps); final transfers backward (OH- end
+  first) 3/3, concerted (<3 fs), p = 0.25. Transient episodes (697): interior link never first;
+  attempts start at the H3O+ end 0.81±0.07 but commit 0.15±0.07 vs 0.46±0.10 at the OH- end.
+- Phase A JSON byte-identical after the reference-wire refactor. Tests: 323 passed. No findings opened/fixed.
+- Notebook 04: all figures now via mdwater.viz.plots; new §8 gallery covers the 24 plot functions no
+  notebook showed (real outputs; 3 HDF5-only ones on stamped synthetic input). Executes without errors.
+- Uncommitted: all of the above. Next: commit; more runs would test the OH--end commit result.
