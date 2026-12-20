@@ -59,8 +59,12 @@ happens right before they recombine?**
 | 5 | Grotthuss wires: directed paths, lifetimes | `connecting_wire`, `wire_lifetimes` |
 | 6 | the production pipeline, end to end on a tiny trajectory | `results.run_full_analysis`, `results.decompose_ion_msd` |
 | 7 | reading the real n=608 outputs (if present) | `summary.json`, `ion_trace.npz`, `ensemble_summary.json` |
+| 8 | figure gallery: every `mdwater.viz.plots` figure of the mechanism analysis | `plot_*` (24 functions) |
 
-Sections 1–6 use synthetic data only and run anywhere in a few seconds.
+Sections 1–6 use synthetic data only and run anywhere in a few seconds. Figures are drawn
+with `mdwater.viz.plots` (the same functions the drivers use); each returns `(fig, axes)`
+and accepts `style="thesis"|"slides"` plus overrides such as `xlim=`, `ylabel=`, `title=` (the thesis style draws no titles: a
+LaTeX caption replaces them; `style="slides"` does).
 Prerequisite: `01_tutorial.ipynb` (PBC, H-bonds, ion identification).
 Units throughout: Å, ps, frames; D in Å²/ps.
 """),
@@ -81,7 +85,17 @@ from mdwater.observables.hbond_network import (
     connecting_wire, wire_lifetimes, wire_bond_distances)
 from mdwater.observables.ion_msd import (
     ion_msd_decomposition, block_decomposition, jackknife_diffusion, HOP_LABELLING)
+from mdwater.viz import plots
 np.set_printoptions(precision=3, suppress=True)
+# Every results driver selects matplotlib's file-only "Agg" backend when imported, which
+# silently stops figures from appearing in a notebook. Re-enable inline display after
+# importing a driver (done here and in sections 6 and 8).
+%matplotlib inline
+
+def synthetic(fig):
+    # The thesis style draws no titles, so mark figures made from invented data on the figure itself.
+    fig.text(0.995, 0.995, "SYNTHETIC INPUT (API demo)", ha="right", va="top",
+             color="#b00000", fontsize=9, fontweight="bold")
 print("refactor dir:", REFACTOR)
 """),
 
@@ -260,14 +274,20 @@ print({k: round(D[k], 3) for k in KEYS}, "Å²/ps")
 print("sum veh+hop+cross =", round(D["D_vehicular"] + D["D_hop"] + D["D_cross"], 6))
 """),
     code(r"""
-L = np.searchsorted(acc.lag_times, 10.0)
-fig, ax = plt.subplots(figsize=(7, 4))
-for name, y in [("total", acc.msd_tot), ("vehicular", acc.msd_veh),
-                ("hop", acc.msd_hop), ("2·cross", 2 * acc.msd_cross)]:
-    ax.plot(acc.lag_times[1:L], y[1:L], label=name)
-ax.axvspan(*fit, color="grey", alpha=0.15, label="fit window")
-ax.set(xlabel="lag (ps)", ylabel="MSD (Å²)", title="Synthetic ion: MSD decomposition")
-ax.legend(); plt.show()
+# plot_msd_decomposition: the four channels, their sum as a check, D values in a box.
+fig, ax = plots.plot_msd_decomposition(acc, fit=D, max_lag_fraction=0.1)
+synthetic(fig)
+"""),
+    md(r"""
+The same walk's hop record: `proton_jump_analysis` on the whole series, drawn with
+`plot_proton_jump_summary` — (a) committed hops accumulate in steps; (b) how much of the
+net displacement the summed hop vector carries.
+"""),
+    code(r"""
+pj = proton_jump_analysis(idx, pos, box, min_residence=20)
+print(f"{pj.n_jumps} committed hops in {idx.size * dt:.0f} ps")
+fig, axes = plots.plot_proton_jump_summary(pj, timestep_ps=dt)
+synthetic(fig)
 """),
     md(r"""
 ### Error bars and the hop fraction
@@ -355,6 +375,24 @@ frames = np.array([0, 5, 10, 1000, 1005])     # nothing sampled between 10 and 1
 has_wire = np.ones(5, dtype=bool)
 print("ignoring frame numbers:", wire_lifetimes(has_wire)[1], "samples (one merged episode)")
 print("frame-aware           :", wire_lifetimes(has_wire, frames=frames, stride=5)[1], "frames (two episodes)")
+"""),
+    md(r"""
+The pipeline stores the sampled wire per frame in `hbond_network_timeseries.csv`
+(`wire_n_oxy`, 0 = no wire; `wire_oo_ang`, NaN = no wire). Three plots read those columns;
+here they are fed a made-up series (two wire episodes, the second shrinking and compressing
+before a recombination at 10 ps). §8 draws them for a real run.
+"""),
+    code(r"""
+t_w = np.arange(0, 10, 0.0025)                          # ps, every 5th frame
+n_w = np.zeros(t_w.size, int)
+n_w[(t_w > 2) & (t_w < 3.5)] = 6
+n_w[t_w > 8] = np.where(t_w[t_w > 8] < 9.2, 5, 3)
+rng_w = np.random.default_rng(0)
+oo_w = np.where(n_w > 0, 2.72 - 0.08 * (t_w > 9.5) + 0.03 * rng_w.standard_normal(t_w.size), np.nan)
+
+synthetic(plots.plot_wire_length_timeseries(n_w, time=t_w, recombination_x=10.0, smooth_window=20)[0])
+synthetic(plots.plot_wire_oo_distance(oo_w, time=t_w, recombination_x=10.0)[0])
+synthetic(plots.plot_wire_length_histogram(n_w[n_w > 0], bins=4)[0])
 """),
 
     # ------------------------------------------------------------------ 6
@@ -461,12 +499,11 @@ else:
     print(f"H3O+ committed hops {hb['h3o_committed_hops']}, rate {hb['h3o_hop_rate_per_ps']:.2f}/ps; "
           f"wire present {100*hb['wire_present_fraction']:.1f} %  ({hb['wire_definition']})")
     z = np.load(run1 / "ion_trace.npz")
-    t = np.arange(z["first_h3o"].size) * float(z["timestep_ps"])
-    fig, ax = plt.subplots(figsize=(8, 3))
-    ax.plot(t, z["first_h3o"], lw=0.4)
-    ax.set(xlabel="time (ps)", ylabel="H3O+ pivot oxygen index",
-           title="run_1: which oxygen carries the excess proton (continuity-tracked)")
-    plt.show()
+    pj1 = proton_jump_analysis(z["first_h3o"], z["h3o_pos"], z["box"],
+                               min_residence=int(z["min_residence"]))
+    print(f"committed hops from ion_trace.npz: {pj1.n_jumps} (summary.json: {hb['h3o_committed_hops']})")
+    fig, axes = plots.plot_proton_jump_summary(pj1, timestep_ps=float(z["timestep_ps"]),
+                                               )
 """),
     code(r"""
 ens_file = E / "ensemble" / "ensemble_summary.json"
@@ -482,6 +519,282 @@ else:
     print("No ensemble decomposition yet (results/aggregate_msd_decomposition.py).")
 """),
 
+    # ------------------------------------------------------------------ 8
+    md(r"""
+## 8. Figure gallery: the mechanism figures from `mdwater.viz.plots`
+
+Every driver draws its figures with one function from `mdwater.viz.plots`, and those
+functions take plain arrays, so any figure can be redrawn (restyled, cropped, combined)
+from the files a driver wrote, without re-running the analysis. This section does that for
+every mechanism figure, reading the n=608 outputs if they exist on this machine.
+
+| § | figures | read from |
+|---|---|---|
+| 8.1 | one run: ion counts, ion distance, ion speed, H-bond ratio and cluster size, wire length / O–O / histogram | `<run>/*.csv`, `ion_trace.npz` |
+| 8.2 | ensemble: g(r), oxygen MSD, recombination survival, de-rattle threshold scan, H-bond cutoff scan | `ensemble/*.csv`, `min_residence_scan.json`, HDF5 |
+| 8.3 | wire compression before recombination, proton position on the wire | run folders, `proton_position_aligned.csv` |
+| 8.4 | recombination direction and proton flip order (Figures 1–4) | `ion_trace.npz`, `ensemble/*` |
+
+Three figures need per-frame data from the 12 GB HDF5 that no driver stores
+(`plot_link_resolved_pooled`, `plot_link_resolved_by_length`, `plot_wire_compression_run`).
+They are shown on a small **synthetic** input, stamped as such on the figure, followed by
+the real figure the driver saved.
+
+`plot_rdf`, `plot_rdf_grid`, `plot_msd`, `plot_rotational_msd`, `plot_orientation_correlation`,
+`plot_ion_distance` and `plot_hbond_count_timeseries` are shown in `01_tutorial.ipynb`.
+"""),
+    code(r"""
+from IPython.display import Image, display
+from mdwater.pbc import minimum_image
+from mdwater.observables.recombination_approach import closure_split
+from results import ensemble_compression, recombination_direction, scan_hbond_cutoff
+%matplotlib inline
+
+E = REFACTOR / "results" / "outputs_ensemble"
+ENS = E / "ensemble"
+RUNS = [REFACTOR / "results" / "outputs" / "neutral_run_0"] + [E / f"neutral_run_{i}" for i in range(1, 5)]
+RUNS = [r for r in RUNS if (r / "summary.json").exists()]
+HAVE = bool(RUNS) and (ENS / "ensemble_summary.json").exists()
+
+def csv(path):
+    return np.genfromtxt(path, delimiter=",", names=True)
+
+def saved(path, width=650):
+    # Show a figure a driver wrote, if it exists (after the figures drawn so far in the cell).
+    plt.show()
+    if Path(path).exists():
+        display(Image(filename=str(path), width=width))
+
+print("runs found:", [r.name for r in RUNS] if HAVE else "none -- sections 8.1-8.4 print a skip message")
+"""),
+    md(r"""
+### 8.1 One run
+
+Run 1, from the CSVs `run_full_analysis` wrote. The ion speed is computed here from the
+tracked positions in `ion_trace.npz`, as the displacement over 1 ps per ps (shorter
+windows are dominated by single 2.5 Å hops). The pivot is the tracked ion, so this speed
+includes Grotthuss hops, not just the molecule's motion.
+"""),
+    code(r"""
+if HAVE:
+    run = E / "neutral_run_1"
+    s = json.loads((run / "summary.json").read_text())
+    dt = float(s["timestep_ps"])
+    rec = s["recombination"]
+    t_rec = rec["frame"] * dt if rec["recombined"] else None
+
+    c = csv(run / "ion_counts.csv")
+    plots.plot_ion_counts(c["t_ps"], c["n_OH"], c["n_H3O"], recombination_time=t_rec)
+    d = csv(run / "ion_pair_distance.csv")
+    plots.plot_ion_pair_distance(d["t_ps"], d["oh_h3o_distance_ang"])
+
+    z = np.load(run / "ion_trace.npz")
+    step = 2000                                      # 1 ps
+    def speed(p):
+        p, b = p[::step], z["box"][::step]
+        return np.linalg.norm(minimum_image(np.diff(p, axis=0), b[1:]), axis=1) / (step * dt)
+    plots.plot_ion_speed(speed(z["oh_pos"]), speed(z["h3o_pos"]), dt_ps=step * dt,
+                         ylabel=r"$|\Delta r|$ / 1 ps (Å/ps)")
+else:
+    print("no production outputs")
+"""),
+    code(r"""
+if HAVE:
+    h = csv(run / "hbond_network_timeseries.csv")
+    oh_b, h3_b = np.clip(h["oh_cluster_bonds"], 0, None), np.clip(h["h3o_cluster_bonds"], 0, None)
+    win = max(5, h.size // 100)                      # as in run_full_analysis
+    depth = int(s["hbond_network"]["hbond_network_depth"])
+    plots.plot_hbond_ratio(oh_b, h3_b, int(s["n_oxygen"]), smooth_window=win)
+    plots.plot_ion_cluster_size(h["t_ps"], oh_b, h3_b, smooth_window=win, depth=depth,
+                                recombination_x=t_rec)
+
+    n_ox = h["wire_n_oxy"].astype(int)
+    plots.plot_wire_length_timeseries(n_ox, time=h["t_ps"], recombination_x=t_rec, smooth_window=win)
+    plots.plot_wire_oo_distance(h["wire_oo_ang"], time=h["t_ps"], recombination_x=t_rec)
+    plots.plot_wire_length_histogram(n_ox[n_ox > 0], bins=int(n_ox.max() - 1))
+"""),
+    md(r"""
+### 8.2 Ensemble
+
+From `ensemble_aggregate` (g(r), oxygen MSD, recombination survival; errors are
+leave-one-run-out jackknife) and `scan_min_residence` (D components and surviving hops
+against the de-rattle threshold; D_total must stay flat). The H-bond cutoff scan is
+computed live on 20 frames of run 1's HDF5 (the driver uses 2000).
+"""),
+    code(r"""
+if HAVE:
+    panels = []
+    for key in ("OO", "OH_ion", "H3O_ion"):
+        g = csv(ENS / f"ensemble_rdf_{key}.csv")
+        runs = [(r["r_ang"], r["g_r"]) for r in (csv(rd / f"rdf_{key}.csv") for rd in RUNS
+                                                  if (rd / f"rdf_{key}.csv").exists())]
+        panels.append({"pair": key, "r": g["r_ang"], "g": g["g_r"],
+                       "err": g["g_r_jackknife_err"], "runs": runs})
+    plots.plot_ensemble_rdf(panels)
+
+    ov = json.loads((ENS / "ensemble_overview.json").read_text())
+    m = csv(ENS / "ensemble_msd_oxygen.csv")
+    dv = ov["scalars"]["diffusion_coefficient_ang2_per_ps"]
+    plots.plot_ensemble_msd(m["t_ps"], m["msd_ang2"], m["msd_jackknife_err"],
+                            runs=[(x["t_ps"], x["msd_ang2"]) for x in (csv(rd / "msd_oxygen.csv") for rd in RUNS)],
+                            d_value=dv["value"], d_error=dv["error"])
+
+    sv, rc = csv(ENS / "ensemble_recombination_survival.csv"), ov["recombination"]
+    names = list(rc["times_ps"])
+    plots.plot_recombination_survival(sv["t_ps"], sv["survival_still_ionised"], names,
+                                      [rc["times_ps"][n] for n in names],
+                                      n_recombined=rc["n_recombined"], n_runs=rc["n_runs"],
+                                      n_censored=rc["n_censored"])
+"""),
+    code(r"""
+if HAVE:
+    res = json.loads((ENS / "min_residence_scan.json").read_text())
+    fs = np.asarray(res["values"], float) * res["timestep_ps"] * 1000.0
+    plots.plot_min_residence_scan(fs, res["species"])
+
+h5 = Path("Z:/cluster_runs/n_608/run_20251210_n608_neutral/results/neutral_run_1/trjwater.h5")
+if h5.exists():
+    from mdwater import constants
+    rows = scan_hbond_cutoff.scan(h5, [2.5, 2.7, 2.85, 3.0, 3.2, 3.5], max_frames=400, stride=20,
+                                  min_angle=150.0, depth=3, atom_types=AtomTypes())
+    %matplotlib inline
+    plots.plot_cutoff_scan([r["cutoff_ang"] for r in rows],
+                           [100 * r["wire_present_fraction"] for r in rows],
+                           [r["mean_wire_n_oxygen"] for r in rows],
+                           [r["mean_oh_cluster_bonds"] for r in rows],
+                           [r["mean_h3o_cluster_bonds"] for r in rows],
+                           hop_ready=constants.HBOND_OO_HOPREADY_ANGSTROM,
+                           structural=constants.HBOND_OO_CUTOFF_ANGSTROM,
+                           )
+    print("20 frames only: the curves are noisy; the driver default is 2000 frames")
+else:
+    print("HDF5 not reachable -- python -m results.scan_hbond_cutoff draws this from a trajectory")
+"""),
+    md(r"""
+### 8.3 Wire compression and proton position before recombination
+
+`plot_compression_ensemble` aligns every recombining run on its recombination time; the
+inputs are rebuilt here with the driver's own helpers (`ensemble_compression.per_run_series`).
+`plot_proton_position` reads the aligned curves `proton_position.py` saved.
+"""),
+    code(r"""
+if HAVE:
+    ec = ensemble_compression
+    st = json.loads((ENS / "ensemble_compression_stats.json").read_text())
+    W, B, RB, MR = st["window_fs"], st["bin_fs"], st["resid_bin_fs"], st["min_events_per_bin"]
+    series = [x for x in (ec.per_run_series(r, 5e-4) for r in RUNS) if x]
+    r_edges, edges = np.arange(-W, RB, RB), np.arange(-W, B, B)
+    resid = np.stack([ec._bin(x["tau_fs"], x["residual"], r_edges) for x in series])
+    r_m, r_e, _ = ec._jackknife(resid, MR)
+    p_m, p_e, _ = ec._jackknife(np.stack([ec._bin(x["tau_fs"], x["has_wire"], edges) for x in series]), MR)
+    d_m, d_e, _ = ec._jackknife(np.stack([ec._bin(x["ion_tau_fs"], x["ion_dist"], edges) for x in series]), MR)
+    plots.plot_compression_ensemble(0.5 * (r_edges[1:] + r_edges[:-1]), 0.5 * (edges[1:] + edges[:-1]),
+                                    list(resid), r_m, r_e, p_m, p_e, d_m, d_e, window_fs=W)
+
+    pp, ref = csv(ENS / "proton_position_aligned.csv"), json.loads((ENS / "proton_position.json").read_text())
+    plots.plot_proton_position(pp["tau_fs"], {k: (pp[k], pp[k + "_err"]) for k in ("d_OH", "d_HO", "d_OO")},
+                               (pp["delta"], pp["delta_err"]), reference=ref["reference"],
+                               approach_ps=ref["approach_ps"], n_events=ref["n_events"])
+"""),
+    md(r"""
+The link-resolved and single-run compression figures need per-link O–O distances from the
+HDF5, which the drivers do not store. Synthetic inputs below show the argument structure;
+the real figures the drivers saved follow each one.
+"""),
+    code(r"""
+rng8 = np.random.default_rng(3)
+t8 = np.arange(-1475.0, 0.0, 50.0)                      # bin centres, fs before recombination
+ramp = np.exp(t8 / 300.0)                               # compression grows towards the event
+curve = lambda base, amp: (base - amp * ramp + 0.005 * rng8.standard_normal(t8.size),
+                           np.full(t8.size, 0.01))
+pooled = {"res_max": curve(0.02, 0.03), "res_mean": curve(0.0, 0.06), "res_min": curve(-0.03, 0.09),
+          "frac_compressed": (np.clip(0.5 + 0.45 * ramp, 0, 1), np.full(t8.size, 0.05)),
+          "n_links": (4 - 1.5 * ramp, np.full(t8.size, 0.2))}
+synthetic(plots.plot_link_resolved_pooled(t8, pooled, approach_ps=1.5, n_events=4)[0])
+by_len = [(k, {"max": curve(0.02, 0.02 * k), "mean": curve(0.0, 0.015 * k),
+               "min": curve(-0.02, 0.025 * k), "spread": curve(0.05, 0.01)}) for k in (4, 5)]
+synthetic(plots.plot_link_resolved_by_length(t8, by_len, approach_ps=1.5, n_events=4)[0])
+if HAVE:
+    saved(ENS / "link_resolved_pooled.png"); saved(ENS / "link_resolved_compression.png")
+"""),
+    code(r"""
+tau = np.arange(-1000.0, 0.0, 2.5)                      # fs, one sample per 5 frames
+n_ox = np.where((tau > -800) & (tau < -500), 6, 0)
+n_ox[tau > -300] = 5
+n_ox[tau > -60] = 3
+links = [2.75 - 0.15 * np.exp(t / 80.0) + 0.04 * rng8.standard_normal(max(n - 1, 0)) for t, n in zip(tau, n_ox)]
+oo_mean = np.array([l.mean() if l.size else np.nan for l in links])
+ion_d = 9.0 - 4.5 * np.exp(tau / 400.0)
+ep_min = np.append(-0.05 + 0.04 * rng8.standard_normal(40), -0.17)  # last episode = terminal
+synthetic(plots.plot_wire_compression_run(tau, n_ox, links, oo_mean, ion_d, [3, 5, 6], ep_min,
+                                          terminal=40, hbond_cutoff=2.85)[0])
+if HAVE:
+    saved(E / "neutral_run_1" / "compression" / "wire_compression.png")
+"""),
+    md(r"""
+### 8.4 Recombination direction and proton flip order
+
+Figure 1 (`plot_approach_spacetime`): who closes the ion gap in the last 5 ps, split into
+H₃O⁺ / OH⁻ × hop / vehicular (`closure_split`, the four channels sum to the change of the
+distance). Figure 2 (`plot_hop_activity_vs_distance`): hop rate and the fraction of hops
+toward the partner against the ion distance, with the isotropic null.
+"""),
+    code(r"""
+if HAVE:
+    rdir = recombination_direction
+    panels, rec_frames = [], []
+    for rd in RUNS:
+        sm = json.loads((rd / "summary.json").read_text())["recombination"]
+        if not sm["recombined"]:
+            continue
+        z = np.load(rd / "ion_trace.npz")
+        mr, dt = int(z["min_residence"]), float(z["timestep_ps"])
+        hi, oi = z["first_h3o"], z["first_oh"]
+        start, stop = rdir._window(hi, oi, int(round(5.0 / dt)) + 1, mr)
+        panels.append((rd.name.replace("neutral_", "").replace("_", " "),
+                       closure_split(hi, z["h3o_pos"], oi, z["oh_pos"], z["box"], start, stop, mr)))
+        rec_frames.append(int(sm["frame"]))
+    plots.plot_approach_spacetime(panels, timestep_ps=dt, recombination_frames=rec_frames)
+
+    ha = csv(ENS / "hop_activity_vs_distance.csv")
+    sp = ("H3O", "OH")
+    plots.plot_hop_activity_vs_distance(
+        0.5 * (ha["d_lo"] + ha["d_hi"]),
+        {k: (ha[f"rate_{k}"], ha[f"rate_{k}_err"]) for k in sp},
+        {k: (ha[f"toward_{k}"], ha[f"toward_{k}_err"]) for k in sp},
+        {k: ha[f"null_{k}"] for k in sp}, counts={k: ha[f"n_{k}"] for k in sp}, n_runs=len(RUNS))
+"""),
+    md(r"""
+Figure 3 (`plot_final_transfer`): the final proton transfer on the frozen wire — per-link
+proton coordinate δ (positive = proton moved to the acceptor) above the charge ladder of the
+wire oxygens. Figure 4 (`plot_first_flip_position`): which link flips first over all
+transient wire episodes, against a uniform null, and how often an attempt at each end commits.
+"""),
+    code(r"""
+if HAVE:
+    fto = json.loads((ENS / "final_transfer_order.json").read_text())
+    events = []
+    for ev in fto["events"]:
+        if ev["status"] != "ok":
+            continue
+        a, n = np.loadtxt(ENS / f"final_transfer_{ev['name']}.csv", delimiter=",", skiprows=1), ev["n_links"]
+        events.append({"name": ev["name"].replace("neutral_", "").replace("_", " "),
+                       "t": a[:, 0], "delta": a[:, 1:1 + n], "charge": a[:, 1 + n:2 + 2 * n],
+                       "tau": np.asarray(ev["tau_fs"], float), "t_ref": ev["reference_fs"],
+                       "label": ev["pattern"] + (", concerted" if ev["concerted"] else "")})
+    plots.plot_final_transfer(events, delta0=fto["delta0_ang"], xlim=(-25, 10))
+
+    tt = json.loads((ENS / "transient_transfer_order.json").read_text())
+    f1, cp = tt["first_committed_flip"], tt["commit_probability_by_first_crossing_end"]
+    pos3 = ("h3o_end", "middle", "oh_end")
+    plots.plot_first_flip_position(
+        {p: (f1["observed"][p]["value"], f1["observed"][p]["error"]) for p in pos3},
+        f1["null_uniform"],
+        {e: (cp[e].get("value", np.nan), cp[e].get("error", np.nan), cp[e]["attempts"])
+         for e in ("h3o_end", "oh_end")},
+        n_episodes=f1["n_episodes"], n_runs=len(f1["per_run"]), final=tt["final_events"])
+"""),
+
     md(r"""
 ## Recap
 
@@ -494,6 +807,9 @@ else:
   depend on the H-bond cutoff.
 * The pipeline is resumable (stages skip existing outputs) and every output
   carries provenance keys (`wire_definition`, `hop_labelling`, `tracking`).
+
+* Every figure is one `mdwater.viz.plots` call on plain arrays (§8), so it can be redrawn
+  from saved outputs without re-running a driver.
 
 Next: `03_ensemble_evaluation.ipynb` for the pooled results; `refactor/README.md`
 §6.9–6.10 and §9–10 for the API, the physics conventions and the command
