@@ -28,6 +28,13 @@ Two observables, both from the tracked ion pivots of ``ion_trace.npz``
     ``isotropic_toward_probability`` = (1 - l/2d)/2 (< 1/2: a sphere around the
     ion is mostly farther from the partner) -- the null against which a
     directional bias is judged.
+
+``committor_by_minimum``
+    Point of no return of the approach: over wire episodes (or any approach
+    segments) with a progress coordinate (fewest wire links, closest ion
+    distance), p(x) = P(the episode ends in recombination | it got to <= x),
+    pooled over runs with a delete-one-run jackknife. A sharp rise towards 1
+    marks a capture radius.
 """
 from __future__ import annotations
 
@@ -42,6 +49,7 @@ from mdwater.observables.hbond_network import (
     hop_step_labels,
 )
 from mdwater.pbc import minimum_image
+from mdwater.stats import jackknife_ratio
 
 
 def step_hop_labels(ion_o_index_series: NDArray[np.integer],
@@ -265,5 +273,41 @@ def isotropic_toward_probability(length: NDArray[np.floating] | float,
     return np.clip(0.5 * (1.0 - l / (2.0 * d)), 0.0, 0.5)
 
 
-__all__ = ["ClosureSplit", "HopEvents", "closure_split", "hop_events",
+@dataclass(frozen=True)
+class Committor:
+    """p[k] = fraction of segments with ``minimum <= thresholds[k]`` that succeed."""
+
+    thresholds: NDArray[np.float64]
+    n_reached: NDArray[np.int64]
+    n_success: NDArray[np.int64]
+    p: NDArray[np.float64]
+    err: NDArray[np.float64]
+    n_runs_used: NDArray[np.int64]
+
+
+def committor_by_minimum(minimum: NDArray[np.floating], success: NDArray[np.bool_],
+                         thresholds: NDArray[np.floating], run_index: NDArray[np.integer],
+                         n_runs: int | None = None) -> Committor:
+    """Probability that a segment succeeds given that its progress coordinate got to
+    ``<= threshold``, pooled over runs (jackknife over runs with at least one such
+    segment). Segments with a NaN minimum never count as reached. Censored segments
+    (outcome unknown) must be removed by the caller."""
+    mn = np.asarray(minimum, dtype=np.float64)
+    ok = np.asarray(success, dtype=bool)
+    run = np.asarray(run_index, dtype=np.int64)
+    thr = np.asarray(thresholds, dtype=np.float64)
+    R = int(n_runs if n_runs is not None else (run.max() + 1 if run.size else 0))
+    num = np.zeros((R, thr.size))
+    den = np.zeros((R, thr.size))
+    reached = np.isfinite(mn)[:, None] & (mn[:, None] <= thr[None, :])
+    for r in range(R):
+        sel = run == r
+        den[r] = reached[sel].sum(0)
+        num[r] = (reached[sel] & ok[sel, None]).sum(0)
+    p, err, used = jackknife_ratio(num, den)
+    return Committor(thr, den.sum(0).astype(np.int64), num.sum(0).astype(np.int64),
+                     p, err, used)
+
+
+__all__ = ["ClosureSplit", "Committor", "committor_by_minimum", "HopEvents", "closure_split", "hop_events",
            "isotropic_toward_probability", "step_hop_labels"]

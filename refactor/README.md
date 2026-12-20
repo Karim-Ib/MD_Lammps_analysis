@@ -212,7 +212,7 @@ refactor/
 │   ├── viz/                # style.py, plots.py (all 2D figures), scene.py (3D scene files), render_*.py, backends/pyvista.py
 │   └── trajectory.py       # the Trajectory façade
 ├── results/                # production drivers (python -m results.<name>, §10)
-├── tests/                  # pytest suite (323 tests, ~30 s)
+├── tests/                  # pytest suite (365 tests, ~30 s)
 └── notebooks/
     ├── _build_*.py                     # notebook generators (edit these, not the .ipynb)
     ├── 01_tutorial.ipynb               # building blocks, synthetic + real data
@@ -1179,6 +1179,31 @@ frozen at a reference frame and only distances between those atoms are used.
   earliest committed flip, its position (H3O+ end / middle / OH- end) and the expected
   fractions if every link were equally likely to go first.
 
+#### `solvation` — ion shells, proton sharing and presolvation
+
+- `hydrogen_bonds_of(h_pos, o_pos, h_owner, box, oxygens, config)` — every H-bond whose donor
+  or acceptor is one of `oxygens`; same criterion as `find_hydrogen_bonds`, ~15× faster for
+  a few oxygens.
+- `shell_counts(bonds, oxygens, exclude=()) -> ShellCounts` — accepted / donated per oxygen
+  (−1 if absent), optionally without given (donor, acceptor) bonds.
+- `most_shared_proton(o_pos, h_pos, box, ion_o) -> SharedProton` — δ = d(O_ion,H) −
+  d(O_other,H) of the proton with the smallest |δ| (< 0 own proton, > 0 donated to the
+  ion); pure geometry, no ion identity. No Zundel threshold is built in: report a sweep.
+- `transfer_shells(bonds, donor_o, acceptor_o)`, `presolvated(ts, kind)` — product-like
+  coordination of both sides of one transfer: "from_h3o" (the receiving water accepts
+  nothing else; Marx et al., Nature 397, 601 (1999)), "to_oh" (the donating water donates
+  nothing else; the OH⁻ accepts ≤ 3, i.e. is not hypercoordinated; Tuckerman et al.,
+  Nature 417, 925 (2002)).
+- `event_aligned(series, events, before, after)` — windows around event frames.
+
+References for proton sharing: Markovitch et al., J. Phys. Chem. B 112, 9456 (2008)
+("special pair dance"); Calio, Li & Voth, arXiv:2101.01782; the ZundEig study,
+arXiv:2308.15319 (Eigen and Zundel populations overlap, no sharp boundary).
+
+`recombination_approach.committor_by_minimum(minimum, success, thresholds, run_index)
+-> Committor` — P(success | a segment's progress coordinate got to ≤ x), jackknife over
+runs; used for the capture radius.
+
 ---
 
 ### 6.10 `mdwater.ions`
@@ -1528,6 +1553,11 @@ do not import it.
 | `plot_first_flip_position(observed, null, commit, *, n_episodes, n_runs, final=None)` | which link of a transient wire flips first vs the uniform null (final transfers overlaid); probability that an attempt at each end commits |
 | `plot_final_transfer(events, *, delta0, ncols=2)` | per event: proton coordinate δ_k(t) per link of the frozen wire with final flip times, and the charge ladder (n_H − 2 per wire oxygen) |
 | `plot_hop_activity_vs_distance(centres, rate, toward, null, *, counts, n_runs, min_count=5)` | committed hop rate per ion vs ion distance; fraction of hops toward the partner vs the isotropic null; hop counts per bin |
+| `plot_shell_populations(populations, categories, *, hbond_label='')` | H-bonds accepted by OH⁻ / H3O⁺: all frames, at committed hops, at committed / failed wire attempts |
+| `plot_sharing_delta(edges, hist, dist_edges, shared)` | density of \|δ\| of the most shared proton per ion; fraction below each sweep threshold vs ion distance |
+| `plot_presolvation_aligned(tau_fs, curves, background, n_events)` | fraction presolvated (water partner, ion) before committed H3O⁺ / OH⁻ hops vs time, all-frames level dotted; τ ≤ 0 only |
+| `plot_attempt_presolvation(groups)` | fraction presolvated at the transfer: all frames, hops, committed / failed wire attempts, final transfers (diamonds) |
+| `plot_capture_committor(links, distance, *, hbond_cutoff=None)` | P(wire episode ends in recombination \| it got to ≤ n links / ≤ x Å), one line per gap tolerance |
 
 `mdwater.plotting.plot_rdf_grid_from_directory(directory, *, ncols=3, suffix="_RDF_averaged.csv")`
 reads RDF CSVs (two rows g(r), r or two columns r, g(r)) and draws them with `plot_rdf_grid`.
@@ -1810,7 +1840,10 @@ hand-editing the JSON. Suggested order: 01 → 04 → 03 (02 is reference).
   every `mdwater.viz.plots` function not shown in 01 (24 of 31), redrawn from saved
   driver outputs (Figures 1–4 included); the three that need per-frame HDF5 data
   (link-resolved and single-run compression) on a stamped synthetic input next to
-  the saved real figure. Drivers switch matplotlib to Agg on import, so the notebook
+  the saved real figure. §9: ion shells, proton sharing, presolvation and the capture
+  radius — the building blocks on hand-built geometries (Zundel δ = 0, OH⁻ with 3 / 4
+  donors, a toy committor), then Figures 5–9 redrawn from `ion_solvation.json` and
+  `capture_radius.json`. Drivers switch matplotlib to Agg on import, so the notebook
   re-enables `%matplotlib inline` after importing one. Executes in ~4.5 min (live
   cutoff scan on 20 HDF5 frames; skipped if the HDF5 is not reachable).
 
@@ -1832,7 +1865,7 @@ pip install -e '.[test]'
 pytest
 ```
 
-Current status: **323 tests collected** (parametrised cases counted), ~30 s.
+Current status: **365 tests collected** (parametrised cases counted), ~30 s.
 Use `python -m pytest -q` from `refactor/` in the Python 3.9 venv. The physics
 tests check conserved quantities or hand-checkable cases rather than stored
 reference output.
@@ -1854,16 +1887,19 @@ reference output.
 | `test_msd.py` | 9 | Mean-squared displacement and translational diffusion. |
 | `test_pbc.py` | 12 | Periodic boundary condition primitives. |
 | `test_plotting.py` | 23 | 2D plotting smoke tests via the `plotting` shim; exact HMA checks (constant, linear lag). |
-| `test_viz_plots.py` | 77 | Every 2D figure renders in both presets without missing glyphs and restores rcParams; common options, titles, save formats, reserved colours; `import mdwater` stays matplotlib-free; `replot_run` draws exactly the saved columns. |
+| `test_viz_plots.py` | 90 | Every 2D figure renders in both presets without missing glyphs and restores rcParams; common options, titles, save formats, reserved colours; `import mdwater` stays matplotlib-free; `replot_run` draws exactly the saved columns. |
 | `test_viz_scene.py` | 17 | Scene geometry (VIZ_SPEC §11): bonded distances stay minimum-image across the boundary and for wires longer than half a box, whole-box shifts with a per-frame box, no jumps, re-seeding at cuts; ions only from a continuous trace (F21, F22 cases); none after recombination; episode merging and clip windows; save/load round trip. |
 | `test_viz_render.py` | 18 | Renderer conventions on numbers: legend colours and mark types = drawing, mathtext labels = 2D figure labels, mesh resolution and font scale with image height, orthographic framing = perspective at the focal plane, crop box (colour and alpha), wire links never faded, stick strength (full/zero/monotone, shared proton), gold = wire-bond H, H-bond fading, camera smoothing never moves atoms and resets at cuts, auto view perpendicular to the wire, overlay times, resume, config round trip; `import mdwater` loads no VTK; off-screen PyVista smoke test (skipped without PyVista). |
-| `test_proton_transfer.py` | 12 | Flip order in a frozen wire: δ = −asymmetry on the donor, + after transfer, minimum-imaged; exact interpolated crossings and forward order on a synthetic relay; backward / mixed / single / incomplete / concerted classification; a shared proton that falls back is no flip; failed-then-final transfer; hysteresis edge and unfinished hold; known starting side; charge ladder conserves charge through the relay and flags a proton leaving the set; clean reference wire found (and rejected mid-transfer or without an ion); first flip, end positions and the uniform null. |
+| `test_proton_transfer.py` | 13 | Flip order in a frozen wire: δ = −asymmetry on the donor, + after transfer, minimum-imaged; exact interpolated crossings and forward order on a synthetic relay; backward / mixed / single / incomplete / concerted classification; a shared proton that falls back is no flip; failed-then-final transfer; hysteresis edge and unfinished hold; known starting side; charge ladder conserves charge through the relay and flags a proton leaving the set; clean reference wire found (and rejected mid-transfer or without an ion); first flip, end positions and the uniform null. |
 | `test_rdf.py` | 7 | Radial distribution function normalization checks. |
 | `test_recombination.py` | 6 | Ion tracking and recombination detection. |
-| `test_recombination_approach.py` | 9 | Gap-closing split: four channels sum exactly to Δd (PBC, NPT box, wrapped input); a still ion gets exactly 0; mirror-symmetric approach shares ½/½; a pure hop lands in the hop channel; retro labels keep context before the window; hop toward/away and tail-commit flag; isotropic null (1 − l/2d)/2 = Monte Carlo. |
+| `test_recombination_approach.py` | 11 | Gap-closing split: four channels sum exactly to Δd (PBC, NPT box, wrapped input); a still ion gets exactly 0; mirror-symmetric approach shares ½/½; a pure hop lands in the hop channel; retro labels keep context before the window; hop toward/away and tail-commit flag; isotropic null (1 − l/2d)/2 = Monte Carlo. |
 | `test_rotational.py` | 6 | Rotational MSD / reorientation correlation. |
 | `test_species.py` | 3 | Species split: no magic ints, indexing stable across frames. |
-| `test_stats.py` | 14 | block averaging, jackknife D errors, hop/veh/cross fractions sum to 1, save/load |
+| `test_stats.py` | 16 | block averaging, jackknife D errors, hop/veh/cross fractions sum to 1, save/load; pooled-ratio jackknife by hand, runs without counts left out |
+| `test_solvation.py` | 16 | Ion shells and presolvation: H-bonds of selected oxygens = full search (random boxes); every bond counted once as accepted and once as donated; OH⁻ with 3 / 4 donors; transferring bond left out and counted only if present; flags by hand; δ = 0 for a symmetric proton, sign own vs donated, unchanged across the boundary, pruned = unpruned search, absent ion, per-frame box; event windows and edge exclusion. |
+| `test_ion_solvation_driver.py` | 5 | Hop donor/acceptor follow the proton (H3O⁺ and OH⁻); attempts use the end link and the Phase B counting rule; final-transfer frame; categories; flags read at the last frame before the transfer. |
+| `test_capture_radius.py` | 3 | Episode outcomes (success / failure / censored), minima inside the episode, time before recombination; censored episodes dropped; merging across missed samples. |
 | `test_streaming_parity.py` | 2 | Eager parser vs streaming HDF5 parser must produce identical data. |
 | `test_triclinic_headers.py` | 2 | LAMMPS dumps often use `BOX BOUNDS xy xz yz` even for orthogonal boxes. |
 | `test_water_box.py` | 7 | Water-box generator physics. |
@@ -1962,6 +1998,8 @@ recombining runs ──(8) ensemble_compression, link_resolved_compression, prot
 all runs ──(9) recombination_direction───────► ensemble/recombination_direction.*, hop_activity_vs_distance.*
 recombining runs ──(10) final_transfer_order──► ensemble/final_transfer_order.*
 all runs ──(11) transient_transfer_order──────► ensemble/transient_transfer_order.*
+all runs ──(12) ion_solvation (runs, ensemble)─► <run>/solvation.npz, ensemble/ion_solvation.*
+all runs ──(13) capture_radius────────────────► ensemble/capture_radius.*
 ```
 
 `run_full_analysis` streams the HDF5 in chunks (default 5000 frames) so a
@@ -2005,6 +2043,15 @@ python -m results.recombination_direction --runs results/outputs/neutral_run_0 $
 python -m results.final_transfer_order --runs $R --out $E/ensemble
 # the same for every transient wire episode of all runs (statistics; ~8 min)
 python -m results.transient_transfer_order --runs $R $E/neutral_run_4=$SRC/neutral_run_4/trjwater.h5 \
+    --out $E/ensemble
+
+# ion shells / presolvation (reads the HDF5 every frame; one process per run in parallel,
+# ~40 min for a 200k-frame run), then the ensemble figures (needs Phase A/B JSON above)
+python -m results.ion_solvation --runs <RUNDIR>=<HDF5> --out $E/ensemble --stage runs   # per run
+python -m results.ion_solvation --runs $R $E/neutral_run_4=$SRC/neutral_run_4/trjwater.h5 \
+    --out $E/ensemble --stage ensemble
+# capture radius: committor over wire episodes (CSV + ion_trace only, seconds)
+python -m results.capture_radius --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} \
     --out $E/ensemble
 ```
 

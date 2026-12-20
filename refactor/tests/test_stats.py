@@ -158,3 +158,21 @@ def test_hop_fraction_zero_without_hops():
     jk = jackknife_diffusion(blocks, fit_lag_ps=(5.0, 40.0))
     assert jk["hop_fraction"][0] == 0.0
     assert jk["vehicular_fraction"][0] == pytest.approx(1.0)
+
+
+def test_jackknife_ratio_matches_hand_computation_and_skips_empty_runs():
+    from mdwater.stats import jackknife_ratio
+    num = np.array([[1.0, 0.0], [3.0, 2.0], [2.0, 0.0]])
+    den = np.array([[2.0, 0.0], [4.0, 4.0], [4.0, 0.0]])
+    r, e, used = jackknife_ratio(num, den)
+    assert r[0] == pytest.approx(6 / 10)
+    loo = np.array([5 / 8, 3 / 6, 4 / 6])
+    assert e[0] == pytest.approx(np.sqrt(2 / 3 * np.sum((loo - loo.mean()) ** 2)))
+    # column 1: only run 1 has attempts -> value, no error, one run used
+    assert r[1] == pytest.approx(0.5) and np.isnan(e[1]) and used.tolist() == [3, 1]
+
+
+def test_jackknife_ratio_identical_runs_have_zero_error():
+    from mdwater.stats import jackknife_ratio
+    r, e, _ = jackknife_ratio(np.full((4, 3), 2.0), np.full((4, 3), 5.0))
+    assert np.allclose(r, 0.4) and np.allclose(e, 0.0)

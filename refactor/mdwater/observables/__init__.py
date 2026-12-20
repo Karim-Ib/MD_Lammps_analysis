@@ -39,10 +39,24 @@ from mdwater.observables.proton_transfer import (
 )
 from mdwater.observables.recombination_approach import (
     ClosureSplit,
+    Committor,
     HopEvents,
     closure_split,
+    committor_by_minimum,
     hop_events,
     isotropic_toward_probability,
+)
+from mdwater.observables.solvation import (
+    EventAligned,
+    SharedProton,
+    ShellCounts,
+    TransferShells,
+    event_aligned,
+    hydrogen_bonds_of,
+    most_shared_proton,
+    presolvated,
+    shell_counts,
+    transfer_shells,
 )
 from mdwater.observables.rotational import rotational_msd, rotational_diffusion
 from mdwater.observables.ion_distance import ion_pair_distance
@@ -56,10 +70,22 @@ __all__ = [
     "flip_times",
     "link_delta",
     "ClosureSplit",
+    "Committor",
+    "committor_by_minimum",
     "HopEvents",
     "closure_split",
     "hop_events",
     "isotropic_toward_probability",
+    "EventAligned",
+    "SharedProton",
+    "ShellCounts",
+    "TransferShells",
+    "event_aligned",
+    "hydrogen_bonds_of",
+    "most_shared_proton",
+    "presolvated",
+    "shell_counts",
+    "transfer_shells",
     "RDFResult",
     "compute_rdf",
     "compute_ion_rdf",

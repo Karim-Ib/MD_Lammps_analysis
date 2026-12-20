@@ -144,6 +144,34 @@ CASES = {
         {"h3o_end": 0.3, "middle": 0.4, "oh_end": 0.3},
         {"h3o_end": (0.15, 0.07, 55), "oh_end": (0.46, 0.11, 13)},
         n_episodes=9, n_runs=5, final={"h3o_end": 0, "middle": 0, "oh_end": 3, "total": 3}, **k),
+    "shell_populations": lambda **k: plots.plot_shell_populations(
+        {"oh": {"background": (np.array([.1, .3, .5, .1]), np.full(4, .02), 900),
+                "hops": (np.array([.1, .7, .2, 0.]), np.full(4, .05), 30),
+                "attempts_failed": (np.array([0., .5, .5, 0.]), np.full(4, np.nan), 2)},
+         "h3o": {"background": (np.array([.9, .1, 0.]), np.full(3, .01), 900)}},
+        {"oh": ("<=2", "3", "4", ">=5"), "h3o": ("0", "1", ">=2")},
+        hbond_label=r"H-bond: O-O $\leq$ 3.5, D-H$\cdots$A $\geq$ 150$^\circ$", **k),
+    "sharing_delta": lambda **k: plots.plot_sharing_delta(
+        np.linspace(-1, 1, 41), {"h3o": (np.ones(40), np.full(40, .1)),
+                                 "oh": (np.ones(40) * .5, np.full(40, .1))},
+        np.array([2., 3, 4, 6]), {"h3o": {0.1: (np.array([.2, .1, .05]), np.full(3, .02))},
+                                  "oh": {0.1: (np.array([.1, .05, 0.]), np.full(3, .02))}}, **k),
+    "presolvation_aligned": lambda **k: plots.plot_presolvation_aligned(
+        np.arange(-10., 3.), {("h3o", "water"): (np.linspace(.5, .9, 13), np.full(13, .05)),
+                              ("oh", "ion"): (np.linspace(.2, .8, 13), np.full(13, .05))},
+        {("h3o", "water"): (0.4, 0.01)}, {"h3o": 20, "oh": 5}, **k),
+    "attempt_presolvation": lambda **k: plots.plot_attempt_presolvation(
+        {"oh": {"water": {"background": (.3, .01, 900), "attempts_committed": (.8, .1, 6),
+                          "attempts_failed": (.4, .2, 7), "final": (1.0, np.nan, 3)},
+                "ion": {"background": (.2, .01, 900)}},
+         "h3o": {"water": {"hops": (.9, .02, 400)}}}, **k),
+    "capture": lambda **k: plots.plot_capture_committor(
+        {"main": (np.array([1., 2, 3]), np.array([.8, .3, .05]), np.array([.2, .1, .05]),
+                  np.array([5, 12, 98]), np.array([4, 4, 4])),
+         "merged": (np.array([1., 2, 3]), np.array([1., .6, .1]), np.array([0., .2, .1]),
+                    np.array([4, 7, 40]), np.array([4, 4, 4]))},
+        {"main": (np.array([3., 4, 5]), np.array([.8, .5, .2]), np.array([.2, .1, .1]),
+                  np.array([5, 9, 16]), np.array([4, 4, 4]))}, hbond_cutoff=2.85, **k),
     "proton": lambda **k: plots.plot_proton_position(
         T, {"d_OH": ME, "d_HO": ME, "d_OO": ME}, ME,
         reference={"Zundel": {"d_OH": 1.2, "d_HO": 1.2, "d_OO": 2.4}},
@@ -337,3 +365,36 @@ def test_first_flip_position_draws_observed_null_and_final():
     diamonds = [ln for ln in axes[0, 0].lines if ln.get_marker() == "D"][0]
     np.testing.assert_allclose(diamonds.get_ydata(), [0, 0.25, 0.75])
     np.testing.assert_allclose([b.get_height() for b in axes[0, 1].patches], [0.15, 0.46])
+
+
+def test_attempt_presolvation_draws_bar_heights_and_final_diamond():
+    g = {"oh": {"water": {"background": (.3, .01, 900), "attempts_committed": (.8, .1, 6),
+                          "attempts_failed": (.4, .2, 7), "final": (1.0, np.nan, 3)},
+                "ion": {"background": (.2, .01, 900), "attempts_committed": (.5, .1, 6),
+                        "attempts_failed": (.1, .1, 7)}},
+         "h3o": {"water": {"background": (.6, .01, 900)}, "ion": {"background": (.9, .01, 900)}}}
+    fig, axes = plots.plot_attempt_presolvation(g)
+    hb = sorted(round(b.get_height(), 6) for b in axes[0, 1].patches)
+    assert hb == [0.1, 0.2, 0.3, 0.4, 0.5, 0.8]
+    d = [ln for ln in axes[0, 1].lines if ln.get_marker() == "D"][0]
+    np.testing.assert_allclose(d.get_ydata(), [1.0])
+    assert sorted(round(b.get_height(), 6) for b in axes[0, 0].patches) == [0.6, 0.9]
+
+
+def test_shell_populations_bars_follow_categories():
+    pops = {"oh": {"background": (np.array([.1, .3, .5, .1]), np.zeros(4), 10)},
+            "h3o": {"background": (np.array([.9, .1, 0.]), np.zeros(3), 10)}}
+    fig, axes = plots.plot_shell_populations(
+        pops, {"oh": ("<=2", "3", "4", ">=5"), "h3o": ("0", "1", ">=2")})
+    np.testing.assert_allclose([b.get_height() for b in axes[0, 0].patches], [.1, .3, .5, .1])
+    assert [t.get_text() for t in axes[0, 1].get_xticklabels()] == ["0", "1", r"$\geq$2"]
+
+
+def test_capture_committor_skips_unreached_thresholds():
+    fig, axes = plots.plot_capture_committor(
+        {"main": (np.array([1., 2, 3]), np.array([np.nan, .5, .1]), np.array([np.nan, .1, .05]),
+                  np.array([0, 4, 20]), np.array([0, 2, 2]))}, {})
+    line = axes[0, 0].lines[0]
+    np.testing.assert_allclose(line.get_xdata(), [2, 3])
+    np.testing.assert_allclose(line.get_ydata(), [.5, .1])
+    assert [t.get_text() for t in axes[0, 0].texts if "/" in t.get_text()] == ["2/4", "2/20"]

@@ -120,6 +120,36 @@ def jackknife(samples: Sequence,
     return full, float(err)
 
 
+def jackknife_ratio(num: NDArray[np.floating], den: NDArray[np.floating]
+                    ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.int64]]:
+    """Pooled ratio sum(num)/sum(den) over runs (axis 0) and its delete-one-run error.
+
+    ``num``, ``den``: (R, ...) per-run counts. Per element, runs with ``den == 0``
+    carry no information and are left out of the resampling (not counted as a
+    zero). Returns ``(ratio, error, n_runs_used)``; ratio is NaN where no run has
+    ``den > 0``, error is NaN with fewer than two such runs.
+    """
+    num = np.asarray(num, dtype=np.float64)
+    den = np.asarray(den, dtype=np.float64)
+    shape = num.shape[1:]
+    n2, d2 = num.reshape(num.shape[0], -1), den.reshape(den.shape[0], -1)
+    est = np.full(n2.shape[1], np.nan)
+    err = np.full(n2.shape[1], np.nan)
+    used = np.zeros(n2.shape[1], dtype=np.int64)
+    for j in range(n2.shape[1]):
+        ok = d2[:, j] > 0
+        k = int(ok.sum())
+        used[j] = k
+        if k == 0:
+            continue
+        nn, dd = n2[ok, j], d2[ok, j]
+        est[j] = nn.sum() / dd.sum()
+        if k >= 2:
+            loo = (nn.sum() - nn) / (dd.sum() - dd)
+            err[j] = np.sqrt((k - 1) / k * np.sum((loo - loo.mean()) ** 2))
+    return est.reshape(shape), err.reshape(shape), used.reshape(shape)
+
+
 def format_pm(value: float, err: float, sig: int = 2) -> str:
     """Format ``value +/- err`` compactly (e.g. ``0.729 +/- 0.041``)."""
     if not np.isfinite(err):

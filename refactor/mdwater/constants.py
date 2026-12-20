@@ -52,6 +52,27 @@ HBOND_MIN_ANGLE_DEG: float = 150.0
 # results/scan_hbond_cutoff.py) rather than a single value.
 HBOND_OO_HOPREADY_ANGSTROM: float = 2.85
 
+# --- Ion solvation / presolvation (mdwater.observables.solvation) ----------
+# Hydroxide: the hypercoordinated state accepts 4 H-bonds and is transfer-
+# inactive; transfer proceeds from the 3-acceptor (water-like) state
+# (Tuckerman, Marx & Parrinello, Nature 417, 925 (2002)). "Presolvated" OH-
+# = accepts at most this many H-bonds, the transferring bond included.
+OH_ACTIVE_MAX_ACCEPTED: int = 3
+# Numerical pruning radius for the shared-proton search, not a physical
+# parameter: a proton farther than this from the ion oxygen sits ~1 A from
+# another oxygen, so |delta| >= ~1.5 A and it can never be the most shared
+# proton. Tests check the pruned result against the unpruned search.
+SHARED_PROTON_SEARCH_ANGSTROM: float = 2.5
+# Proton-sharing thresholds |delta| < x reported as a *sweep*: no agreed
+# literature value for a Zundel/Eigen boundary was found, and the two
+# populations overlap (arXiv:2308.15319). Analysis choice, not physics.
+ZUNDEL_DELTA_SWEEP_ANGSTROM: tuple = (0.05, 0.10, 0.20)
+# H-bond angle sensitivity (FINDINGS F23): Luzar & Chandler (Nature 379, 55
+# (1996)) use angle(H-O_d...O_a) <= 30 deg; for O-O 2.8 A and O-H 1.0 A that is
+# about D-H...A >= 135 deg, looser than HBOND_MIN_ANGLE_DEG. Used only as the
+# second angle of the solvation analysis, not as a default.
+HBOND_MIN_ANGLE_LC_EQUIV_DEG: float = 135.0
+
 # --- Default RDF parameters -------------------------------------------------
 RDF_DEFAULT_NBINS: int = 200
 RDF_DEFAULT_START_ANGSTROM: float = 0.01

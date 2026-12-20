@@ -796,6 +796,103 @@ if HAVE:
 """),
 
     md(r"""
+## 9. Ion solvation, presolvation and the capture radius
+
+Two questions about *what decides* a transfer (`mdwater.observables.solvation`,
+`results/ion_solvation.py`, `results/capture_radius.py`):
+
+* **Presolvation** (Marx et al. 1999; Tuckerman et al. 2002): is the shell of the
+  oxygen that receives the charge already product-like before the proton moves? For
+  H₃O⁺ → water: the water accepts no other H-bond. For water → OH⁻: the water donates
+  no other H-bond, and the OH⁻ is not hypercoordinated (accepts ≤ 3).
+* **Capture radius**: P(a wire episode ends in recombination | it got to ≤ n links or
+  ≤ x Å), the committor over the approach (`committor_by_minimum`).
+
+First the building blocks on hand-built geometries, then the real figures redrawn from the
+saved JSON. Proton sharing δ = d(O_ion,H) − d(O_other,H) has no agreed Zundel threshold,
+so fractions are reported as a sweep. Shell counts are given at two H-bond angles because
+the default criterion is stricter than Luzar–Chandler (FINDINGS F23).
+"""),
+    code(r"""
+from mdwater.observables.solvation import (hydrogen_bonds_of, most_shared_proton,
+                                           presolvated, shell_counts, transfer_shells)
+from mdwater.observables.recombination_approach import committor_by_minimum
+from mdwater.ions.tracker import assign_hydrogen_to_oxygen
+from mdwater.config import HBondConfig
+
+box = np.array([20.0, 20.0, 20.0])
+# A Zundel-like pair: proton exactly between two oxygens 2.4 A apart -> delta = 0
+O = np.array([[10.0, 10, 10], [12.4, 10, 10]])
+H = np.array([[11.2, 10, 10], [10.0, 10.96, 10], [12.4, 10.96, 10]])
+print("shared proton:", most_shared_proton(O, H, box, 0))
+
+# OH- with n waters donating a linear H-bond: hypercoordinated (4) vs active (3)
+def hydroxide(n):
+    c = np.array([10.0, 10, 10])
+    dirs = np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]], float)[:n]
+    O = [c] + [c + 2.7 * d for d in dirs]
+    H = [c + [0, 0, 0.97]] + [x for d in dirs for x in (c + 1.7 * d, c + 2.7 * d + [0, 0, 0.96])]
+    return np.array(O), np.array(H)
+
+for n in (3, 4):
+    O, H = hydroxide(n)
+    bonds = hydrogen_bonds_of(H, O, assign_hydrogen_to_oxygen(H, O, box), box, range(len(O)),
+                              HBondConfig())
+    ts = transfer_shells(bonds, donor_o=1, acceptor_o=0)        # water 1 -> OH-
+    print(f"OH- with {n} donors: accepts {shell_counts(bonds, [0]).accepted[0]}; "
+          f"(water presolvated, OH- presolvated) = {presolvated(ts, 'to_oh')}")
+
+# Toy committor: 3 runs, episodes with their fewest links and outcome
+c = committor_by_minimum(np.array([1, 2, 4, 1, 3, 2, 6.0]),
+                         np.array([True, False, False, True, False, False, False]),
+                         np.array([1.0, 2.0, 3.0, 6.0]), np.array([0, 0, 0, 1, 1, 2, 2]))
+for x, ns, nr, p_, e_ in zip(c.thresholds, c.n_success, c.n_reached, c.p, c.err):
+    print(f"<= {x:g} links: {ns}/{nr} = {p_:.2f} +/- {e_:.2f}")
+"""),
+    code(r"""
+def arr(x):
+    return np.array([np.nan if v is None else v for v in x], dtype=float)
+
+SOLV, CAPT = ENS / "ion_solvation.json", ENS / "capture_radius.json"
+if HAVE and SOLV.exists():
+    sv = json.loads(SOLV.read_text())
+    s150 = sv["by_angle"]["150"]
+    tup = lambda t: (arr(t[0]), arr(t[1]), t[2])
+    plots.plot_shell_populations(
+        {ion: {g: tup(t) for g, t in s150["populations"][ion].items() if g != "final"}
+         for ion in ("oh", "h3o")}, sv["categories"],
+        hbond_label=r"H-bond: O-O $\leq$ 3.5, D-H$\cdots$A $\geq$ 150$^\circ$")
+    plots.plot_sharing_delta(arr(sv["delta_edges"]),
+                             {i: (arr(v[0]), arr(v[1])) for i, v in sv["delta"]["hist"].items()},
+                             arr(sv["distance_edges"]),
+                             {i: {float(k): (arr(v[0]), arr(v[1])) for k, v in d.items()}
+                              for i, d in sv["delta"]["shared"].items()})
+    plots.plot_presolvation_aligned(
+        arr(sv["tau_fs"]),
+        {(i, sd): (arr(s150["aligned"][i][sd][0]), arr(s150["aligned"][i][sd][1]))
+         for i in ("h3o", "oh") for sd in ("water", "ion")},
+        {(i, sd): tuple(s150["presolvation"][i][sd]["background"][:2])
+         for i in ("h3o", "oh") for sd in ("water", "ion")},
+        {i: s150["aligned"][f"n_{i}_hops"] for i in ("h3o", "oh")})
+    plots.plot_attempt_presolvation(
+        {i: {sd: {g: (v[0], np.nan if v[1] is None else v[1], v[2]) for g, v in d.items()}
+             for sd, d in s150["presolvation"][i].items()} for i in ("h3o", "oh")})
+else:
+    print("ion_solvation.json not found: run results/ion_solvation.py (see README)")
+
+if HAVE and CAPT.exists():
+    cr = json.loads(CAPT.read_text())
+    lab = lambda k: "no gap merging" if k == "0" else f"{k} missed samples"
+    pick = lambda key: {lab(k): (arr(v[key]["thresholds"]), arr(v[key]["p"]), arr(v[key]["err"]),
+                                 np.array(v[key]["n_reached"]), np.array(v[key]["n_success"]))
+                        for k, v in cr["by_missed_samples"].items()}
+    plots.plot_capture_committor(pick("links"), pick("distance"),
+                                 hbond_cutoff=cr["hbond_cutoff_ang"])
+else:
+    print("capture_radius.json not found: run results/capture_radius.py (see README)")
+"""),
+
+    md(r"""
 ## Recap
 
 * Track **one** ion continuously; never difference `first_*`.
@@ -810,6 +907,8 @@ if HAVE:
 
 * Every figure is one `mdwater.viz.plots` call on plain arrays (§8), so it can be redrawn
   from saved outputs without re-running a driver.
+* Presolvation and capture (§9) are measured at the last frame with the proton still on
+  its donor; shell counts depend on the H-bond angle (F23), so both angles are reported.
 
 Next: `03_ensemble_evaluation.ipynb` for the pooled results; `refactor/README.md`
 §6.9–6.10 and §9–10 for the API, the physics conventions and the command

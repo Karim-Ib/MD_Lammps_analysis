@@ -154,3 +154,36 @@ def test_first_flip_and_positions_and_null():
                                                "oh_end": 0.375}
     with pytest.raises(ValueError):
         uniform_first_link_null([1, 3])
+
+
+def test_transient_record_ties_first_crossing_to_global_frame_and_atoms(tmp_path):
+    """Phase B record keys used by ion_solvation: the frozen wire's atoms and the
+    global frame of the first zero crossing (H1 reaches delta = 0 exactly at frame 65;
+    the driver takes the first frame with delta > 0, i.e. 66)."""
+    m = pytest.importorskip("results.transient_transfer_order")
+    from mdwater.config import AtomTypes, HBondConfig
+    from mdwater.io.lammpstrj_stream import stream_lammpstrj_to_hdf5
+    from mdwater.io.writers import write_lammpstrj
+
+    T = 200
+    O, H = _relay(T=T)
+    pos = np.concatenate([O, H], axis=1)                     # O0..O2, then H0..H5
+    types = [2, 2, 2] + [1] * 6
+    atoms = np.zeros((T, 9, 5))
+    for a in range(9):
+        atoms[:, a, 0], atoms[:, a, 1] = a + 1, types[a]
+        atoms[:, a, 2:] = pos[:, a]
+    box = np.zeros((T, 3, 2))
+    box[:, :, 1] = BOX
+    src, h5 = tmp_path / "relay.lammpstrj", tmp_path / "relay.h5"
+    write_lammpstrj(src, atoms, box, scaled=False)
+    stream_lammpstrj_to_hdf5(src, h5)
+    hi, oi = np.zeros(T, dtype=int), np.full(T, 2)
+    rec = m.analyse_episode(h5, AtomTypes(), 10, 150, T, hi, oi,
+                            HBondConfig(oo_cutoff_angstrom=2.85, min_angle_degrees=150.0),
+                            delta0=0.25, hold=5, after=0, dt_fs=0.5, stride=1)
+    assert rec["status"] == "ok" and rec["reference_frame"] == 10
+    assert rec["ref_oxygens"] == [0, 1, 2] and rec["ref_protons"] == [0, 1]
+    assert rec["first_cross_link"] == 1
+    assert rec["first_cross_frame"] == 66
+    assert rec["first_cross_frame"] == rec["reference_frame"] + rec["first_cross_fs"] / 0.5

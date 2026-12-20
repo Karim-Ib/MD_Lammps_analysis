@@ -1339,10 +1339,242 @@ def plot_first_flip_position(observed: Mapping[str, tuple[float, float]],
     return fig, axes
 
 
+# ---------------------------------------------------------------------------
+# Ion solvation and presolvation (results/ion_solvation.py, Figures 5-8)
+# ---------------------------------------------------------------------------
+_SOLV_GROUPS = ("background", "hops", "attempts_committed", "attempts_failed")
+_SOLV_GROUP_LABEL = {"background": "all frames", "hops": "committed hops",
+                     "attempts_committed": "wire attempts, committed",
+                     "attempts_failed": "wire attempts, failed",
+                     "final": "final transfers"}
+
+
+def _solv_bar(ax: Axes, x: float, w: float, v: float, e: float, colour: str,
+              group: str, label: str | None) -> None:
+    if group == "background":
+        ax.bar(x, v, w, yerr=e, capsize=2, facecolor="none", edgecolor=COLORS["reference"],
+               hatch="//", lw=0.8, label=label, error_kw={"ecolor": COLORS["reference"]})
+    elif group == "attempts_failed":
+        ax.bar(x, v, w, yerr=e, capsize=2, facecolor="white", edgecolor=colour, lw=1.0,
+               label=label, error_kw={"ecolor": colour})
+    else:
+        alpha = 0.55 if group == "hops" else 1.0
+        ax.bar(x, v, w, yerr=e, capsize=2, color=colour, alpha=alpha, label=label,
+               error_kw={"ecolor": colour})
+
+
+def plot_shell_populations(populations: Mapping[str, Mapping[str, tuple]],
+                           categories: Mapping[str, Sequence[str]], *,
+                           hbond_label: str = "", style: StyleLike = None,
+                           figsize: tuple[float, float] | None = None,
+                           **opts) -> tuple[Figure, np.ndarray]:
+    """Distribution of H-bonds accepted by (a) OH- and (b) H3O+, for all frames and at
+    the start of committed hops and of committed / failed wire attempts.
+
+    ``populations[ion][group] = (values (K,), errors (K,), n)`` with ion in ("oh", "h3o")
+    and group in background / hops / attempts_committed / attempts_failed (missing
+    groups are skipped); ``categories[ion]`` the K category labels."""
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 1, 2, aspect=0.45,
+                            gridspec_kw={"width_ratios": [4, 3]})
+        for ax, ion in zip(axes[0], ("oh", "h3o")):
+            cats = list(categories[ion])
+            groups = [g for g in _SOLV_GROUPS if g in populations.get(ion, {})]
+            w = 0.8 / max(len(groups), 1)
+            x = np.arange(len(cats))
+            for k, g in enumerate(groups):
+                v, e, n = populations[ion][g]
+                _solv_bar(ax, x + (k - (len(groups) - 1) / 2) * w, w * 0.92, np.asarray(v),
+                          np.asarray(e), COLORS[ion], g, f"{_SOLV_GROUP_LABEL[g]} (n = {n})")
+            ax.set_xticks(x)
+            ax.set_xticklabels([c.replace("<=", r"$\leq$").replace(">=", r"$\geq$")
+                                for c in cats])
+            ax.set_xlabel(f"H-bonds accepted by {species_label(ion)}")
+            ax.set_ylabel("fraction")
+            ax.set_ylim(0, 1)
+            ax.legend(loc="upper right" if ion == "h3o" else "upper left", fontsize="x-small")
+        _finish_panels(fig, axes, st, opts, title="Ion H-bond shells")
+        if hbond_label:
+            axes[0, 1].text(1.0, 1.02, hbond_label, transform=axes[0, 1].transAxes,
+                            ha="right", va="bottom", fontsize="x-small", color=COLORS["neutral"])
+    return fig, axes
+
+
+def plot_sharing_delta(edges: NDArray, hist: Mapping[str, tuple[NDArray, NDArray]],
+                       dist_edges: NDArray,
+                       shared: Mapping[str, Mapping[float, tuple[NDArray, NDArray]]], *,
+                       style: StyleLike = None, figsize: tuple[float, float] | None = None,
+                       **opts) -> tuple[Figure, np.ndarray]:
+    """Proton sharing. (a) probability density of |delta|, delta = d(O_ion,H) -
+    d(O_other,H) of the most shared proton, per ion, mean +/- jackknife band; (b) fraction
+    of frames with |delta| below each threshold of the sweep against the ion O-O distance.
+
+    The ion is the oxygen that owns the proton (nearest O), so its delta never changes
+    sign (H3O+ < 0, OH- > 0): the distribution ends at delta = 0 by definition, which is
+    why |delta| is drawn. ``hist[ion] = (density, error)`` on bins ``edges`` (of |delta|);
+    ``shared[ion][threshold] = (fraction, error)`` per distance bin ``dist_edges``."""
+    styles = ("-", "--", ":", "-.")
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 1, 2, aspect=0.42)
+        a, b = axes[0, 0], axes[0, 1]
+        c = 0.5 * (np.asarray(edges)[1:] + np.asarray(edges)[:-1])
+        for ion in ("h3o", "oh"):
+            if ion not in hist:
+                continue
+            v, e = hist[ion]
+            a.plot(c, v, color=COLORS[ion], label=species_label(ion))
+            a.fill_between(c, v - e, v + e, color=COLORS[ion], alpha=BAND_ALPHA, lw=0)
+        a.set_xlabel(rf"$|\delta|$ of the most shared proton ({ANG})")
+        a.set_ylabel(rf"probability density ({ANG}$^{{-1}}$)")
+        a.legend(loc="upper right", fontsize="x-small")
+        dc = 0.5 * (np.asarray(dist_edges)[1:] + np.asarray(dist_edges)[:-1])
+        for ion in ("h3o", "oh"):
+            for k, (thr, (v, e)) in enumerate(sorted(shared.get(ion, {}).items())):
+                b.errorbar(dc, v, yerr=e, color=COLORS[ion], ls=styles[k % len(styles)],
+                           marker="o", ms=3, capsize=2,
+                           label=rf"{species_label(ion)}, $|\delta| < {thr:g}$ {ANG}")
+        b.set_xlabel(f"ion O-O distance ({ANG})")
+        b.set_ylabel(r"fraction with $|\delta|$ below threshold")
+        b.set_ylim(0, None)
+        b.legend(loc="upper right", fontsize="x-small", ncol=2)
+        _finish_panels(fig, axes, st, opts, title="Proton sharing")
+    return fig, axes
+
+
+_SIDE_LABEL = {("h3o", "water"): f"accepting water (accepts nothing else)",
+               ("h3o", "ion"): f"{H3O} (accepts no H-bond)",
+               ("oh", "water"): "donating water (donates nothing else)",
+               ("oh", "ion"): f"{OH} (not hypercoordinated)"}
+
+
+def plot_presolvation_aligned(tau_fs: NDArray,
+                              curves: Mapping[tuple[str, str], tuple[NDArray, NDArray]],
+                              background: Mapping[tuple[str, str], tuple[float, float]],
+                              n_events: Mapping[str, int], *, style: StyleLike = None,
+                              figsize: tuple[float, float] | None = None,
+                              **opts) -> tuple[Figure, np.ndarray]:
+    """Presolvation around committed hops: fraction of hops whose water partner / ion is
+    in its product-like coordination against time relative to the hop start (tau = 0:
+    last frame before the first hop step), (a) H3O+ hops, (b) OH- hops; dotted: the
+    same fraction over all frames (background). ``curves[(ion, side)] = (v, e)``,
+    side in ("water", "ion"). Only tau <= 0 is drawn: after the hop the roles swap
+    (the old ion is a water), so later values do not mean what the labels say."""
+    t = np.asarray(tau_fs, dtype=float)
+    keep = t <= 0
+    t = t[keep]
+    curves = {k: (np.asarray(v)[keep], np.asarray(e)[keep]) for k, (v, e) in curves.items()}
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 1, 2, aspect=0.42, sharey=True)
+        for ax, ion in zip(axes[0], ("h3o", "oh")):
+            for side, ls in (("water", "-"), ("ion", "--")):
+                key = (ion, side)
+                if key not in curves:
+                    continue
+                v, e = curves[key]
+                colour = COLORS[ion] if side == "water" else COLORS["neutral"]
+                ax.plot(t, v, color=colour, ls=ls, label=_SIDE_LABEL[key])
+                ax.fill_between(t, v - e, v + e, color=colour, alpha=BAND_ALPHA, lw=0)
+                if key in background:
+                    bv, _ = background[key]
+                    ax.axhline(bv, color=colour, ls=":", lw=0.8)
+            ax.axvline(0, color=COLORS["event"], lw=0.6)
+            ax.set_xlabel("time relative to hop start (fs)")
+            ax.set_ylim(0, 1)
+            ax.legend(loc="lower left", fontsize="x-small",
+                      title=f"{species_label(ion)} hops (n = {n_events.get(ion, 0)}); "
+                            "dotted: all frames", title_fontsize="x-small")
+        axes[0, 0].set_ylabel("fraction presolvated")
+        _finish_panels(fig, axes, st, opts, title="Presolvation before committed hops")
+    return fig, axes
+
+
+def plot_attempt_presolvation(groups: Mapping[str, Mapping[str, Mapping[str, tuple]]], *,
+                              style: StyleLike = None,
+                              figsize: tuple[float, float] | None = None,
+                              **opts) -> tuple[Figure, np.ndarray]:
+    """Presolvation at the moment of a transfer, (a) H3O+ end / H3O+ hops, (b) OH- end /
+    OH- hops: fraction presolvated for the water partner and the ion, per group
+    (background, committed hops, committed and failed wire attempts; final transfers as
+    diamonds). ``groups[ion][side][group] = (value, error, n)``."""
+    sides = ("water", "ion")
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 1, 2, aspect=0.45, sharey=True)
+        for ax, ion in zip(axes[0], ("h3o", "oh")):
+            x = np.arange(len(sides))
+            gl = [g for g in _SOLV_GROUPS if any(g in groups.get(ion, {}).get(s, {})
+                                                 for s in sides)]
+            w = 0.8 / max(len(gl), 1)
+            for k, g in enumerate(gl):
+                for j, s in enumerate(sides):
+                    if g not in groups[ion].get(s, {}):
+                        continue
+                    v, e, n = groups[ion][s][g]
+                    xx = x[j] + (k - (len(gl) - 1) / 2) * w
+                    _solv_bar(ax, xx, w * 0.92, v, e, COLORS[ion], g,
+                              _SOLV_GROUP_LABEL[g] if j == 0 else None)
+                    ax.text(xx, 0.01, str(n), ha="center", va="bottom", fontsize="xx-small",
+                            color=COLORS["neutral"] if g in ("background", "attempts_failed")
+                            else "white")
+            for j, s in enumerate(sides):
+                f = groups.get(ion, {}).get(s, {}).get("final")
+                if f is not None and f[2] > 0:
+                    ax.plot(x[j], f[0], "D", color=COLORS["total"], ms=5, clip_on=False,
+                            zorder=5, label=f"final transfers (n = {f[2]})" if j == 0 else None)
+            ax.set_xticks(x)
+            ax.set_xticklabels(["water partner", species_label(ion)])
+            ax.set_xlabel(f"{species_label(ion)} end / {species_label(ion)} hops")
+            ax.set_ylim(0, 1.05)
+            ax.legend(loc="upper left", fontsize="xx-small")
+        axes[0, 0].set_ylabel("fraction presolvated")
+        _finish_panels(fig, axes, st, opts, title="Presolvation at the transfer")
+    return fig, axes
+
+
+
+def plot_capture_committor(links: Mapping[str, tuple], distance: Mapping[str, tuple], *,
+                           hbond_cutoff: float | None = None, style: StyleLike = None,
+                           figsize: tuple[float, float] | None = None,
+                           **opts) -> tuple[Figure, np.ndarray]:
+    """Capture radius: probability that a wire episode ends in recombination given that
+    it got to (a) <= n links, (b) an ion O-O distance <= x; jackknife over runs.
+
+    ``links[label] = distance[label] = (thresholds, p, err, n_reached, n_success)``, one
+    entry per episode definition (gap tolerance); the first is the main result and is
+    annotated with "successes/episodes" where p >= 0.1."""
+    styles = ("-", "--", ":", "-.")
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 1, 2, aspect=0.42, sharey=True)
+        for ax, data, xl in ((axes[0, 0], links, "fewest wire links in the episode"),
+                             (axes[0, 1], distance, f"closest ion O-O distance ({ANG})")):
+            for k, (lab, (x, p, e, nr, ns)) in enumerate(data.items()):
+                x, p, e = (np.asarray(v, dtype=float) for v in (x, p, e))
+                nr = np.asarray(nr)
+                ok = nr > 0
+                ax.errorbar(x[ok], p[ok], yerr=np.nan_to_num(e[ok]), color=COLORS["wire"],
+                            ls=styles[k % len(styles)], marker="o" if k == 0 else None, ms=3,
+                            capsize=2, alpha=1.0 if k == 0 else 0.7, label=lab)
+                if k == 0:
+                    for xi, pi, a_, b_ in zip(x[ok], p[ok], np.asarray(ns)[ok], nr[ok]):
+                        if not pi >= 0.1:
+                            continue
+                        ax.annotate(f"{a_}/{b_}", (xi, pi), textcoords="offset points",
+                                    xytext=(0, 6), ha="center", fontsize="xx-small",
+                                    color=COLORS["neutral"])
+            ax.set_xlabel(xl)
+            ax.set_ylim(0, 1.1)
+        axes[0, 0].set_ylabel("P(episode ends in recombination)")
+        axes[0, 0].legend(loc="upper right", fontsize="x-small",
+                          title=(f"wire episodes, O-O cutoff {hbond_cutoff:g} {ANG}"
+                                 if hbond_cutoff else None), title_fontsize="x-small")
+        _finish_panels(fig, axes, st, opts, title="Capture radius")
+    return fig, axes
+
 __all__ = [
     "hull_moving_average",
     "plot_compression_ensemble",
     "plot_approach_spacetime",
+    "plot_capture_committor",
+    "plot_attempt_presolvation",
     "plot_cutoff_scan",
     "plot_ensemble_msd",
     "plot_ensemble_rdf",
@@ -1362,12 +1594,15 @@ __all__ = [
     "plot_msd",
     "plot_msd_decomposition",
     "plot_orientation_correlation",
+    "plot_presolvation_aligned",
     "plot_proton_jump_summary",
     "plot_proton_position",
     "plot_rdf",
     "plot_rdf_grid",
     "plot_recombination_survival",
     "plot_rotational_msd",
+    "plot_sharing_delta",
+    "plot_shell_populations",
     "plot_wire_compression_run",
     "plot_wire_length_histogram",
     "plot_wire_length_timeseries",

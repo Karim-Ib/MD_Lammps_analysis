@@ -125,3 +125,25 @@ def test_a_hop_in_the_last_frames_is_flagged_as_tail_committed():
     ev = hop_events(idx, pos + 1.0, partner + 1.0, L, min_residence=5, species="OH")
     np.testing.assert_array_equal(ev.frame, [20, T - 3])
     np.testing.assert_array_equal(ev.tail_committed, [False, True])
+
+
+def test_committor_counts_by_hand_and_skips_runs_without_reach():
+    from mdwater.observables.recombination_approach import committor_by_minimum
+    # run 0: minima 1 (success), 2, 4; run 1: 1, 3 (success); run 2: only 6
+    mn = np.array([1, 2, 4, 1, 3, 6.0])
+    ok = np.array([True, False, False, False, True, False])
+    run = np.array([0, 0, 0, 1, 1, 2])
+    c = committor_by_minimum(mn, ok, np.array([1.0, 3.0, 6.0]), run)
+    assert c.n_reached.tolist() == [2, 4, 6] and c.n_success.tolist() == [1, 2, 2]
+    np.testing.assert_allclose(c.p, [0.5, 0.5, 1 / 3])
+    assert c.n_runs_used.tolist() == [2, 2, 3]          # run 2 reaches only x = 6
+    # threshold 1: run 0 is 1/1, run 1 is 0/1; leaving one out gives 0 and 1
+    loo = np.array([0.0, 1.0])
+    assert c.err[0] == pytest.approx(np.sqrt(0.5 * np.sum((loo - loo.mean()) ** 2)))
+
+
+def test_committor_nan_minimum_never_reached():
+    from mdwater.observables.recombination_approach import committor_by_minimum
+    c = committor_by_minimum(np.array([np.nan, 2.0]), np.array([True, True]),
+                             np.array([5.0]), np.array([0, 0]))
+    assert c.n_reached.tolist() == [1] and c.p[0] == 1.0

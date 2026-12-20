@@ -103,6 +103,11 @@ def analyse_episode(hdf5: Path, types: AtomTypes, start: int, end: int, stop_max
         "first_flip_link": k1, "first_flip_fs": None if k1 == 0 else float(t1),
         "first_cross_link": first_cross,
         "first_cross_fs": None if first_cross == 0 else float(t[cross[first_cross - 1]]),
+        # global frame of the first zero crossing and the frozen wire (H3O+ end first),
+        # so attempts can be tied back to atoms (ion_solvation)
+        "first_cross_frame": None if first_cross == 0 else int(g + cross[first_cross - 1]),
+        "ref_oxygens": [int(o) for o in ox],
+        "ref_protons": [int(h) for h in pr],
         "n_links_flipped": int(sum(1 for ev in ft.events if any(s == 1 for _, s in ev))),
         "n_flips": int(sum(len(ev) for ev in ft.events)),
         "leaked_frames": int(leaked.sum()),
