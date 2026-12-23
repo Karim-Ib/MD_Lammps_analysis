@@ -6,8 +6,12 @@ The Grotthuss-style displacement algorithm:
    whose oxygen lies at the target distance ``distance +- eps``.
 2. Pick one of W_D's two hydrogens, call it H_move. It becomes the extra
    H_3 of the acceptor.
-3. Place H_move along the (W_A -> W_D) direction at a distance
-   ``r_OH_H3O`` from the acceptor O, with the H3O+ HOH angle.
+3. Place H_move at ``r_OH_H3O`` from the acceptor O with the H3O+ HOH angle to its two
+   hydrogens. Those fix two possible directions; the one closer to W_D is taken. It
+   does not in general point at W_D (29-107 deg off over 12 seeds), so a pair at contact
+   distance starts without a mutual H-bond.
+
+``target_oo_distance`` is the initial ion separation and may be any distance in the box.
 
 The legacy code did this in a mix of scaled and unscaled coordinates; the
 componentwise ``dr_scaled = dr_real / L`` conversion is correct only if

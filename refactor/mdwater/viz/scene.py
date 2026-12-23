@@ -69,7 +69,7 @@ class Scene:
     oh: NDArray[np.int64]               # (F,)
     hbonds: NDArray[np.int64]           # (B, 3) donor O, H, acceptor O
     hbond_offsets: NDArray[np.int64]    # (F+1,)
-    hbond_geom: NDArray[np.float64]     # (B, 2) O-O distance (A), D-H...A angle (deg)
+    hbond_geom: NDArray[np.float64]     # (B, 3) O-O (A), D-H...A, H-O_d...O_a (deg)
     wire: NDArray[np.int64]             # (W,) ordered oxygens H3O+ -> OH-
     wire_offsets: NDArray[np.int64]     # (F+1,)
     segment: NDArray[np.int64]          # (F,) segment (episode) number; cuts between
@@ -399,9 +399,9 @@ def build_scene(o_all: NDArray[np.floating], h_all: NDArray[np.floating],
             d, h, a = o_map[b.donor_o_idx], h_map[b.hydrogen_idx], o_map[b.acceptor_o_idx]
             if d >= 0 and h >= 0 and a >= 0:
                 rows.append((d, h, a))
-                geom.append((b.oo_distance, b.dha_angle_deg))
+                geom.append((b.oo_distance, b.dha_angle_deg, b.hoo_angle_deg))
         hb_rows.append(np.asarray(rows, dtype=np.int64).reshape(-1, 3))
-        hb_geom.append(np.asarray(geom, dtype=np.float64).reshape(-1, 2))
+        hb_geom.append(np.asarray(geom, dtype=np.float64).reshape(-1, 3))
         pairs.append(hb_rows[-1][:, [0, 2]])
         w = [] if wires[f] is None else [int(o_map[i]) for i in wires[f]]
         if any(i < 0 for i in w):
@@ -423,7 +423,7 @@ def build_scene(o_all: NDArray[np.floating], h_all: NDArray[np.floating],
                                    wires=wire_rows, anchors=anchors, bond_pairs=pairs,
                                    h_owner=h_owner)
     hbonds, hb_off = _ragged(hb_rows, 3, np.int64)
-    geom, _ = _ragged(hb_geom, 2, np.float64)
+    geom, _ = _ragged(hb_geom, 3, np.float64)
     wire, w_off = _ragged(wire_rows, None, np.int64)
     m = {"format_version": SCENE_FORMAT_VERSION,
          "units": {"length": "angstrom", "time": "ps", "angle": "degree"},

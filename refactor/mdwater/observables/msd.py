@@ -214,6 +214,11 @@ def translational_diffusion(msd: MSDResult,
     if t.size < 3:
         raise ConfigError("MSD too short to fit diffusion")
 
+    if config.fit_lag_ps is not None:
+        sel = (t >= config.fit_lag_ps[0] - 1e-9) & (t <= config.fit_lag_ps[1] + 1e-9)
+        if sel.sum() < 3:
+            raise ConfigError(f"fewer than 3 MSD lags inside {config.fit_lag_ps} ps")
+        return float(np.polyfit(t[sel], y[sel], 1)[0] / (2.0 * config.dimension))
     lo_frac, hi_frac = config.fit_range
     n = t.size
     lo = max(1, int(lo_frac * n))

@@ -24,11 +24,11 @@ def test_linear_hbond_accepted():
 
 
 def test_perpendicular_hbond_rejected():
-    """Angle = 90 deg is well below the 150 deg cutoff."""
+    """O-H at 90 deg to the O-O axis: outside either angle criterion."""
     box = np.array([20.0, 20.0, 20.0])
     oxy = np.array([[0.0, 0.0, 0.0],
                     [3.0, 0.0, 0.0]])  # donor to the +x side
-    hyd = np.array([[0.0, 0.0, 1.0]])   # H sticks upward from acceptor plane
+    hyd = np.array([[3.0, 0.0, 1.0]])   # donor's O-H perpendicular to O-O
     h_to_o = np.array([1])              # H belongs to donor
     bonds = find_hydrogen_bonds(hyd, oxy, h_to_o, box, HBondConfig())
     assert bonds == []
@@ -63,6 +63,35 @@ def test_hbond_config_validates():
         HBondConfig(oo_cutoff_angstrom=-1)
     with pytest.raises(ConfigError):
         HBondConfig(min_angle_degrees=200)
+
+
+@pytest.mark.parametrize("tilt, lc, dha150", [(5.0, 1, 1), (25.0, 1, 0), (29.9, 1, 0),
+                                               (30.1, 0, 0)])
+def test_luzar_chandler_angle_is_measured_at_the_donor(tilt, lc, dha150):
+    """F23: O-H 0.97 A tilted off a 2.8 A O-O axis; 30 deg at O_d is ~136 deg at H."""
+    box = np.array([20.0, 20.0, 20.0])
+    oxy = np.array([[10.0, 10, 10], [12.8, 10, 10]])
+    a = np.radians(tilt)
+    hyd = oxy[:1] + 0.97 * np.array([[np.cos(a), np.sin(a), 0.0]])
+    own = np.array([0])
+    bonds = find_hydrogen_bonds(hyd, oxy, own, box, HBondConfig())
+    assert len(bonds) == lc
+    if lc:
+        assert bonds[0].hoo_angle_deg == pytest.approx(tilt)
+    assert len(find_hydrogen_bonds(hyd, oxy, own, box,
+                                   HBondConfig(min_angle_degrees=150.0))) == dha150
+
+
+def test_criterion_tag_round_trip_and_no_ambiguous_config():
+    from mdwater.errors import ConfigError
+    assert HBondConfig().tag == "hoo30"
+    for tag in ("hoo30", "hoo25", "dha150"):
+        cfg = HBondConfig.from_tag(tag, 2.85)
+        assert cfg.tag == tag and cfg.oo_cutoff_angstrom == 2.85
+    with pytest.raises(ConfigError):
+        HBondConfig(min_angle_degrees=150.0, max_hoo_angle_degrees=30.0)
+    with pytest.raises(ConfigError):
+        HBondConfig.from_tag("150")
 
 
 def test_build_hbond_wire_from_seed():

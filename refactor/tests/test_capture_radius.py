@@ -40,3 +40,18 @@ def test_merging_missed_samples_joins_episodes():
     assert len(m.episodes(_run(), missed=0)) == 3
     assert len(m.episodes(_run(), missed=2)) == 3
     assert len(m.episodes(_run(), missed=3)) == 2
+
+
+def test_final_episode_is_cut_at_the_clean_pre_transfer_frame():
+    """F27: links reached only while the protons are already moving do not count."""
+    r = _run()
+    r["reference_frame"] = 87                               # clean 2-link wire at 85; 1 link at 90
+    e = m.episodes(r, missed=0)[-1]
+    assert e["outcome"] == "success" and e["min_links"] == 2.0
+    assert 1 not in e["fs_before_recombination"]
+    assert e["min_distance"] == pytest.approx(np.linspace(9.0, 2.5, 100)[87])
+    r["reference_frame"] = 60                               # last clean wire before this episode
+    e = m.episodes(r, missed=0)[-1]
+    assert e["outcome"] == "success" and np.isnan(e["min_links"]) and np.isnan(e["min_distance"])
+    c = m.committors(m.episodes(r, missed=0), ["r"])
+    assert c["links"]["n_reached"][0] == 0 and c["n_success"] == 1

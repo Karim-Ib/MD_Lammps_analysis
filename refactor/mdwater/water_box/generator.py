@@ -119,8 +119,11 @@ def _resolve_box(box_length) -> Tuple[np.ndarray, Optional[np.ndarray]]:
         yz = (np.dot(b, c) - xy * xz) / Ly if Ly > 0 else 0.0
         Lz = float(np.sqrt(max(np.dot(c, c) - xz * xz - yz * yz, 0.0)))
         edges = np.array([Lx, Ly, Lz])
-        tilts = np.array([xy, xz, yz])
-        return edges, tilts
+        if np.any(np.abs([xy, xz, yz]) > 1e-9):
+            # The overlap search and the minimum image are orthorhombic: a tilted cell
+            # got O-O contacts down to 1.8 A across its faces, unreported (FINDINGS F18).
+            raise ValueError("triclinic boxes are not supported: use an orthorhombic cell")
+        return edges, None
     raise ValueError(f"Unsupported box_length shape: {arr.shape}")
 
 

@@ -36,7 +36,8 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 
-from mdwater.config import AtomTypes, HBondConfig
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP,
+                            HBondConfig)
 from mdwater.ions.tracker import assign_hydrogen_to_oxygen
 from mdwater.observables.hbond_network import WIRE_DEFINITION_DIRECTED, wire_episodes
 from mdwater.observables.proton_transfer import (
@@ -213,13 +214,14 @@ def main() -> None:
     p.add_argument("--delta0", type=float, default=0.25)
     p.add_argument("--hold-frames", type=int, default=20)
     p.add_argument("--hbond-cutoff", type=float, default=2.85)
-    p.add_argument("--hbond-min-angle", type=float, default=150.0)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
     p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    cfg = HBondConfig(oo_cutoff_angstrom=a.hbond_cutoff, min_angle_degrees=a.hbond_min_angle)
+    cfg = HBondConfig.from_tag(a.hbond_criterion, a.hbond_cutoff)
     types = AtomTypes(hydrogen=a.h_type, oxygen=a.o_type)
 
     recs: list[dict] = []

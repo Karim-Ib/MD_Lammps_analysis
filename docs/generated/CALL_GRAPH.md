@@ -14,38 +14,55 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`AtomTypes`** (refactor/mdwater/config.py:18)
   - calls: —
-  - called by: `results.analyze_wire_compression.run`, `results.build_scene.main`, `results.final_transfer_order.main`, `results.ion_solvation.main`, `results.link_resolved_compression.main`, `results.proton_position.main`, `results.run_ensemble.process_run`, `results.run_full_analysis.main`, `results.scan_hbond_cutoff.main`, `results.transient_transfer_order.main`, tests/test_ion_trace_written.py (1), tests/test_proton_transfer.py (1), tests/test_species.py (1)
+  - called by: `results.analyze_wire_compression.run`, `results.build_scene.main`, `results.final_transfer_order.main`, `results.ion_rotation.main`, `results.ion_solvation.main`, `results.link_resolved_compression.main`, `results.proton_position.main`, `results.run_ensemble.process_run`, `results.run_full_analysis.main`, `results.scan_hbond_cutoff.main`, `results.transient_transfer_order.main`, tests/test_ion_trace_written.py (1), tests/test_proton_transfer.py (1), tests/test_species.py (1)
 - **`AtomTypes.__post_init__`** (refactor/mdwater/config.py:28)
   - calls: `mdwater.errors.ConfigError`
   - called by: —
 - **`HBondConfig`** (refactor/mdwater/config.py:34)
   - calls: —
-  - called by: `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.solvation.hydrogen_bonds_of`, `results.analyze_wire_compression.per_link_series`, `results.build_scene.main`, `results.final_transfer_order.main`, `results.ion_solvation.analyse_run`, `results.proton_position.per_frame_links`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, `results.transient_transfer_order.main`, tests/test_hbond.py (5), tests/test_proton_transfer.py (2), tests/test_solvation.py (1)
-- **`HBondConfig.__post_init__`** (refactor/mdwater/config.py:43)
-  - calls: `mdwater.errors.ConfigError`
+  - called by: `mdwater.config.<module>`, `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.solvation.hydrogen_bonds_of`, `results.ion_solvation.analyse_run`, tests/test_hbond.py (7), tests/test_proton_transfer.py (2), tests/test_solvation.py (1)
+- **`HBondConfig.__post_init__`** (refactor/mdwater/config.py:51)
+  - calls: `mdwater.config.HBondConfig.uses_dha`, `mdwater.errors.ConfigError`
   - called by: —
-- **`RDFConfig`** (refactor/mdwater/config.py:51)
+- **`HBondConfig.uses_dha`** (refactor/mdwater/config.py:63)
+  - calls: —
+  - called by: `mdwater.config.HBondConfig.__post_init__`, `mdwater.config.HBondConfig.accepts_angles`, `mdwater.config.HBondConfig.tag`, ~`results.ion_solvation.analyse_run`
+- **`HBondConfig.accepts_angles`** (refactor/mdwater/config.py:67)
+  - calls: `mdwater.config.HBondConfig.uses_dha`
+  - called by: ~`mdwater.observables.hbond.find_hydrogen_bonds`, ~`mdwater.observables.solvation.hydrogen_bonds_of`, ~`results.ion_solvation.analyse_run`
+- **`HBondConfig.tag`** (refactor/mdwater/config.py:73)
+  - calls: `mdwater.config.HBondConfig.uses_dha`
+  - called by: ~`mdwater.config.<module>`, tests/test_hbond.py (1)
+- **`HBondConfig.from_tag`** (refactor/mdwater/config.py:79)
+  - calls: `mdwater.errors.ConfigError`
+  - called by: `results.analyze_wire_compression.per_link_series`, `results.build_scene.main`, `results.final_transfer_order.main`, `results.ion_solvation.analyse_run`, `results.proton_position.per_frame_links`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, `results.transient_transfer_order.main`, tests/test_hbond.py (1)
+- **`RDFConfig`** (refactor/mdwater/config.py:89)
   - calls: —
   - called by: `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.rdf.compute_rdf`, `results.run_full_analysis.analyze`, tests/test_integration.py (1), tests/test_rdf.py (6)
-- **`RDFConfig.__post_init__`** (refactor/mdwater/config.py:57)
+- **`RDFConfig.__post_init__`** (refactor/mdwater/config.py:95)
   - calls: `mdwater.errors.ConfigError`
   - called by: —
-- **`MSDConfig`** (refactor/mdwater/config.py:67)
+- **`stored_hbond_criterion`** (refactor/mdwater/config.py:109)
   - calls: —
-  - called by: `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `results.run_full_analysis.analyze`, tests/test_msd.py (9)
-- **`MSDConfig.__post_init__`** (refactor/mdwater/config.py:86)
+  - called by: `mdwater.viz.render_geometry.hbond_draw_opacity`, `results.capture_radius.load_run`, `results.render_scene._provenance`
+- **`MSDConfig`** (refactor/mdwater/config.py:118)
+  - calls: —
+  - called by: `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `results.run_full_analysis.analyze`, tests/test_msd.py (10)
+- **`MSDConfig.__post_init__`** (refactor/mdwater/config.py:139)
   - calls: `mdwater.errors.ConfigError`
   - called by: —
-- **`RecombinationConfig`** (refactor/mdwater/config.py:97)
+- **`RecombinationConfig`** (refactor/mdwater/config.py:152)
   - calls: —
   - called by: `mdwater.ions.recombination.detect_recombination`, `mdwater.ions.tracker.identify_ions`, `results.run_full_analysis.analyze`, tests/test_recombination.py (6)
+- **`<module>`**
+  - calls: `mdwater.config.HBondConfig`, ~`mdwater.config.HBondConfig.tag`
 
 ### `mdwater.constants`
 
-- **`water_density_to_number_density`** (refactor/mdwater/constants.py:92)
+- **`water_density_to_number_density`** (refactor/mdwater/constants.py:95)
   - calls: —
   - called by: `mdwater.constants.volume_for_n_molecules`, `results.generate_ion_inputs_n608.generate_one`, `results.generate_ion_inputs_n608.main`, tests/test_displacement.py (1), tests/test_water_box.py (2)
-- **`volume_for_n_molecules`** (refactor/mdwater/constants.py:100)
+- **`volume_for_n_molecules`** (refactor/mdwater/constants.py:103)
   - calls: `mdwater.constants.water_density_to_number_density`
   - called by: —
 
@@ -65,7 +82,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.ions.displacement.displace_hydrogen_to_neighbour`
 - **`ConfigError`** (refactor/mdwater/errors.py:38)
   - calls: —
-  - called by: `mdwater.config.AtomTypes.__post_init__`, `mdwater.config.HBondConfig.__post_init__`, `mdwater.config.MSDConfig.__post_init__`, `mdwater.config.RDFConfig.__post_init__`, `mdwater.observables.msd.translational_diffusion`, `mdwater.observables.rdf._resolve_cutoff`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.rdf.compute_rdf`, `mdwater.observables.rotational.orientation_correlation`, `mdwater.observables.rotational.rotational_msd`, `mdwater.trajectory.Trajectory.rdf`
+  - called by: `mdwater.config.AtomTypes.__post_init__`, `mdwater.config.HBondConfig.__post_init__`, `mdwater.config.HBondConfig.from_tag`, `mdwater.config.MSDConfig.__post_init__`, `mdwater.config.RDFConfig.__post_init__`, `mdwater.observables.msd.translational_diffusion`, `mdwater.observables.rdf._resolve_cutoff`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.rdf.compute_rdf`, `mdwater.observables.rotational.orientation_correlation`, `mdwater.observables.rotational.rotational_msd`, `mdwater.trajectory.Trajectory.rdf`
 
 ### `mdwater.geometry.com`
 
@@ -86,7 +103,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: —
 - **`delta_phi`** (refactor/mdwater/geometry/com.py:153)
   - calls: —
-  - called by: `mdwater.observables.rotational.rotational_msd`, tests/test_rotational.py (2)
+  - called by: `mdwater.observables.ion_rotation.rotation_split`, `mdwater.observables.rotational.rotational_msd`, tests/test_rotational.py (2)
 
 ### `mdwater.geometry.distances`
 
@@ -218,13 +235,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `mdwater.ions.displacement`
 
-- **`DisplacementResult`** (refactor/mdwater/ions/displacement.py:33)
+- **`DisplacementResult`** (refactor/mdwater/ions/displacement.py:37)
   - calls: —
   - called by: `mdwater.ions.displacement.displace_hydrogen_to_neighbour`
-- **`displace_hydrogen_to_neighbour`** (refactor/mdwater/ions/displacement.py:42)
+- **`displace_hydrogen_to_neighbour`** (refactor/mdwater/ions/displacement.py:46)
   - calls: `mdwater.errors.IonIdentificationError`, `mdwater.geometry.neighbors.build_kdtree`, `mdwater.ions.displacement.DisplacementResult`, `mdwater.ions.displacement._place_hydronium_h`, `mdwater.pbc.minimum_image`
   - called by: `results.generate_ion_inputs_n608.generate_one`, tests/test_displacement.py (2)
-- **`_place_hydronium_h`** (refactor/mdwater/ions/displacement.py:118)
+- **`_place_hydronium_h`** (refactor/mdwater/ions/displacement.py:122)
   - calls: `mdwater.pbc.minimum_image`, `mdwater.pbc.wrap_into_box`
   - called by: `mdwater.ions.displacement.displace_hydrogen_to_neighbour`
 
@@ -259,10 +276,10 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`, tests/test_ion_tracker.py (5)
 - **`assign_hydrogen_to_oxygen`** (refactor/mdwater/ions/tracker.py:149)
   - calls: `mdwater.geometry.neighbors.build_kdtree`, `mdwater.pbc.clip_for_ckdtree`
-  - called by: `mdwater.ions.tracker.identify_ions`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `results.final_transfer_order._reference`, `results.generate_ion_inputs_n608.generate_one`, `results.ion_solvation.analyse_run`, `results.transient_transfer_order.analyse_episode`, tests/test_displacement.py (4), tests/test_proton_transfer.py (3), tests/test_solvation.py (4)
+  - called by: `mdwater.ions.tracker.identify_ions`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `results.final_transfer_order._reference`, `results.generate_ion_inputs_n608.generate_one`, `results.ion_rotation.analyse_run`, `results.ion_solvation.analyse_run`, `results.transient_transfer_order.analyse_episode`, tests/test_displacement.py (4), tests/test_proton_transfer.py (3), tests/test_solvation.py (4)
 - **`identify_ions`** (refactor/mdwater/ions/tracker.py:159)
   - calls: `mdwater.config.RecombinationConfig`, `mdwater.ions.tracker.IonFrame`, `mdwater.ions.tracker.assign_hydrogen_to_oxygen`
-  - called by: `mdwater.ions.tracker.track_ions`, `results.generate_ion_inputs_n608.generate_one`, tests/test_displacement.py (1), tests/test_ion_tracker.py (3)
+  - called by: `mdwater.ions.tracker.track_ions`, `results.generate_ion_inputs_n608.generate_one`, tests/test_displacement.py (1), tests/test_ion_tracker.py (3), tests/test_water_box.py (1)
 - **`track_ions`** (refactor/mdwater/ions/tracker.py:185)
   - calls: `mdwater.ions.tracker.IonTrajectory`, `mdwater.ions.tracker.identify_ions`
   - called by: `mdwater.trajectory.Trajectory.ion_trajectory`
@@ -278,13 +295,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `mdwater.observables.hbond`
 
-- **`HBond`** (refactor/mdwater/observables/hbond.py:37)
+- **`HBond`** (refactor/mdwater/observables/hbond.py:40)
   - calls: —
   - called by: `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.solvation.hydrogen_bonds_of`, tests/test_hbond.py (1), tests/test_hbond_network.py (1), tests/test_solvation.py (1), tests/test_viz_render.py (1), tests/test_viz_scene.py (2)
-- **`find_hydrogen_bonds`** (refactor/mdwater/observables/hbond.py:46)
-  - calls: `mdwater.config.HBondConfig`, `mdwater.geometry.neighbors.build_kdtree`, `mdwater.observables.hbond.HBond`, `mdwater.pbc.minimum_image`
-  - called by: `mdwater.observables.proton_transfer.clean_reference_wire`, `mdwater.trajectory.Trajectory.hydrogen_bonds`, `results.analyze_wire_compression.per_link_series`, `results.build_scene._frame_topology`, `results.proton_position.per_frame_links`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, tests/test_hbond.py (4), tests/test_solvation.py (2)
-- **`build_hbond_wire`** (refactor/mdwater/observables/hbond.py:130)
+- **`find_hydrogen_bonds`** (refactor/mdwater/observables/hbond.py:50)
+  - calls: `mdwater.config.HBondConfig`, ~`mdwater.config.HBondConfig.accepts_angles`, `mdwater.geometry.neighbors.build_kdtree`, `mdwater.observables.hbond.HBond`, `mdwater.pbc.minimum_image`
+  - called by: `mdwater.observables.proton_transfer.clean_reference_wire`, `mdwater.trajectory.Trajectory.hydrogen_bonds`, `results.analyze_wire_compression.per_link_series`, `results.build_scene._frame_topology`, `results.proton_position.per_frame_links`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, tests/test_hbond.py (5), tests/test_solvation.py (2)
+- **`build_hbond_wire`** (refactor/mdwater/observables/hbond.py:141)
   - calls: —
   - called by: tests/test_hbond.py (1)
 
@@ -310,7 +327,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.observables.proton_transfer.clean_reference_wire`, `mdwater.viz.scene.frame_wire`, `results.analyze_wire_compression.per_link_series`, `results.proton_position.per_frame_links`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, tests/test_hbond_network.py (7)
 - **`wire_bond_distances`** (refactor/mdwater/observables/hbond_network.py:171)
   - calls: `mdwater.pbc.minimum_image`
-  - called by: `mdwater.observables.hbond_network.wire_oo_distance`, `results.analyze_wire_compression.per_link_series`, tests/test_hbond_network.py (4)
+  - called by: `mdwater.observables.hbond_network.wire_oo_distance`, `results.analyze_wire_compression.per_link_series`, `results.run_full_analysis.analyze`, tests/test_hbond_network.py (4)
 - **`wire_oo_distance`** (refactor/mdwater/observables/hbond_network.py:195)
   - calls: `mdwater.observables.hbond_network.wire_bond_distances`
   - called by: `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, tests/test_hbond_network.py (3)
@@ -355,13 +372,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: ~`mdwater.viz.plots.plot_proton_jump_summary`, ~`results.run_full_analysis.analyze`
 - **`committed_identity`** (refactor/mdwater/observables/hbond_network.py:385)
   - calls: `mdwater.observables.hbond_network.committed_identity_flags`
-  - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.recombination_approach.closure_split`, `mdwater.observables.recombination_approach.step_hop_labels`, `results.ion_solvation.collect_events`, tests/test_hbond_network.py (3), tests/test_ion_msd.py (3)
+  - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_rotation.ion_rotational_msd`, `mdwater.observables.recombination_approach.closure_split`, `mdwater.observables.recombination_approach.step_hop_labels`, `results.ion_rotation.analyse_run`, `results.ion_rotation.run_pieces`, `results.ion_solvation.collect_events`, tests/test_hbond_network.py (3), tests/test_ion_msd.py (3), tests/test_ion_rotation.py (1)
 - **`committed_identity_flags`** (refactor/mdwater/observables/hbond_network.py:413)
   - calls: —
   - called by: `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.recombination_approach.hop_events`, tests/test_hbond_network.py (2)
 - **`hop_step_labels`** (refactor/mdwater/observables/hbond_network.py:449)
   - calls: —
-  - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd._cumulative_split`, `mdwater.observables.recombination_approach.step_hop_labels`, tests/test_hbond_network.py (1)
+  - called by: `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.ion_msd._cumulative_split`, `mdwater.observables.ion_rotation.rotation_split`, `mdwater.observables.recombination_approach.step_hop_labels`, tests/test_hbond_network.py (1)
 - **`proton_jump_analysis`** (refactor/mdwater/observables/hbond_network.py:490)
   - calls: `mdwater.observables.hbond_network.ProtonJumpResult`, `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.hbond_network.hop_step_labels`, `mdwater.pbc.minimum_image`
   - called by: `results.replot_run.replot`, `results.run_full_analysis.analyze`, tests/test_hbond_network.py (5)
@@ -382,10 +399,10 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`IonMSDAccumulator`** (refactor/mdwater/observables/ion_msd.py:64)
   - calls: —
-  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.__add__`, `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_msd.load_decomposition`, tests/test_viz_plots.py (1)
+  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.__add__`, `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_msd.load_decomposition`, `mdwater.observables.ion_rotation.ion_rotational_msd`, tests/test_viz_plots.py (1)
 - **`IonMSDAccumulator.lag_times`** (refactor/mdwater/observables/ion_msd.py:84)
   - calls: —
-  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.observables.ion_msd.block_msd_sem`, ~`mdwater.observables.ion_msd.jackknife_diffusion`, ~`mdwater.viz.plots.plot_msd_decomposition`, ~`results.aggregate_msd_decomposition.aggregate`, ~`results.decompose_ion_msd.run`
+  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`
 - **`IonMSDAccumulator.s_cross`** (refactor/mdwater/observables/ion_msd.py:88)
   - calls: —
   - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, tests/test_ion_msd.py (1)
@@ -394,10 +411,10 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, `mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, `mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, `mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`
 - **`IonMSDAccumulator.msd_tot`** (refactor/mdwater/observables/ion_msd.py:98)
   - calls: `mdwater.observables.ion_msd.IonMSDAccumulator._norm`
-  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.viz.plots.plot_msd_decomposition`, ~`results.aggregate_msd_decomposition.aggregate`, ~`results.decompose_ion_msd.run`, tests/test_ion_msd.py (4)
+  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.viz.plots.plot_msd_decomposition`, ~`results.aggregate_msd_decomposition.aggregate`, ~`results.decompose_ion_msd.run`, tests/test_ion_msd.py (4), tests/test_ion_rotation.py (1)
 - **`IonMSDAccumulator.msd_hop`** (refactor/mdwater/observables/ion_msd.py:102)
   - calls: `mdwater.observables.ion_msd.IonMSDAccumulator._norm`
-  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.viz.plots.plot_msd_decomposition`, ~`results.aggregate_msd_decomposition.aggregate`, ~`results.decompose_ion_msd.run`, tests/test_ion_msd.py (3)
+  - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.viz.plots.plot_msd_decomposition`, ~`results.aggregate_msd_decomposition.aggregate`, ~`results.decompose_ion_msd.run`, tests/test_ion_msd.py (3), tests/test_ion_rotation.py (1)
 - **`IonMSDAccumulator.msd_veh`** (refactor/mdwater/observables/ion_msd.py:106)
   - calls: `mdwater.observables.ion_msd.IonMSDAccumulator._norm`
   - called by: `mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.viz.plots.plot_msd_decomposition`, ~`results.aggregate_msd_decomposition.aggregate`, ~`results.decompose_ion_msd.run`, tests/test_ion_msd.py (3)
@@ -409,7 +426,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: —
 - **`IonMSDAccumulator.fit_diffusion`** (refactor/mdwater/observables/ion_msd.py:140)
   - calls: `mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`, `mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, `mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, `mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`
-  - called by: ~`mdwater.observables.ion_msd.jackknife_diffusion`, tests/test_ion_msd.py (2)
+  - called by: ~`mdwater.observables.ion_msd.jackknife_diffusion`, tests/test_ion_msd.py (2), tests/test_ion_rotation.py (2)
 - **`IonMSDAccumulator.save`** (refactor/mdwater/observables/ion_msd.py:186)
   - calls: —
   - called by: —
@@ -418,7 +435,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: tests/test_ion_msd.py (1)
 - **`_contiguous_runs`** (refactor/mdwater/observables/ion_msd.py:204)
   - calls: —
-  - called by: `mdwater.observables.ion_msd.ion_msd_decomposition`
+  - called by: `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_rotation.ion_rotational_msd`
 - **`_cumulative_split`** (refactor/mdwater/observables/ion_msd.py:219)
   - calls: `mdwater.observables.hbond_network.hop_step_labels`, `mdwater.pbc.minimum_image`
   - called by: `mdwater.observables.ion_msd.ion_msd_decomposition`, tests/test_hbond_network.py (1), tests/test_ion_msd.py (3)
@@ -429,10 +446,10 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - calls: `mdwater.observables.ion_msd.ion_msd_decomposition`
   - called by: `results.decompose_ion_msd.run`, tests/test_stats.py (4)
 - **`jackknife_diffusion`** (refactor/mdwater/observables/ion_msd.py:339)
-  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`
+  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.fit_diffusion`
   - called by: `results.aggregate_msd_decomposition.aggregate`, `results.decompose_ion_msd.run`, `results.scan_min_residence.scan`, tests/test_stats.py (3)
 - **`block_msd_sem`** (refactor/mdwater/observables/ion_msd.py:394)
-  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`
+  - calls: —
   - called by: `results.aggregate_msd_decomposition.aggregate`, `results.decompose_ion_msd.run`
 - **`save_decomposition`** (refactor/mdwater/observables/ion_msd.py:418)
   - calls: —
@@ -441,11 +458,74 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - calls: `mdwater.observables.ion_msd.IonMSDAccumulator`
   - called by: `results.aggregate_msd_decomposition.aggregate`, tests/test_stats.py (1)
 
+### `mdwater.observables.ion_rotation`
+
+- **`ion_axis`** (refactor/mdwater/observables/ion_rotation.py:135)
+  - calls: `mdwater.pbc.minimum_image`
+  - called by: `results.ion_rotation.analyse_run`, `results.ion_rotation.committed_axis`, tests/test_ion_rotation.py (2), tests/test_ion_rotation_driver.py (1)
+- **`RotationSplit`** (refactor/mdwater/observables/ion_rotation.py:158)
+  - calls: —
+  - called by: `mdwater.observables.ion_rotation.rotation_split`
+- **`rotation_split`** (refactor/mdwater/observables/ion_rotation.py:167)
+  - calls: `mdwater.geometry.com.delta_phi`, `mdwater.observables.hbond_network.hop_step_labels`, `mdwater.observables.ion_rotation.RotationSplit`
+  - called by: `mdwater.observables.ion_rotation.ion_rotational_msd`, tests/test_ion_rotation.py (3)
+- **`ion_rotational_msd`** (refactor/mdwater/observables/ion_rotation.py:186)
+  - calls: `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.ion_msd.IonMSDAccumulator`, `mdwater.observables.ion_msd._contiguous_runs`, `mdwater.observables.ion_rotation.rotation_split`, `mdwater.observables.msd.msd_sum_fft`
+  - called by: `mdwater.observables.ion_rotation.block_rotational_msd`, tests/test_ion_rotation.py (5)
+- **`block_rotational_msd`** (refactor/mdwater/observables/ion_rotation.py:218)
+  - calls: `mdwater.observables.ion_rotation.ion_rotational_msd`
+  - called by: —
+- **`_acf_sum`** (refactor/mdwater/observables/ion_rotation.py:239)
+  - calls: —
+  - called by: `mdwater.observables.ion_rotation.orientation_tcf`
+- **`TCFAccumulator`** (refactor/mdwater/observables/ion_rotation.py:251)
+  - calls: —
+  - called by: `mdwater.observables.ion_rotation.TCFAccumulator.__add__`, `mdwater.observables.ion_rotation.orientation_tcf`
+- **`TCFAccumulator.lag_times`** (refactor/mdwater/observables/ion_rotation.py:259)
+  - calls: —
+  - called by: —
+- **`TCFAccumulator._c`** (refactor/mdwater/observables/ion_rotation.py:262)
+  - calls: —
+  - called by: `mdwater.observables.ion_rotation.TCFAccumulator.c1`, `mdwater.observables.ion_rotation.TCFAccumulator.c2`
+- **`TCFAccumulator.c1`** (refactor/mdwater/observables/ion_rotation.py:269)
+  - calls: `mdwater.observables.ion_rotation.TCFAccumulator._c`
+  - called by: ~`results.ion_rotation.curves`, ~`results.ion_rotation.summarise`, tests/test_ion_rotation.py (4)
+- **`TCFAccumulator.c2`** (refactor/mdwater/observables/ion_rotation.py:273)
+  - calls: `mdwater.observables.ion_rotation.TCFAccumulator._c`
+  - called by: ~`results.ion_rotation.curves`, ~`results.ion_rotation.summarise`, tests/test_ion_rotation.py (4)
+- **`TCFAccumulator.__add__`** (refactor/mdwater/observables/ion_rotation.py:276)
+  - calls: `mdwater.observables.ion_rotation.TCFAccumulator`
+  - called by: —
+- **`orientation_tcf`** (refactor/mdwater/observables/ion_rotation.py:287)
+  - calls: `mdwater.observables.ion_rotation.TCFAccumulator`, `mdwater.observables.ion_rotation._acf_sum`
+  - called by: `results.ion_rotation.run_pieces`, tests/test_ion_rotation.py (4), tests/test_ion_rotation_driver.py (1)
+- **`tcf_time`** (refactor/mdwater/observables/ion_rotation.py:323)
+  - calls: —
+  - called by: `results.ion_rotation.summarise`, tests/test_ion_rotation.py (4)
+- **`jump_angles`** (refactor/mdwater/observables/ion_rotation.py:342)
+  - calls: —
+  - called by: `results.ion_rotation.run_pieces`, tests/test_ion_rotation.py (1)
+- **`_legendre`** (refactor/mdwater/observables/ion_rotation.py:355)
+  - calls: —
+  - called by: `mdwater.observables.ion_rotation.jump_frame_tau`
+- **`jump_frame_tau`** (refactor/mdwater/observables/ion_rotation.py:359)
+  - calls: `mdwater.observables.ion_rotation._legendre`
+  - called by: `results.ion_rotation.summarise`, tests/test_ion_rotation.py (2)
+- **`d_r_from_times`** (refactor/mdwater/observables/ion_rotation.py:372)
+  - calls: —
+  - called by: `results.ion_rotation.summarise`, tests/test_ion_rotation.py (3)
+- **`back_hops`** (refactor/mdwater/observables/ion_rotation.py:386)
+  - calls: —
+  - called by: `mdwater.observables.ion_rotation.back_hop_fraction`, `results.ion_solvation.collect_events`
+- **`back_hop_fraction`** (refactor/mdwater/observables/ion_rotation.py:405)
+  - calls: `mdwater.observables.ion_rotation.back_hops`
+  - called by: `results.ion_rotation.run_pieces`, tests/test_ion_rotation.py (1)
+
 ### `mdwater.observables.msd`
 
 - **`MSDResult`** (refactor/mdwater/observables/msd.py:42)
   - calls: —
-  - called by: `mdwater.observables.msd.compute_msd`, `results.replot_run.replot`, tests/test_plotting.py (1), tests/test_viz_plots.py (2)
+  - called by: `mdwater.observables.msd.compute_msd`, `results.replot_run.replot`, tests/test_msd.py (1), tests/test_plotting.py (1), tests/test_viz_plots.py (2)
 - **`_autocorr_fft`** (refactor/mdwater/observables/msd.py:65)
   - calls: —
   - called by: `mdwater.observables.msd._msd_sums`
@@ -454,13 +534,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.msd_sum_fft`, `mdwater.observables.rotational.rotational_msd`
 - **`msd_sum_fft`** (refactor/mdwater/observables/msd.py:121)
   - calls: `mdwater.observables.msd._msd_sums`
-  - called by: `mdwater.observables.ion_msd.ion_msd_decomposition`, tests/test_ion_msd.py (2)
+  - called by: `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_rotation.ion_rotational_msd`, tests/test_ion_msd.py (2)
 - **`compute_msd`** (refactor/mdwater/observables/msd.py:139)
   - calls: `mdwater.config.MSDConfig`, `mdwater.observables.msd.MSDResult`, `mdwater.observables.msd._msd_sums`, `mdwater.pbc.unwrap_trajectory`
   - called by: `mdwater.trajectory.Trajectory.msd_oxygen`, `results.run_full_analysis._oxygen_D_error`, `results.run_full_analysis.analyze`, tests/test_msd.py (8)
 - **`translational_diffusion`** (refactor/mdwater/observables/msd.py:199)
   - calls: `mdwater.config.MSDConfig`, `mdwater.errors.ConfigError`
-  - called by: `mdwater.trajectory.Trajectory.translational_diffusion`, `results.run_full_analysis._oxygen_D_error`, `results.run_full_analysis.analyze`, tests/test_msd.py (2)
+  - called by: `mdwater.trajectory.Trajectory.translational_diffusion`, `results.run_full_analysis._oxygen_D_error`, `results.run_full_analysis.analyze`, tests/test_msd.py (3)
 
 ### `mdwater.observables.proton_transfer`
 
@@ -587,34 +667,34 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `mdwater.observables.solvation`
 
-- **`hydrogen_bonds_of`** (refactor/mdwater/observables/solvation.py:67)
-  - calls: `mdwater.config.HBondConfig`, `mdwater.observables.hbond.HBond`, `mdwater.pbc.minimum_image`
+- **`hydrogen_bonds_of`** (refactor/mdwater/observables/solvation.py:68)
+  - calls: `mdwater.config.HBondConfig`, ~`mdwater.config.HBondConfig.accepts_angles`, `mdwater.observables.hbond.HBond`, `mdwater.pbc.minimum_image`
   - called by: `results.ion_solvation.analyse_run`, tests/test_solvation.py (3)
-- **`ShellCounts`** (refactor/mdwater/observables/solvation.py:127)
+- **`ShellCounts`** (refactor/mdwater/observables/solvation.py:131)
   - calls: —
   - called by: `mdwater.observables.solvation.shell_counts`
-- **`shell_counts`** (refactor/mdwater/observables/solvation.py:135)
+- **`shell_counts`** (refactor/mdwater/observables/solvation.py:139)
   - calls: `mdwater.observables.solvation.ShellCounts`
   - called by: `mdwater.observables.solvation.transfer_shells`, `results.ion_solvation.analyse_run`, tests/test_solvation.py (3)
-- **`SharedProton`** (refactor/mdwater/observables/solvation.py:166)
+- **`SharedProton`** (refactor/mdwater/observables/solvation.py:170)
   - calls: —
   - called by: `mdwater.observables.solvation.most_shared_proton`
-- **`most_shared_proton`** (refactor/mdwater/observables/solvation.py:174)
+- **`most_shared_proton`** (refactor/mdwater/observables/solvation.py:178)
   - calls: `mdwater.observables.solvation.SharedProton`, `mdwater.pbc.minimum_image`
   - called by: `results.ion_solvation.analyse_run`, tests/test_solvation.py (5)
-- **`TransferShells`** (refactor/mdwater/observables/solvation.py:219)
+- **`TransferShells`** (refactor/mdwater/observables/solvation.py:223)
   - calls: —
   - called by: `mdwater.observables.solvation.transfer_shells`
-- **`transfer_shells`** (refactor/mdwater/observables/solvation.py:231)
+- **`transfer_shells`** (refactor/mdwater/observables/solvation.py:235)
   - calls: `mdwater.observables.solvation.TransferShells`, `mdwater.observables.solvation.shell_counts`
   - called by: `results.ion_solvation._ion_shell_background`, `results.ion_solvation.analyse_run`, tests/test_solvation.py (3)
-- **`presolvated`** (refactor/mdwater/observables/solvation.py:238)
+- **`presolvated`** (refactor/mdwater/observables/solvation.py:242)
   - calls: —
   - called by: tests/test_solvation.py (3)
-- **`EventAligned`** (refactor/mdwater/observables/solvation.py:257)
+- **`EventAligned`** (refactor/mdwater/observables/solvation.py:261)
   - calls: —
   - called by: `mdwater.observables.solvation.event_aligned`
-- **`event_aligned`** (refactor/mdwater/observables/solvation.py:266)
+- **`event_aligned`** (refactor/mdwater/observables/solvation.py:270)
   - calls: `mdwater.observables.solvation.EventAligned`
   - called by: tests/test_solvation.py (1)
 
@@ -622,7 +702,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`minimum_image`** (refactor/mdwater/pbc.py:25)
   - calls: —
-  - called by: `mdwater.geometry.com.polarization_vector`, `mdwater.geometry.distances.cross_pairwise_distances`, `mdwater.geometry.distances.minimum_image_distance`, `mdwater.geometry.distances.self_pairwise_distances`, `mdwater.ions.displacement._place_hydronium_h`, `mdwater.ions.displacement.displace_hydrogen_to_neighbour`, `mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.hbond_network.wire_bond_distances`, `mdwater.observables.ion_distance.ion_pair_distance`, `mdwater.observables.ion_msd._cumulative_split`, `mdwater.observables.proton_transfer.link_delta`, `mdwater.observables.rdf._cross_histogram`, `mdwater.observables.rdf._self_histogram`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.recombination_approach.closure_split`, `mdwater.observables.recombination_approach.hop_events`, `mdwater.observables.solvation.hydrogen_bonds_of`, `mdwater.observables.solvation.most_shared_proton`, `mdwater.pbc.all_pairs_distance`, `mdwater.pbc.pairwise_distance`, `mdwater.viz.render_geometry.overlay_lines`, `mdwater.viz.scene._seed_frame`, `mdwater.water_box.generator._place_hydrogens`, `mdwater.water_box.generator.intermolecular_contacts`, `results.analyze_wire_compression.per_link_series`, `results.capture_radius.load_run`, `results.final_transfer_order.analyse_run`, `results.generate_ion_inputs_n608.generate_one`, `results.ion_solvation.analyse_run`, `results.proton_position.per_frame_links`, `results.recombination_direction.build`, tests/test_displacement.py (3), tests/test_ion_tracker.py (1), tests/test_pbc.py (3), tests/test_rdf.py (1), tests/test_viz_scene.py (2), tests/test_water_box.py (1)
+  - called by: `mdwater.geometry.com.polarization_vector`, `mdwater.geometry.distances.cross_pairwise_distances`, `mdwater.geometry.distances.minimum_image_distance`, `mdwater.geometry.distances.self_pairwise_distances`, `mdwater.ions.displacement._place_hydronium_h`, `mdwater.ions.displacement.displace_hydrogen_to_neighbour`, `mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.hbond_network.wire_bond_distances`, `mdwater.observables.ion_distance.ion_pair_distance`, `mdwater.observables.ion_msd._cumulative_split`, `mdwater.observables.ion_rotation.ion_axis`, `mdwater.observables.proton_transfer.link_delta`, `mdwater.observables.rdf._cross_histogram`, `mdwater.observables.rdf._self_histogram`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.recombination_approach.closure_split`, `mdwater.observables.recombination_approach.hop_events`, `mdwater.observables.solvation.hydrogen_bonds_of`, `mdwater.observables.solvation.most_shared_proton`, `mdwater.pbc.all_pairs_distance`, `mdwater.pbc.pairwise_distance`, `mdwater.viz.render_geometry.overlay_lines`, `mdwater.viz.scene._seed_frame`, `mdwater.water_box.generator._place_hydrogens`, `mdwater.water_box.generator.intermolecular_contacts`, `results.analyze_wire_compression.per_link_series`, `results.capture_radius.load_run`, `results.final_transfer_order.analyse_run`, `results.generate_ion_inputs_n608.generate_one`, `results.ion_solvation.analyse_run`, `results.proton_position.per_frame_links`, `results.recombination_direction.build`, tests/test_displacement.py (3), tests/test_ion_tracker.py (1), tests/test_pbc.py (3), tests/test_rdf.py (1), tests/test_viz_scene.py (2), tests/test_water_box.py (2)
 - **`pairwise_distance`** (refactor/mdwater/pbc.py:50)
   - calls: `mdwater.pbc.minimum_image`
   - called by: —
@@ -688,7 +768,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: tests/test_integration.py (1)
 - **`Trajectory.from_hdf5`** (refactor/mdwater/trajectory.py:95)
   - calls: `mdwater.io.hdf5_backend.load_hdf5_trajectory`
-  - called by: `mdwater.trajectory.Trajectory.from_lammpstrj_streamed`, `results.analyze_wire_compression.per_link_series`, `results.build_scene._load`, `results.final_transfer_order.analyse_run`, `results.ion_solvation.analyse_run`, `results.proton_position.per_frame_links`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, `results.transient_transfer_order.analyse_episode`, tests/test_hdf5_partial_load.py (2)
+  - called by: `mdwater.trajectory.Trajectory.from_lammpstrj_streamed`, `results.analyze_wire_compression.per_link_series`, `results.build_scene._load`, `results.final_transfer_order.analyse_run`, `results.ion_rotation.analyse_run`, `results.ion_solvation.analyse_run`, `results.proton_position.per_frame_links`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.scan`, `results.transient_transfer_order.analyse_episode`, tests/test_hdf5_partial_load.py (2)
 - **`Trajectory.from_lammpstrj_streamed`** (refactor/mdwater/trajectory.py:155)
   - calls: `mdwater.io.lammpstrj_stream.stream_lammpstrj_to_hdf5`, `mdwater.trajectory.Trajectory.from_hdf5`
   - called by: tests/test_hdf5_partial_load.py (3)
@@ -709,16 +789,16 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: —
 - **`Trajectory.box_size`** (refactor/mdwater/trajectory.py:205)
   - calls: —
-  - called by: `mdwater.trajectory.Trajectory.hydrogen_bonds`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.ion_distance`, `mdwater.trajectory.Trajectory.ion_trajectory`, `mdwater.trajectory.Trajectory.msd_oxygen`, `mdwater.trajectory.Trajectory.rdf`, ~`results.analyze_wire_compression.per_link_series`, ~`results.build_scene._load`, ~`results.final_transfer_order._reference`, ~`results.final_transfer_order.analyse_run`, ~`results.ion_solvation.analyse_run`, ~`results.proton_position.per_frame_links`, ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`, ~`results.transient_transfer_order.analyse_episode`, tests/test_integration.py (1)
+  - called by: `mdwater.trajectory.Trajectory.hydrogen_bonds`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.ion_distance`, `mdwater.trajectory.Trajectory.ion_trajectory`, `mdwater.trajectory.Trajectory.msd_oxygen`, `mdwater.trajectory.Trajectory.rdf`, ~`results.analyze_wire_compression.per_link_series`, ~`results.build_scene._load`, ~`results.final_transfer_order._reference`, ~`results.final_transfer_order.analyse_run`, ~`results.ion_rotation.analyse_run`, ~`results.ion_solvation.analyse_run`, ~`results.proton_position.per_frame_links`, ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`, ~`results.transient_transfer_order.analyse_episode`, tests/test_integration.py (1)
 - **`Trajectory.species`** (refactor/mdwater/trajectory.py:210)
   - calls: `mdwater.species.split_species`
   - called by: `mdwater.trajectory.Trajectory.hydrogen_positions`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.oxygen_positions`
 - **`Trajectory.hydrogen_positions`** (refactor/mdwater/trajectory.py:216)
   - calls: `mdwater.trajectory.Trajectory.species`
-  - called by: `mdwater.trajectory.Trajectory.hydrogen_bonds`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.ion_trajectory`, `mdwater.trajectory.Trajectory.rdf`, ~`results.analyze_wire_compression.per_link_series`, ~`results.build_scene._load`, ~`results.final_transfer_order._reference`, ~`results.final_transfer_order.analyse_run`, ~`results.ion_solvation.analyse_run`, ~`results.proton_position.per_frame_links`, ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`, ~`results.transient_transfer_order.analyse_episode`
+  - called by: `mdwater.trajectory.Trajectory.hydrogen_bonds`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.ion_trajectory`, `mdwater.trajectory.Trajectory.rdf`, ~`results.analyze_wire_compression.per_link_series`, ~`results.build_scene._load`, ~`results.final_transfer_order._reference`, ~`results.final_transfer_order.analyse_run`, ~`results.ion_rotation.analyse_run`, ~`results.ion_solvation.analyse_run`, ~`results.proton_position.per_frame_links`, ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`, ~`results.transient_transfer_order.analyse_episode`
 - **`Trajectory.oxygen_positions`** (refactor/mdwater/trajectory.py:220)
   - calls: `mdwater.trajectory.Trajectory.species`
-  - called by: `mdwater.trajectory.Trajectory.hydrogen_bonds`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.ion_distance`, `mdwater.trajectory.Trajectory.ion_trajectory`, `mdwater.trajectory.Trajectory.msd_oxygen`, `mdwater.trajectory.Trajectory.rdf`, ~`results.analyze_wire_compression.per_link_series`, ~`results.build_scene._load`, ~`results.final_transfer_order._reference`, ~`results.final_transfer_order.analyse_run`, ~`results.ion_solvation.analyse_run`, ~`results.proton_position.per_frame_links`, ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`, ~`results.transient_transfer_order.analyse_episode`
+  - called by: `mdwater.trajectory.Trajectory.hydrogen_bonds`, `mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.ion_distance`, `mdwater.trajectory.Trajectory.ion_trajectory`, `mdwater.trajectory.Trajectory.msd_oxygen`, `mdwater.trajectory.Trajectory.rdf`, ~`results.analyze_wire_compression.per_link_series`, ~`results.build_scene._load`, ~`results.final_transfer_order._reference`, ~`results.final_transfer_order.analyse_run`, ~`results.ion_rotation.analyse_run`, ~`results.ion_solvation.analyse_run`, ~`results.proton_position.per_frame_links`, ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`, ~`results.transient_transfer_order.analyse_episode`
 - **`Trajectory.hydrogen_to_oxygen`** (refactor/mdwater/trajectory.py:224)
   - calls: `mdwater.ions.tracker.assign_hydrogen_to_oxygen`, `mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.hydrogen_positions`, `mdwater.trajectory.Trajectory.n_snapshots`, `mdwater.trajectory.Trajectory.oxygen_positions`, `mdwater.trajectory.Trajectory.species`
   - called by: `mdwater.trajectory.Trajectory.hydrogen_bonds`, ~`results.analyze_wire_compression.per_link_series`, ~`results.build_scene._load`, ~`results.final_transfer_order.analyse_run`, ~`results.proton_position.per_frame_links`, ~`results.run_full_analysis.analyze`, ~`results.scan_hbond_cutoff.scan`
@@ -766,34 +846,34 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`make_plotter`** (refactor/mdwater/viz/backends/pyvista.py:66)
   - calls: `mdwater.viz.backends.pyvista._pv`
   - called by: `mdwater.viz.backends.pyvista._snapshot_image`, `mdwater.viz.backends.pyvista.pick_camera`, `mdwater.viz.backends.pyvista.render_clip`
-- **`_spheres`** (refactor/mdwater/viz/backends/pyvista.py:83)
+- **`_spheres`** (refactor/mdwater/viz/backends/pyvista.py:85)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.draw_frame`
-- **`_tubes`** (refactor/mdwater/viz/backends/pyvista.py:89)
+- **`_tubes`** (refactor/mdwater/viz/backends/pyvista.py:91)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.draw_frame`
-- **`_polygon_2d`** (refactor/mdwater/viz/backends/pyvista.py:106)
+- **`_polygon_2d`** (refactor/mdwater/viz/backends/pyvista.py:108)
   - calls: `mdwater.viz.backends.pyvista._pv`
   - called by: `mdwater.viz.backends.pyvista._add_legend`
-- **`_add_legend`** (refactor/mdwater/viz/backends/pyvista.py:129)
+- **`_add_legend`** (refactor/mdwater/viz/backends/pyvista.py:131)
   - calls: `mdwater.viz.backends.pyvista._polygon_2d`, `mdwater.viz.backends.pyvista._text`
   - called by: `mdwater.viz.backends.pyvista.draw_frame`
-- **`draw_frame`** (refactor/mdwater/viz/backends/pyvista.py:153)
-  - calls: `mdwater.viz.backends.pyvista._add_legend`, `mdwater.viz.backends.pyvista._pv`, `mdwater.viz.backends.pyvista._shell_opacity`, `mdwater.viz.backends.pyvista._spheres`, `mdwater.viz.backends.pyvista._text`, `mdwater.viz.backends.pyvista._text_support`, `mdwater.viz.backends.pyvista._tubes`, `mdwater.viz.render_geometry.hbond_draw_opacity`, `mdwater.viz.render_geometry.legend_entries`, `mdwater.viz.render_geometry.mesh_resolution`, `mdwater.viz.render_geometry.oh_sticks`, `mdwater.viz.render_geometry.overlay_font_px`, `mdwater.viz.render_geometry.overlay_lines`, `mdwater.viz.render_geometry.parallel_scale`, `mdwater.viz.render_geometry.transfer_protons`, `mdwater.viz.render_geometry.wire_hbond_mask`, ~`mdwater.viz.scene.Scene.hbond_geom_at`, ~`mdwater.viz.scene.Scene.hbonds_at`
+- **`draw_frame`** (refactor/mdwater/viz/backends/pyvista.py:155)
+  - calls: `mdwater.viz.backends.pyvista._add_legend`, `mdwater.viz.backends.pyvista._pv`, `mdwater.viz.backends.pyvista._shell_opacity`, `mdwater.viz.backends.pyvista._spheres`, `mdwater.viz.backends.pyvista._text`, `mdwater.viz.backends.pyvista._text_support`, `mdwater.viz.backends.pyvista._tubes`, `mdwater.viz.render_geometry.hbond_draw_opacity`, `mdwater.viz.render_geometry.legend_entries`, `mdwater.viz.render_geometry.mesh_resolution`, `mdwater.viz.render_geometry.oh_sticks`, `mdwater.viz.render_geometry.overlay_font_px`, `mdwater.viz.render_geometry.overlay_lines`, `mdwater.viz.render_geometry.parallel_scale`, `mdwater.viz.render_geometry.surface_segments`, `mdwater.viz.render_geometry.transfer_protons`, `mdwater.viz.render_geometry.wire_hbond_mask`, ~`mdwater.viz.scene.Scene.hbond_geom_at`, ~`mdwater.viz.scene.Scene.hbonds_at`
   - called by: `mdwater.viz.backends.pyvista._snapshot_image`, `mdwater.viz.backends.pyvista.pick_camera`, `mdwater.viz.backends.pyvista.render_clip`
-- **`view_for`** (refactor/mdwater/viz/backends/pyvista.py:240)
+- **`view_for`** (refactor/mdwater/viz/backends/pyvista.py:252)
   - calls: `mdwater.viz.render_geometry.camera_centres`, `mdwater.viz.render_geometry.default_view`
   - called by: `mdwater.viz.backends.pyvista.pick_camera`, `mdwater.viz.backends.pyvista.render_clip`, `mdwater.viz.backends.pyvista.render_snapshot`
-- **`_snapshot_image`** (refactor/mdwater/viz/backends/pyvista.py:250)
+- **`_snapshot_image`** (refactor/mdwater/viz/backends/pyvista.py:262)
   - calls: `mdwater.viz.backends.pyvista.draw_frame`, `mdwater.viz.backends.pyvista.make_plotter`
   - called by: `mdwater.viz.backends.pyvista.render_snapshot`
-- **`render_snapshot`** (refactor/mdwater/viz/backends/pyvista.py:263)
+- **`render_snapshot`** (refactor/mdwater/viz/backends/pyvista.py:275)
   - calls: `mdwater.viz.backends.pyvista._pv`, `mdwater.viz.backends.pyvista._snapshot_image`, `mdwater.viz.backends.pyvista.view_for`, `mdwater.viz.render_geometry.crop_box`
   - called by: `results.render_scene.main`, tests/test_viz_render.py (1)
-- **`render_clip`** (refactor/mdwater/viz/backends/pyvista.py:303)
+- **`render_clip`** (refactor/mdwater/viz/backends/pyvista.py:315)
   - calls: `mdwater.viz.backends.pyvista.draw_frame`, `mdwater.viz.backends.pyvista.make_plotter`, `mdwater.viz.backends.pyvista.view_for`, `mdwater.viz.render_geometry.pending_frames`, `mdwater.viz.render_geometry.video_frames`
   - called by: `results.render_scene.main`, tests/test_viz_render.py (1)
-- **`pick_camera`** (refactor/mdwater/viz/backends/pyvista.py:334)
+- **`pick_camera`** (refactor/mdwater/viz/backends/pyvista.py:346)
   - calls: `mdwater.viz.backends.pyvista.draw_frame`, `mdwater.viz.backends.pyvista.make_plotter`, `mdwater.viz.backends.pyvista.view_for`
   - called by: `results.render_scene.main`
 
@@ -813,7 +893,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.viz.plots.plot_hbond_count_timeseries`, `mdwater.viz.plots.plot_hbond_ratio`, `mdwater.viz.plots.plot_ion_cluster_size`, `mdwater.viz.plots.plot_ion_counts`, `mdwater.viz.plots.plot_ion_distance`, `mdwater.viz.plots.plot_ion_pair_distance`, `mdwater.viz.plots.plot_ion_speed`, `mdwater.viz.plots.plot_msd`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.plots.plot_orientation_correlation`, `mdwater.viz.plots.plot_rdf`, `mdwater.viz.plots.plot_rotational_msd`, `mdwater.viz.plots.plot_wire_length_histogram`, `mdwater.viz.plots.plot_wire_length_timeseries`, `mdwater.viz.plots.plot_wire_oo_distance`
 - **`_panels`** (refactor/mdwater/viz/plots.py:116)
   - calls: —
-  - called by: `mdwater.viz.plots.plot_approach_spacetime`, `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_capture_committor`, `mdwater.viz.plots.plot_compression_ensemble`, `mdwater.viz.plots.plot_cutoff_scan`, `mdwater.viz.plots.plot_ensemble_msd`, `mdwater.viz.plots.plot_ensemble_rdf`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.plots.plot_hop_activity_vs_distance`, `mdwater.viz.plots.plot_link_resolved_by_length`, `mdwater.viz.plots.plot_link_resolved_pooled`, `mdwater.viz.plots.plot_min_residence_scan`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_proton_position`, `mdwater.viz.plots.plot_rdf_grid`, `mdwater.viz.plots.plot_recombination_survival`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.plots.plot_wire_compression_run`
+  - called by: `mdwater.viz.plots.plot_approach_spacetime`, `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_capture_committor`, `mdwater.viz.plots.plot_compression_ensemble`, `mdwater.viz.plots.plot_cutoff_scan`, `mdwater.viz.plots.plot_ensemble_msd`, `mdwater.viz.plots.plot_ensemble_rdf`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.plots.plot_hop_activity_vs_distance`, `mdwater.viz.plots.plot_ion_orientation_tcf`, `mdwater.viz.plots.plot_link_resolved_by_length`, `mdwater.viz.plots.plot_link_resolved_pooled`, `mdwater.viz.plots.plot_min_residence_scan`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_proton_position`, `mdwater.viz.plots.plot_rdf_grid`, `mdwater.viz.plots.plot_recombination_survival`, `mdwater.viz.plots.plot_rotation_jump_scan`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.plots.plot_wire_compression_run`
 - **`_legend`** (refactor/mdwater/viz/plots.py:122)
   - calls: —
   - called by: `mdwater.viz.plots._finish`, `mdwater.viz.plots._finish_panels`
@@ -825,7 +905,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.viz.plots.plot_hbond_count_timeseries`, `mdwater.viz.plots.plot_hbond_ratio`, `mdwater.viz.plots.plot_ion_cluster_size`, `mdwater.viz.plots.plot_ion_counts`, `mdwater.viz.plots.plot_ion_distance`, `mdwater.viz.plots.plot_ion_pair_distance`, `mdwater.viz.plots.plot_ion_speed`, `mdwater.viz.plots.plot_msd`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.plots.plot_orientation_correlation`, `mdwater.viz.plots.plot_rdf`, `mdwater.viz.plots.plot_rotational_msd`, `mdwater.viz.plots.plot_wire_length_histogram`, `mdwater.viz.plots.plot_wire_length_timeseries`, `mdwater.viz.plots.plot_wire_oo_distance`
 - **`_finish_panels`** (refactor/mdwater/viz/plots.py:174)
   - calls: `mdwater.viz.plots._apply_axis`, `mdwater.viz.plots._check_opts`, `mdwater.viz.plots._legend`
-  - called by: `mdwater.viz.plots.plot_approach_spacetime`, `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_capture_committor`, `mdwater.viz.plots.plot_compression_ensemble`, `mdwater.viz.plots.plot_cutoff_scan`, `mdwater.viz.plots.plot_ensemble_msd`, `mdwater.viz.plots.plot_ensemble_rdf`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.plots.plot_hop_activity_vs_distance`, `mdwater.viz.plots.plot_link_resolved_by_length`, `mdwater.viz.plots.plot_link_resolved_pooled`, `mdwater.viz.plots.plot_min_residence_scan`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_proton_position`, `mdwater.viz.plots.plot_rdf_grid`, `mdwater.viz.plots.plot_recombination_survival`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.plots.plot_wire_compression_run`
+  - called by: `mdwater.viz.plots.plot_approach_spacetime`, `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_capture_committor`, `mdwater.viz.plots.plot_compression_ensemble`, `mdwater.viz.plots.plot_cutoff_scan`, `mdwater.viz.plots.plot_ensemble_msd`, `mdwater.viz.plots.plot_ensemble_rdf`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.plots.plot_hop_activity_vs_distance`, `mdwater.viz.plots.plot_ion_orientation_tcf`, `mdwater.viz.plots.plot_link_resolved_by_length`, `mdwater.viz.plots.plot_link_resolved_pooled`, `mdwater.viz.plots.plot_min_residence_scan`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_proton_position`, `mdwater.viz.plots.plot_rdf_grid`, `mdwater.viz.plots.plot_recombination_survival`, `mdwater.viz.plots.plot_rotation_jump_scan`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.plots.plot_wire_compression_run`
 - **`_panel_title`** (refactor/mdwater/viz/plots.py:200)
   - calls: —
   - called by: `mdwater.viz.plots.plot_proton_jump_summary`
@@ -899,7 +979,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - calls: ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_rate_per_frame`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_vector_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.mean_jump_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.net_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.vehicular_vector_distance`, `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panel_title`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._textbox`, `mdwater.viz.style.style_context`
   - called by: `results.replot_run.replot`, `results.run_full_analysis.analyze`, tests/test_viz_plots.py (1)
 - **`plot_msd_decomposition`** (refactor/mdwater/viz/plots.py:657)
-  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.viz.plots._axes`, `mdwater.viz.plots._finish`, `mdwater.viz.style.pm`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
+  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.viz.plots._axes`, `mdwater.viz.plots._finish`, `mdwater.viz.style.pm`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
   - called by: `results.aggregate_msd_decomposition.aggregate`, `results.decompose_ion_msd.run`, tests/test_viz_plots.py (1)
 - **`plot_min_residence_scan`** (refactor/mdwater/viz/plots.py:732)
   - calls: `mdwater.viz.plots._figure_legend`, `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._textbox`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
@@ -916,127 +996,139 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`plot_link_resolved_pooled`** (refactor/mdwater/viz/plots.py:874)
   - calls: `mdwater.viz.plots._band`, `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._textbox`, `mdwater.viz.style.style_context`
   - called by: `results.link_resolved_compression._figure_pooled`, tests/test_viz_plots.py (1)
-- **`plot_link_resolved_by_length`** (refactor/mdwater/viz/plots.py:917)
+- **`plot_link_resolved_by_length`** (refactor/mdwater/viz/plots.py:918)
   - calls: `mdwater.viz.plots._band`, `mdwater.viz.plots._figure_legend`, `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._textbox`, `mdwater.viz.style.style_context`
   - called by: `results.link_resolved_compression._figure`, tests/test_viz_plots.py (1)
-- **`plot_compression_ensemble`** (refactor/mdwater/viz/plots.py:953)
+- **`plot_compression_ensemble`** (refactor/mdwater/viz/plots.py:954)
   - calls: `mdwater.viz.plots._band`, `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
-  - called by: `results.ensemble_compression._figure`, tests/test_viz_plots.py (1)
-- **`_link_style`** (refactor/mdwater/viz/plots.py:1004)
+  - called by: `results.ensemble_compression._figure`, tests/test_viz_plots.py (2)
+- **`_link_style`** (refactor/mdwater/viz/plots.py:1009)
   - calls: —
   - called by: `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.plots.plot_wire_compression_run`
-- **`plot_wire_compression_run`** (refactor/mdwater/viz/plots.py:1010)
+- **`plot_wire_compression_run`** (refactor/mdwater/viz/plots.py:1015)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._link_style`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
   - called by: `results.analyze_wire_compression._figure`, tests/test_viz_plots.py (1)
-- **`plot_proton_position`** (refactor/mdwater/viz/plots.py:1065)
+- **`plot_proton_position`** (refactor/mdwater/viz/plots.py:1070)
   - calls: `mdwater.viz.plots._band`, `mdwater.viz.plots._figure_legend`, `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
   - called by: `results.proton_position._figure`, tests/test_viz_plots.py (1)
-- **`plot_approach_spacetime`** (refactor/mdwater/viz/plots.py:1114)
+- **`plot_approach_spacetime`** (refactor/mdwater/viz/plots.py:1119)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
   - called by: `results.recombination_direction.build`, tests/test_viz_plots.py (2)
-- **`plot_hop_activity_vs_distance`** (refactor/mdwater/viz/plots.py:1169)
+- **`plot_hop_activity_vs_distance`** (refactor/mdwater/viz/plots.py:1174)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.species_color`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
   - called by: `results.recombination_direction.build`, tests/test_viz_plots.py (2)
-- **`plot_final_transfer`** (refactor/mdwater/viz/plots.py:1213)
+- **`plot_final_transfer`** (refactor/mdwater/viz/plots.py:1218)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._link_style`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
   - called by: `results.final_transfer_order.main`, tests/test_viz_plots.py (2)
-- **`plot_first_flip_position`** (refactor/mdwater/viz/plots.py:1288)
+- **`plot_first_flip_position`** (refactor/mdwater/viz/plots.py:1293)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
   - called by: `results.transient_transfer_order.main`, tests/test_viz_plots.py (2)
-- **`_solv_bar`** (refactor/mdwater/viz/plots.py:1352)
+- **`_solv_groups`** (refactor/mdwater/viz/plots.py:1358)
   - calls: —
   - called by: `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_shell_populations`
-- **`plot_shell_populations`** (refactor/mdwater/viz/plots.py:1366)
-  - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._solv_bar`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
+- **`_solv_bar`** (refactor/mdwater/viz/plots.py:1364)
+  - calls: —
+  - called by: `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_shell_populations`
+- **`plot_shell_populations`** (refactor/mdwater/viz/plots.py:1378)
+  - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._solv_bar`, `mdwater.viz.plots._solv_groups`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
   - called by: `results.ion_solvation.build_ensemble`, tests/test_viz_plots.py (2)
-- **`plot_sharing_delta`** (refactor/mdwater/viz/plots.py:1403)
+- **`plot_sharing_delta`** (refactor/mdwater/viz/plots.py:1415)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
   - called by: `results.ion_solvation.build_ensemble`, tests/test_viz_plots.py (1)
-- **`plot_presolvation_aligned`** (refactor/mdwater/viz/plots.py:1450)
+- **`plot_presolvation_aligned`** (refactor/mdwater/viz/plots.py:1462)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
   - called by: `results.ion_solvation.build_ensemble`, tests/test_viz_plots.py (1)
-- **`plot_attempt_presolvation`** (refactor/mdwater/viz/plots.py:1491)
-  - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._solv_bar`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
+- **`plot_attempt_presolvation`** (refactor/mdwater/viz/plots.py:1503)
+  - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.plots._solv_bar`, `mdwater.viz.plots._solv_groups`, `mdwater.viz.style.species_label`, `mdwater.viz.style.style_context`
   - called by: `results.ion_solvation.build_ensemble`, tests/test_viz_plots.py (2)
-- **`plot_capture_committor`** (refactor/mdwater/viz/plots.py:1534)
+- **`plot_capture_committor`** (refactor/mdwater/viz/plots.py:1545)
   - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
   - called by: `results.capture_radius.main`, tests/test_viz_plots.py (2)
+- **`plot_ion_orientation_tcf`** (refactor/mdwater/viz/plots.py:1583)
+  - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
+  - called by: `results.ion_rotation.make_figures`, tests/test_viz_plots.py (2)
+- **`plot_rotation_jump_scan`** (refactor/mdwater/viz/plots.py:1636)
+  - calls: `mdwater.viz.plots._finish_panels`, `mdwater.viz.plots._panels`, `mdwater.viz.style.style_context`
+  - called by: `results.ion_rotation._scan_figure`, tests/test_viz_plots.py (2)
 
 ### `mdwater.viz.render_config`
 
-- **`Camera.__post_init__`** (refactor/mdwater/viz/render_config.py:55)
+- **`Camera.__post_init__`** (refactor/mdwater/viz/render_config.py:56)
   - calls: —
   - called by: —
-- **`RenderConfig`** (refactor/mdwater/viz/render_config.py:80)
+- **`RenderConfig`** (refactor/mdwater/viz/render_config.py:81)
   - calls: —
   - called by: tests/test_viz_render.py (4)
-- **`RenderConfig.to_dict`** (refactor/mdwater/viz/render_config.py:85)
+- **`RenderConfig.to_dict`** (refactor/mdwater/viz/render_config.py:86)
   - calls: —
   - called by: `mdwater.viz.render_config.RenderConfig.save`, ~`results.render_scene._provenance`
-- **`RenderConfig.from_dict`** (refactor/mdwater/viz/render_config.py:89)
+- **`RenderConfig.from_dict`** (refactor/mdwater/viz/render_config.py:90)
   - calls: —
   - called by: `mdwater.viz.render_config.RenderConfig.load`, tests/test_viz_render.py (2)
-- **`RenderConfig.save`** (refactor/mdwater/viz/render_config.py:101)
+- **`RenderConfig.save`** (refactor/mdwater/viz/render_config.py:102)
   - calls: `mdwater.viz.render_config.RenderConfig.to_dict`
   - called by: —
-- **`RenderConfig.load`** (refactor/mdwater/viz/render_config.py:108)
+- **`RenderConfig.load`** (refactor/mdwater/viz/render_config.py:109)
   - calls: `mdwater.viz.render_config.RenderConfig.from_dict`
   - called by: `results.render_scene.main`, tests/test_viz_render.py (1)
 
 ### `mdwater.viz.render_geometry`
 
-- **`stick_strength`** (refactor/mdwater/viz/render_geometry.py:33)
+- **`stick_strength`** (refactor/mdwater/viz/render_geometry.py:37)
   - calls: —
   - called by: `mdwater.viz.render_geometry.oh_sticks`, tests/test_viz_render.py (1)
-- **`oh_sticks`** (refactor/mdwater/viz/render_geometry.py:41)
+- **`oh_sticks`** (refactor/mdwater/viz/render_geometry.py:45)
   - calls: `mdwater.viz.render_geometry.stick_strength`
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (1)
-- **`transfer_protons`** (refactor/mdwater/viz/render_geometry.py:53)
+- **`surface_segments`** (refactor/mdwater/viz/render_geometry.py:57)
+  - calls: —
+  - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (1)
+- **`transfer_protons`** (refactor/mdwater/viz/render_geometry.py:74)
   - calls: ~`mdwater.viz.scene.Scene.hbonds_at`, ~`mdwater.viz.scene.Scene.wire_at`
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (1)
-- **`wire_hbond_mask`** (refactor/mdwater/viz/render_geometry.py:63)
+- **`wire_hbond_mask`** (refactor/mdwater/viz/render_geometry.py:84)
   - calls: ~`mdwater.viz.scene.Scene.hbonds_at`, ~`mdwater.viz.scene.Scene.wire_at`
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, `mdwater.viz.render_geometry.hbond_draw_opacity`, tests/test_viz_render.py (1)
-- **`hbond_opacity`** (refactor/mdwater/viz/render_geometry.py:71)
+- **`hbond_opacity`** (refactor/mdwater/viz/render_geometry.py:92)
   - calls: —
   - called by: `mdwater.viz.render_geometry.hbond_draw_opacity`, tests/test_viz_render.py (1)
-- **`hbond_draw_opacity`** (refactor/mdwater/viz/render_geometry.py:80)
-  - calls: `mdwater.viz.render_geometry.hbond_opacity`, `mdwater.viz.render_geometry.wire_hbond_mask`, ~`mdwater.viz.scene.Scene.hbond_geom_at`
+- **`hbond_draw_opacity`** (refactor/mdwater/viz/render_geometry.py:108)
+  - calls: `mdwater.config.stored_hbond_criterion`, `mdwater.viz.render_geometry.hbond_opacity`, `mdwater.viz.render_geometry.wire_hbond_mask`, ~`mdwater.viz.scene.Scene.hbond_geom_at`
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (1)
-- **`camera_centres`** (refactor/mdwater/viz/render_geometry.py:90)
+- **`camera_centres`** (refactor/mdwater/viz/render_geometry.py:118)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.view_for`, tests/test_viz_render.py (2)
-- **`default_view`** (refactor/mdwater/viz/render_geometry.py:106)
+- **`default_view`** (refactor/mdwater/viz/render_geometry.py:134)
   - calls: ~`mdwater.viz.scene.Scene.wire_at`
   - called by: `mdwater.viz.backends.pyvista.view_for`, tests/test_viz_render.py (1)
-- **`overlay_lines`** (refactor/mdwater/viz/render_geometry.py:139)
+- **`overlay_lines`** (refactor/mdwater/viz/render_geometry.py:167)
   - calls: `mdwater.pbc.minimum_image`, ~`mdwater.viz.scene.Scene.wire_at`
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, `mdwater.viz.render_geometry.overlay_text`, tests/test_viz_render.py (1)
-- **`overlay_text`** (refactor/mdwater/viz/render_geometry.py:166)
+- **`overlay_text`** (refactor/mdwater/viz/render_geometry.py:194)
   - calls: `mdwater.viz.render_geometry.overlay_lines`
   - called by: tests/test_viz_render.py (1)
-- **`LegendEntry`** (refactor/mdwater/viz/render_geometry.py:171)
+- **`LegendEntry`** (refactor/mdwater/viz/render_geometry.py:199)
   - calls: —
   - called by: `mdwater.viz.render_geometry.legend_entries`
-- **`legend_entries`** (refactor/mdwater/viz/render_geometry.py:177)
+- **`legend_entries`** (refactor/mdwater/viz/render_geometry.py:205)
   - calls: `mdwater.viz.render_geometry.LegendEntry`
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (2)
-- **`mesh_resolution`** (refactor/mdwater/viz/render_geometry.py:191)
+- **`mesh_resolution`** (refactor/mdwater/viz/render_geometry.py:219)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (1)
-- **`overlay_font_px`** (refactor/mdwater/viz/render_geometry.py:201)
+- **`overlay_font_px`** (refactor/mdwater/viz/render_geometry.py:229)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (1)
-- **`parallel_scale`** (refactor/mdwater/viz/render_geometry.py:207)
+- **`parallel_scale`** (refactor/mdwater/viz/render_geometry.py:235)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.draw_frame`, tests/test_viz_render.py (1)
-- **`crop_box`** (refactor/mdwater/viz/render_geometry.py:213)
+- **`crop_box`** (refactor/mdwater/viz/render_geometry.py:241)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.render_snapshot`, tests/test_viz_render.py (1)
-- **`video_frames`** (refactor/mdwater/viz/render_geometry.py:234)
+- **`video_frames`** (refactor/mdwater/viz/render_geometry.py:262)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.render_clip`, tests/test_viz_render.py (1)
-- **`pending_frames`** (refactor/mdwater/viz/render_geometry.py:242)
+- **`pending_frames`** (refactor/mdwater/viz/render_geometry.py:270)
   - calls: —
   - called by: `mdwater.viz.backends.pyvista.render_clip`, tests/test_viz_render.py (1)
 
@@ -1128,10 +1220,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
   - called by: `mdwater.viz.style.save_figure`, `mdwater.viz.style.style_context`, tests/test_viz_plots.py (1)
 - **`style_context`** (refactor/mdwater/viz/style.py:177)
   - calls: ~`mdwater.viz.style.PlotStyle.rc`, `mdwater.viz.style.get_style`
-  - called by: `mdwater.viz.plots.plot_approach_spacetime`, `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_capture_committor`, `mdwater.viz.plots.plot_compression_ensemble`, `mdwater.viz.plots.plot_cutoff_scan`, `mdwater.viz.plots.plot_ensemble_msd`, `mdwater.viz.plots.plot_ensemble_rdf`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.plots.plot_hbond_count_timeseries`, `mdwater.viz.plots.plot_hbond_ratio`, `mdwater.viz.plots.plot_hop_activity_vs_distance`, `mdwater.viz.plots.plot_ion_cluster_size`, `mdwater.viz.plots.plot_ion_counts`, `mdwater.viz.plots.plot_ion_distance`, `mdwater.viz.plots.plot_ion_pair_distance`, `mdwater.viz.plots.plot_ion_speed`, `mdwater.viz.plots.plot_link_resolved_by_length`, `mdwater.viz.plots.plot_link_resolved_pooled`, `mdwater.viz.plots.plot_min_residence_scan`, `mdwater.viz.plots.plot_msd`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.plots.plot_orientation_correlation`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_proton_position`, `mdwater.viz.plots.plot_rdf`, `mdwater.viz.plots.plot_rdf_grid`, `mdwater.viz.plots.plot_recombination_survival`, `mdwater.viz.plots.plot_rotational_msd`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.plots.plot_wire_compression_run`, `mdwater.viz.plots.plot_wire_length_histogram`, `mdwater.viz.plots.plot_wire_length_timeseries`, `mdwater.viz.plots.plot_wire_oo_distance`, `mdwater.viz.style.save_figure`, tests/test_viz_plots.py (1)
+  - called by: `mdwater.viz.plots.plot_approach_spacetime`, `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_capture_committor`, `mdwater.viz.plots.plot_compression_ensemble`, `mdwater.viz.plots.plot_cutoff_scan`, `mdwater.viz.plots.plot_ensemble_msd`, `mdwater.viz.plots.plot_ensemble_rdf`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.plots.plot_hbond_count_timeseries`, `mdwater.viz.plots.plot_hbond_ratio`, `mdwater.viz.plots.plot_hop_activity_vs_distance`, `mdwater.viz.plots.plot_ion_cluster_size`, `mdwater.viz.plots.plot_ion_counts`, `mdwater.viz.plots.plot_ion_distance`, `mdwater.viz.plots.plot_ion_orientation_tcf`, `mdwater.viz.plots.plot_ion_pair_distance`, `mdwater.viz.plots.plot_ion_speed`, `mdwater.viz.plots.plot_link_resolved_by_length`, `mdwater.viz.plots.plot_link_resolved_pooled`, `mdwater.viz.plots.plot_min_residence_scan`, `mdwater.viz.plots.plot_msd`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.plots.plot_orientation_correlation`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_proton_position`, `mdwater.viz.plots.plot_rdf`, `mdwater.viz.plots.plot_rdf_grid`, `mdwater.viz.plots.plot_recombination_survival`, `mdwater.viz.plots.plot_rotation_jump_scan`, `mdwater.viz.plots.plot_rotational_msd`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.plots.plot_wire_compression_run`, `mdwater.viz.plots.plot_wire_length_histogram`, `mdwater.viz.plots.plot_wire_length_timeseries`, `mdwater.viz.plots.plot_wire_oo_distance`, `mdwater.viz.style.save_figure`, tests/test_viz_plots.py (1)
 - **`save_figure`** (refactor/mdwater/viz/style.py:185)
   - calls: `mdwater.viz.style.get_style`, `mdwater.viz.style.style_context`
-  - called by: `results.aggregate_msd_decomposition.aggregate`, `results.analyze_wire_compression._figure`, `results.capture_radius.main`, `results.decompose_ion_msd.run`, `results.ensemble_aggregate._plot_msd`, `results.ensemble_aggregate._plot_rdfs`, `results.ensemble_aggregate._plot_survival`, `results.ensemble_compression._figure`, `results.final_transfer_order.main`, `results.ion_solvation.build_ensemble`, `results.link_resolved_compression._figure`, `results.link_resolved_compression._figure_pooled`, `results.proton_position._figure`, `results.recombination_direction.build`, `results.replot_run.replot`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.plot`, `results.scan_min_residence._figure`, `results.transient_transfer_order.main`, tests/test_viz_plots.py (1)
+  - called by: `results.aggregate_msd_decomposition.aggregate`, `results.analyze_wire_compression._figure`, `results.capture_radius.main`, `results.decompose_ion_msd.run`, `results.ensemble_aggregate._plot_msd`, `results.ensemble_aggregate._plot_rdfs`, `results.ensemble_aggregate._plot_survival`, `results.ensemble_compression._figure`, `results.final_transfer_order.main`, `results.ion_rotation._scan_figure`, `results.ion_rotation.make_figures`, `results.ion_solvation.build_ensemble`, `results.link_resolved_compression._figure`, `results.link_resolved_compression._figure_pooled`, `results.proton_position._figure`, `results.recombination_direction.build`, `results.replot_run.replot`, `results.run_full_analysis.analyze`, `results.scan_hbond_cutoff.plot`, `results.scan_min_residence._figure`, `results.transient_transfer_order.main`, tests/test_viz_plots.py (1)
+- **`hbond_angle_label`** (refactor/mdwater/viz/style.py:215)
+  - calls: —
+  - called by: `results.ion_solvation.build_ensemble`
 - **`<module>`**
   - calls: `mdwater.viz.style.PlotStyle`
 
@@ -1139,7 +1234,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 - **`WaterBoxSpec`** (refactor/mdwater/water_box/generator.py:35)
   - calls: —
-  - called by: `results.generate_ion_inputs_n608.generate_one`, tests/conftest.py (1), tests/test_displacement.py (2), tests/test_integration.py (3), tests/test_water_box.py (4)
+  - called by: `results.generate_ion_inputs_n608.generate_one`, tests/conftest.py (1), tests/test_displacement.py (2), tests/test_integration.py (3), tests/test_water_box.py (5)
 - **`WaterBox`** (refactor/mdwater/water_box/generator.py:60)
   - calls: —
   - called by: `mdwater.water_box.generator.generate_water_box`
@@ -1155,31 +1250,31 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`_resolve_box`** (refactor/mdwater/water_box/generator.py:103)
   - calls: —
   - called by: `mdwater.water_box.generator.generate_water_box`
-- **`_clip_into_box`** (refactor/mdwater/water_box/generator.py:127)
+- **`_clip_into_box`** (refactor/mdwater/water_box/generator.py:130)
   - calls: —
   - called by: `mdwater.water_box.generator._resolve_overlaps`, `mdwater.water_box.generator.generate_water_box`
-- **`_generate_grid_positions`** (refactor/mdwater/water_box/generator.py:144)
+- **`_generate_grid_positions`** (refactor/mdwater/water_box/generator.py:147)
   - calls: —
   - called by: `mdwater.water_box.generator.generate_water_box`
-- **`_resolve_overlaps`** (refactor/mdwater/water_box/generator.py:191)
+- **`_resolve_overlaps`** (refactor/mdwater/water_box/generator.py:194)
   - calls: `mdwater.water_box.generator._clip_into_box`, `mdwater.water_box.generator._pair_repulsion_vectorized`
   - called by: `mdwater.water_box.generator.generate_water_box`
-- **`_pair_repulsion_vectorized`** (refactor/mdwater/water_box/generator.py:257)
+- **`_pair_repulsion_vectorized`** (refactor/mdwater/water_box/generator.py:260)
   - calls: —
   - called by: `mdwater.water_box.generator._resolve_overlaps`
-- **`_place_hydrogens`** (refactor/mdwater/water_box/generator.py:302)
+- **`_place_hydrogens`** (refactor/mdwater/water_box/generator.py:305)
   - calls: `mdwater.geometry.neighbors.build_kdtree`, `mdwater.pbc.clip_for_ckdtree`, `mdwater.pbc.minimum_image`
   - called by: `mdwater.water_box.generator.generate_water_box`
-- **`intermolecular_contacts`** (refactor/mdwater/water_box/generator.py:378)
+- **`intermolecular_contacts`** (refactor/mdwater/water_box/generator.py:381)
   - calls: `mdwater.geometry.neighbors.build_kdtree`, `mdwater.pbc.clip_for_ckdtree`, `mdwater.pbc.minimum_image`
   - called by: `mdwater.water_box.generator._warn_on_hydrogen_contacts`, `results.generate_ion_inputs_n608.generate_one`, tests/test_water_box.py (1)
-- **`_warn_on_hydrogen_contacts`** (refactor/mdwater/water_box/generator.py:423)
+- **`_warn_on_hydrogen_contacts`** (refactor/mdwater/water_box/generator.py:426)
   - calls: `mdwater.water_box.generator.intermolecular_contacts`
   - called by: `mdwater.water_box.generator.generate_water_box`
-- **`generate_water_box`** (refactor/mdwater/water_box/generator.py:448)
+- **`generate_water_box`** (refactor/mdwater/water_box/generator.py:451)
   - calls: `mdwater.water_box.generator.WaterBox`, `mdwater.water_box.generator._clip_into_box`, `mdwater.water_box.generator._generate_grid_positions`, `mdwater.water_box.generator._place_hydrogens`, `mdwater.water_box.generator._resolve_box`, `mdwater.water_box.generator._resolve_overlaps`, `mdwater.water_box.generator._warn_on_hydrogen_contacts`, `mdwater.water_box.generator.build_molecule_frame`, `mdwater.water_box.generator.cubic_length_from_density`
-  - called by: `results.generate_ion_inputs_n608.generate_one`, tests/conftest.py (1), tests/test_displacement.py (2), tests/test_integration.py (3), tests/test_water_box.py (4)
-- **`write_lammps_data`** (refactor/mdwater/water_box/generator.py:526)
+  - called by: `results.generate_ion_inputs_n608.generate_one`, tests/conftest.py (1), tests/test_displacement.py (2), tests/test_integration.py (3), tests/test_water_box.py (5)
+- **`write_lammps_data`** (refactor/mdwater/water_box/generator.py:529)
   - calls: —
   - called by: tests/test_integration.py (1), tests/test_water_box.py (1)
 
@@ -1188,7 +1283,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 ### `results.aggregate_msd_decomposition`
 
 - **`aggregate`** (refactor/results/aggregate_msd_decomposition.py:41)
-  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.observables.ion_msd.block_msd_sem`, `mdwater.observables.ion_msd.jackknife_diffusion`, `mdwater.observables.ion_msd.load_decomposition`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.style.save_figure`
+  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.observables.ion_msd.block_msd_sem`, `mdwater.observables.ion_msd.jackknife_diffusion`, `mdwater.observables.ion_msd.load_decomposition`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.style.save_figure`
   - called by: `results.aggregate_msd_decomposition.main`, `results.run_ensemble.main`
 - **`main`** (refactor/results/aggregate_msd_decomposition.py:119)
   - calls: `results.aggregate_msd_decomposition.aggregate`
@@ -1198,28 +1293,40 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.analyze_wire_compression`
 
-- **`split_episodes`** (refactor/results/analyze_wire_compression.py:69)
+- **`split_episodes`** (refactor/results/analyze_wire_compression.py:73)
   - calls: —
-  - called by: `results.analyze_wire_compression.run`, `results.ensemble_compression.per_run_series`, `results.link_resolved_compression.collect`
-- **`length_controlled_residuals`** (refactor/results/analyze_wire_compression.py:77)
+  - called by: `results.analyze_wire_compression.load_wire_series`
+- **`load_wire_series`** (refactor/results/analyze_wire_compression.py:84)
+  - calls: `results.analyze_wire_compression.split_episodes`
+  - called by: `results.analyze_wire_compression.run`, `results.ensemble_compression.build`, `results.ensemble_compression.per_run_series`, `results.link_resolved_compression.build`
+- **`wire_length_reference`** (refactor/results/analyze_wire_compression.py:109)
   - calls: —
-  - called by: `results.analyze_wire_compression.run`, `results.ensemble_compression.per_run_series`, `results.link_resolved_compression.collect`
-- **`per_link_series`** (refactor/results/analyze_wire_compression.py:114)
-  - calls: `mdwater.config.HBondConfig`, `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.wire_bond_distances`, `mdwater.pbc.minimum_image`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
+  - called by: `results.analyze_wire_compression.run`, `results.ensemble_compression.build`, `results.ensemble_compression.residual_curves`
+- **`wire_link_reference`** (refactor/results/analyze_wire_compression.py:122)
+  - calls: —
+  - called by: `results.link_resolved_compression.build`
+- **`length_controlled_residuals`** (refactor/results/analyze_wire_compression.py:136)
+  - calls: —
+  - called by: `results.analyze_wire_compression.run`, `results.ensemble_compression.per_run_series`, `results.ensemble_compression.residual_curves`
+- **`terminal_rank`** (refactor/results/analyze_wire_compression.py:143)
+  - calls: —
+  - called by: `results.analyze_wire_compression.run`
+- **`per_link_series`** (refactor/results/analyze_wire_compression.py:164)
+  - calls: `mdwater.config.HBondConfig.from_tag`, `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.wire_bond_distances`, `mdwater.pbc.minimum_image`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
   - called by: `results.analyze_wire_compression.run`, `results.link_resolved_compression.collect`
-- **`_effective_sample_size`** (refactor/results/analyze_wire_compression.py:159)
+- **`_effective_sample_size`** (refactor/results/analyze_wire_compression.py:208)
   - calls: —
   - called by: `results.analyze_wire_compression.collectivity`
-- **`collectivity`** (refactor/results/analyze_wire_compression.py:180)
+- **`collectivity`** (refactor/results/analyze_wire_compression.py:229)
   - calls: `mdwater.stats.block_average`, `results.analyze_wire_compression._effective_sample_size`
   - called by: `results.analyze_wire_compression.run`
-- **`run`** (refactor/results/analyze_wire_compression.py:255)
-  - calls: `mdwater.config.AtomTypes`, `results.analyze_wire_compression._figure`, `results.analyze_wire_compression.collectivity`, `results.analyze_wire_compression.length_controlled_residuals`, `results.analyze_wire_compression.per_link_series`, `results.analyze_wire_compression.split_episodes`
-  - called by: `results.analyze_wire_compression.main`, `results.run_ensemble.process_run`
-- **`_figure`** (refactor/results/analyze_wire_compression.py:309)
+- **`run`** (refactor/results/analyze_wire_compression.py:304)
+  - calls: `mdwater.config.AtomTypes`, `results.analyze_wire_compression._figure`, `results.analyze_wire_compression.collectivity`, `results.analyze_wire_compression.length_controlled_residuals`, `results.analyze_wire_compression.load_wire_series`, `results.analyze_wire_compression.per_link_series`, `results.analyze_wire_compression.terminal_rank`, `results.analyze_wire_compression.wire_length_reference`
+  - called by: `results.analyze_wire_compression.main`, `results.run_ensemble.compress_run`
+- **`_figure`** (refactor/results/analyze_wire_compression.py:367)
   - calls: `mdwater.viz.plots.plot_wire_compression_run`, `mdwater.viz.style.save_figure`
   - called by: `results.analyze_wire_compression.run`
-- **`main`** (refactor/results/analyze_wire_compression.py:323)
+- **`main`** (refactor/results/analyze_wire_compression.py:381)
   - calls: `results.analyze_wire_compression.run`
   - called by: `results.analyze_wire_compression.<module>`
 - **`<module>`**
@@ -1227,48 +1334,48 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.build_scene`
 
-- **`_git_commit`** (refactor/results/build_scene.py:37)
+- **`_git_commit`** (refactor/results/build_scene.py:38)
   - calls: —
   - called by: `results.build_scene.main`
-- **`_load`** (refactor/results/build_scene.py:49)
+- **`_load`** (refactor/results/build_scene.py:50)
   - calls: ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
   - called by: `results.build_scene.build_clip`, `results.build_scene.build_snapshot`, `results.build_scene.find_clip_segments`
-- **`_frame_topology`** (refactor/results/build_scene.py:57)
+- **`_frame_topology`** (refactor/results/build_scene.py:58)
   - calls: `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.viz.scene.frame_wire`
   - called by: `results.build_scene.build_clip`, `results.build_scene.build_snapshot`, `results.build_scene.find_clip_segments`
-- **`find_clip_segments`** (refactor/results/build_scene.py:62)
+- **`find_clip_segments`** (refactor/results/build_scene.py:63)
   - calls: `mdwater.observables.hbond_network.wire_episodes`, `mdwater.viz.scene.clip_segments`, `mdwater.viz.scene.complete_episodes`, `mdwater.viz.scene.ions_at`, `results.build_scene._frame_topology`, `results.build_scene._load`
   - called by: `results.build_scene.build_clip`
-- **`build_clip`** (refactor/results/build_scene.py:90)
+- **`build_clip`** (refactor/results/build_scene.py:91)
   - calls: `mdwater.viz.scene.build_scene`, `mdwater.viz.scene.ions_at`, `results.build_scene._frame_topology`, `results.build_scene._load`, `results.build_scene.find_clip_segments`
   - called by: —
-- **`build_snapshot`** (refactor/results/build_scene.py:129)
+- **`build_snapshot`** (refactor/results/build_scene.py:130)
   - calls: `mdwater.viz.scene.build_scene`, `mdwater.viz.scene.ions_at`, `mdwater.viz.scene.snapshot_display_set`, `results.build_scene._frame_topology`, `results.build_scene._load`
   - called by: —
-- **`main`** (refactor/results/build_scene.py:158)
-  - calls: `mdwater.config.AtomTypes`, `mdwater.config.HBondConfig`, `mdwater.viz.scene.load_ion_trace`, `mdwater.viz.scene.save_scene`, `results.build_scene._git_commit`
+- **`main`** (refactor/results/build_scene.py:159)
+  - calls: `mdwater.config.AtomTypes`, `mdwater.config.HBondConfig.from_tag`, `mdwater.viz.scene.load_ion_trace`, `mdwater.viz.scene.save_scene`, `results.build_scene._git_commit`
   - called by: `results.build_scene.<module>`
 - **`<module>`**
   - calls: `results.build_scene.main`
 
 ### `results.capture_radius`
 
-- **`load_run`** (refactor/results/capture_radius.py:45)
-  - calls: `mdwater.pbc.minimum_image`
+- **`load_run`** (refactor/results/capture_radius.py:49)
+  - calls: `mdwater.config.stored_hbond_criterion`, `mdwater.pbc.minimum_image`
   - called by: `results.capture_radius.main`
-- **`episodes`** (refactor/results/capture_radius.py:64)
+- **`episodes`** (refactor/results/capture_radius.py:68)
   - calls: `mdwater.observables.hbond_network.wire_episodes`
   - called by: `results.capture_radius.main`
-- **`committors`** (refactor/results/capture_radius.py:97)
+- **`committors`** (refactor/results/capture_radius.py:106)
   - calls: `mdwater.observables.recombination_approach.committor_by_minimum`
   - called by: `results.capture_radius.main`
-- **`link_length`** (refactor/results/capture_radius.py:113)
+- **`link_length`** (refactor/results/capture_radius.py:122)
   - calls: —
   - called by: `results.capture_radius.main`
-- **`_tolist`** (refactor/results/capture_radius.py:124)
+- **`_tolist`** (refactor/results/capture_radius.py:133)
   - calls: —
   - called by: `results.capture_radius.main`
-- **`main`** (refactor/results/capture_radius.py:138)
+- **`main`** (refactor/results/capture_radius.py:147)
   - calls: `mdwater.viz.plots.plot_capture_committor`, `mdwater.viz.style.save_figure`, `results.capture_radius._tolist`, `results.capture_radius.committors`, `results.capture_radius.episodes`, `results.capture_radius.link_length`, `results.capture_radius.load_run`
   - called by: `results.capture_radius.<module>`
 - **`<module>`**
@@ -1277,7 +1384,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 ### `results.decompose_ion_msd`
 
 - **`run`** (refactor/results/decompose_ion_msd.py:40)
-  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.lag_times`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.observables.ion_msd.block_decomposition`, `mdwater.observables.ion_msd.block_msd_sem`, `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_msd.jackknife_diffusion`, `mdwater.observables.ion_msd.save_decomposition`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.style.save_figure`
+  - calls: ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_cross`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_hop`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_tot`, ~`mdwater.observables.ion_msd.IonMSDAccumulator.msd_veh`, `mdwater.observables.ion_msd.block_decomposition`, `mdwater.observables.ion_msd.block_msd_sem`, `mdwater.observables.ion_msd.ion_msd_decomposition`, `mdwater.observables.ion_msd.jackknife_diffusion`, `mdwater.observables.ion_msd.save_decomposition`, `mdwater.viz.plots.plot_msd_decomposition`, `mdwater.viz.style.save_figure`
   - called by: `results.decompose_ion_msd.main`, `results.run_ensemble.process_run`
 - **`main`** (refactor/results/decompose_ion_msd.py:94)
   - calls: `results.decompose_ion_msd.run`
@@ -1325,22 +1432,31 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.ensemble_compression`
 
-- **`_jackknife`** (refactor/results/ensemble_compression.py:56)
+- **`_jackknife`** (refactor/results/ensemble_compression.py:59)
   - calls: —
   - called by: `results.ensemble_compression.build`
-- **`per_run_series`** (refactor/results/ensemble_compression.py:82)
-  - calls: `results.analyze_wire_compression.length_controlled_residuals`, `results.analyze_wire_compression.split_episodes`
+- **`per_run_series`** (refactor/results/ensemble_compression.py:85)
+  - calls: `results.analyze_wire_compression.length_controlled_residuals`, `results.analyze_wire_compression.load_wire_series`
   - called by: `results.ensemble_compression.build`
-- **`_bin`** (refactor/results/ensemble_compression.py:109)
+- **`residual_curves`** (refactor/results/ensemble_compression.py:104)
+  - calls: `results.analyze_wire_compression.length_controlled_residuals`, `results.analyze_wire_compression.wire_length_reference`, `results.ensemble_compression._bin`
+  - called by: `results.ensemble_compression.build`
+- **`jackknife_curves`** (refactor/results/ensemble_compression.py:113)
+  - calls: —
+  - called by: `results.ensemble_compression.build`, `results.link_resolved_compression.build`
+- **`_last_window`** (refactor/results/ensemble_compression.py:130)
   - calls: —
   - called by: `results.ensemble_compression.build`
-- **`build`** (refactor/results/ensemble_compression.py:122)
-  - calls: `results.ensemble_compression._bin`, `results.ensemble_compression._figure`, `results.ensemble_compression._jackknife`, `results.ensemble_compression.per_run_series`
+- **`_bin`** (refactor/results/ensemble_compression.py:140)
+  - calls: —
+  - called by: `results.ensemble_compression.build`, `results.ensemble_compression.residual_curves`
+- **`build`** (refactor/results/ensemble_compression.py:153)
+  - calls: `results.analyze_wire_compression.load_wire_series`, `results.analyze_wire_compression.wire_length_reference`, `results.ensemble_compression._bin`, `results.ensemble_compression._figure`, `results.ensemble_compression._jackknife`, `results.ensemble_compression._last_window`, `results.ensemble_compression.jackknife_curves`, `results.ensemble_compression.per_run_series`, `results.ensemble_compression.residual_curves`
   - called by: `results.ensemble_compression.main`
-- **`_figure`** (refactor/results/ensemble_compression.py:191)
+- **`_figure`** (refactor/results/ensemble_compression.py:230)
   - calls: `mdwater.viz.plots.plot_compression_ensemble`, `mdwater.viz.style.save_figure`
   - called by: `results.ensemble_compression.build`
-- **`main`** (refactor/results/ensemble_compression.py:198)
+- **`main`** (refactor/results/ensemble_compression.py:237)
   - calls: `results.ensemble_compression.build`
   - called by: `results.ensemble_compression.<module>`
 - **`<module>`**
@@ -1348,86 +1464,127 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.final_transfer_order`
 
-- **`_last_resolved`** (refactor/results/final_transfer_order.py:54)
+- **`_last_resolved`** (refactor/results/final_transfer_order.py:55)
   - calls: —
   - called by: `results.final_transfer_order.analyse_run`
-- **`_reference`** (refactor/results/final_transfer_order.py:62)
+- **`_reference`** (refactor/results/final_transfer_order.py:63)
   - calls: `mdwater.ions.tracker.assign_hydrogen_to_oxygen`, `mdwater.observables.proton_transfer.clean_reference_wire`, ~`mdwater.trajectory.Trajectory.box_size`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
   - called by: `results.final_transfer_order.analyse_run`
-- **`analyse_run`** (refactor/results/final_transfer_order.py:76)
+- **`analyse_run`** (refactor/results/final_transfer_order.py:77)
   - calls: `mdwater.observables.proton_transfer.charge_ladder`, `mdwater.observables.proton_transfer.classify_order`, `mdwater.observables.proton_transfer.flip_times`, `mdwater.observables.proton_transfer.link_delta`, `mdwater.pbc.minimum_image`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `results.final_transfer_order._last_resolved`, `results.final_transfer_order._reference`
   - called by: `results.final_transfer_order.main`
-- **`main`** (refactor/results/final_transfer_order.py:146)
-  - calls: `mdwater.config.AtomTypes`, `mdwater.config.HBondConfig`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.style.save_figure`, `results.final_transfer_order.analyse_run`
+- **`main`** (refactor/results/final_transfer_order.py:147)
+  - calls: `mdwater.config.AtomTypes`, `mdwater.config.HBondConfig.from_tag`, `mdwater.viz.plots.plot_final_transfer`, `mdwater.viz.style.save_figure`, `results.final_transfer_order.analyse_run`
   - called by: `results.final_transfer_order.<module>`
 - **`<module>`**
   - calls: `results.final_transfer_order.main`
 
 ### `results.generate_ion_inputs_n608`
 
-- **`build_atoms_array`** (refactor/results/generate_ion_inputs_n608.py:46)
+- **`build_atoms_array`** (refactor/results/generate_ion_inputs_n608.py:52)
   - calls: —
   - called by: `results.generate_ion_inputs_n608.generate_one`
-- **`generate_one`** (refactor/results/generate_ion_inputs_n608.py:59)
+- **`generate_one`** (refactor/results/generate_ion_inputs_n608.py:65)
   - calls: `mdwater.constants.water_density_to_number_density`, `mdwater.ions.displacement.displace_hydrogen_to_neighbour`, `mdwater.ions.tracker.assign_hydrogen_to_oxygen`, `mdwater.ions.tracker.identify_ions`, `mdwater.pbc.minimum_image`, `mdwater.water_box.generator.WaterBoxSpec`, `mdwater.water_box.generator.generate_water_box`, `mdwater.water_box.generator.intermolecular_contacts`, `results.generate_ion_inputs_n608.build_atoms_array`
   - called by: `results.generate_ion_inputs_n608.main`
-- **`main`** (refactor/results/generate_ion_inputs_n608.py:130)
+- **`main`** (refactor/results/generate_ion_inputs_n608.py:137)
   - calls: `mdwater.constants.water_density_to_number_density`, `mdwater.io.writers.write_lammps_data_snapshot`, `results.generate_ion_inputs_n608.generate_one`
   - called by: `results.generate_ion_inputs_n608.<module>`
 - **`<module>`**
   - calls: `results.generate_ion_inputs_n608.main`
 
+### `results.ion_rotation`
+
+- **`_git_commit`** (refactor/results/ion_rotation.py:61)
+  - calls: —
+  - called by: `results.ion_rotation.analyse_run`, `results.ion_rotation.build_ensemble`
+- **`committed_axis`** (refactor/results/ion_rotation.py:76)
+  - calls: `mdwater.observables.ion_rotation.ion_axis`
+  - called by: `results.ion_rotation.analyse_run`
+- **`analyse_run`** (refactor/results/ion_rotation.py:94)
+  - calls: `mdwater.ions.tracker.assign_hydrogen_to_oxygen`, `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.ion_rotation.ion_axis`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `results.ion_rotation._git_commit`, `results.ion_rotation.committed_axis`
+  - called by: `results.ion_rotation.main`
+- **`_jackknife`** (refactor/results/ion_rotation.py:148)
+  - calls: —
+  - called by: `results.ion_rotation.summarise`
+- **`run_pieces`** (refactor/results/ion_rotation.py:162)
+  - calls: `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.ion_rotation.back_hop_fraction`, `mdwater.observables.ion_rotation.jump_angles`, `mdwater.observables.ion_rotation.orientation_tcf`
+  - called by: `results.ion_rotation.build_ensemble`
+- **`summarise`** (refactor/results/ion_rotation.py:186)
+  - calls: ~`mdwater.observables.ion_rotation.TCFAccumulator.c1`, ~`mdwater.observables.ion_rotation.TCFAccumulator.c2`, `mdwater.observables.ion_rotation.d_r_from_times`, `mdwater.observables.ion_rotation.jump_frame_tau`, `mdwater.observables.ion_rotation.tcf_time`, `results.ion_rotation._jackknife`
+  - called by: `results.ion_rotation.build_ensemble`
+- **`_tl`** (refactor/results/ion_rotation.py:236)
+  - calls: —
+  - called by: `results.ion_rotation.curves`
+- **`curves`** (refactor/results/ion_rotation.py:240)
+  - calls: ~`mdwater.observables.ion_rotation.TCFAccumulator.c1`, ~`mdwater.observables.ion_rotation.TCFAccumulator.c2`, `results.ion_rotation._tl`
+  - called by: `results.ion_rotation.build_ensemble`
+- **`build_ensemble`** (refactor/results/ion_rotation.py:256)
+  - calls: `results.ion_rotation._git_commit`, `results.ion_rotation.curves`, `results.ion_rotation.make_figures`, `results.ion_rotation.run_pieces`, `results.ion_rotation.summarise`
+  - called by: `results.ion_rotation.main`
+- **`make_figures`** (refactor/results/ion_rotation.py:282)
+  - calls: `mdwater.viz.plots.plot_ion_orientation_tcf`, `mdwater.viz.style.save_figure`, `results.ion_rotation._scan_figure`
+  - called by: `results.ion_rotation.build_ensemble`
+- **`_scan_figure`** (refactor/results/ion_rotation.py:305)
+  - calls: `mdwater.viz.plots.plot_rotation_jump_scan`, `mdwater.viz.style.save_figure`
+  - called by: `results.ion_rotation.make_figures`
+- **`main`** (refactor/results/ion_rotation.py:321)
+  - calls: `mdwater.config.AtomTypes`, `results.ion_rotation.analyse_run`, `results.ion_rotation.build_ensemble`
+  - called by: `results.ion_rotation.<module>`
+- **`<module>`**
+  - calls: `results.ion_rotation.main`
+
 ### `results.ion_solvation`
 
-- **`_git_commit`** (refactor/results/ion_solvation.py:77)
+- **`_git_commit`** (refactor/results/ion_solvation.py:78)
   - calls: —
   - called by: `results.ion_solvation.analyse_run`
-- **`_counts_attempt`** (refactor/results/ion_solvation.py:92)
+- **`_counts_attempt`** (refactor/results/ion_solvation.py:93)
   - calls: —
   - called by: `results.ion_solvation.collect_events`
-- **`collect_events`** (refactor/results/ion_solvation.py:100)
-  - calls: `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.proton_transfer.first_link_position`, `mdwater.observables.recombination_approach.hop_events`, `results.ion_solvation._counts_attempt`
+- **`collect_events`** (refactor/results/ion_solvation.py:101)
+  - calls: `mdwater.observables.hbond_network.committed_identity`, `mdwater.observables.ion_rotation.back_hops`, `mdwater.observables.proton_transfer.first_link_position`, `mdwater.observables.recombination_approach.hop_events`, `results.ion_solvation._counts_attempt`
   - called by: `results.ion_solvation.analyse_run`
-- **`_ion_shell_background`** (refactor/results/ion_solvation.py:150)
+- **`_ion_shell_background`** (refactor/results/ion_solvation.py:153)
   - calls: `mdwater.observables.solvation.transfer_shells`
   - called by: `results.ion_solvation.analyse_run`
-- **`analyse_run`** (refactor/results/ion_solvation.py:166)
-  - calls: `mdwater.config.HBondConfig`, `mdwater.io.hdf5_backend.load_hdf5_trajectory`, `mdwater.ions.tracker.assign_hydrogen_to_oxygen`, `mdwater.observables.solvation.hydrogen_bonds_of`, `mdwater.observables.solvation.most_shared_proton`, `mdwater.observables.solvation.shell_counts`, `mdwater.observables.solvation.transfer_shells`, `mdwater.pbc.minimum_image`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `results.ion_solvation._git_commit`, `results.ion_solvation._ion_shell_background`, `results.ion_solvation.collect_events`
+- **`analyse_run`** (refactor/results/ion_solvation.py:169)
+  - calls: `mdwater.config.HBondConfig`, ~`mdwater.config.HBondConfig.accepts_angles`, `mdwater.config.HBondConfig.from_tag`, ~`mdwater.config.HBondConfig.uses_dha`, `mdwater.io.hdf5_backend.load_hdf5_trajectory`, `mdwater.ions.tracker.assign_hydrogen_to_oxygen`, `mdwater.observables.solvation.hydrogen_bonds_of`, `mdwater.observables.solvation.most_shared_proton`, `mdwater.observables.solvation.shell_counts`, `mdwater.observables.solvation.transfer_shells`, `mdwater.pbc.minimum_image`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `results.ion_solvation._git_commit`, `results.ion_solvation._ion_shell_background`, `results.ion_solvation.collect_events`
   - called by: `results.ion_solvation.main`
-- **`_category`** (refactor/results/ion_solvation.py:280)
+- **`_category`** (refactor/results/ion_solvation.py:286)
   - calls: —
   - called by: `results.ion_solvation.summarise_angle`
-- **`_reference_index`** (refactor/results/ion_solvation.py:290)
+- **`_reference_index`** (refactor/results/ion_solvation.py:296)
   - calls: —
   - called by: `results.ion_solvation.event_measures`
-- **`event_measures`** (refactor/results/ion_solvation.py:300)
+- **`event_measures`** (refactor/results/ion_solvation.py:306)
   - calls: `results.ion_solvation._reference_index`
   - called by: `results.ion_solvation.summarise_angle`
-- **`_select`** (refactor/results/ion_solvation.py:330)
+- **`_select`** (refactor/results/ion_solvation.py:339)
   - calls: —
   - called by: `results.ion_solvation.summarise_angle`
-- **`_jr`** (refactor/results/ion_solvation.py:337)
+- **`_jr`** (refactor/results/ion_solvation.py:348)
   - calls: `mdwater.stats.jackknife_ratio`
   - called by: `results.ion_solvation.summarise_angle`, `results.ion_solvation.summarise_delta`
-- **`summarise_angle`** (refactor/results/ion_solvation.py:342)
+- **`summarise_angle`** (refactor/results/ion_solvation.py:353)
   - calls: `results.ion_solvation._category`, `results.ion_solvation._jr`, `results.ion_solvation._select`, `results.ion_solvation.event_measures`
   - called by: `results.ion_solvation.build_ensemble`
-- **`summarise_delta`** (refactor/results/ion_solvation.py:412)
+- **`summarise_delta`** (refactor/results/ion_solvation.py:423)
   - calls: `results.ion_solvation._jr`
   - called by: `results.ion_solvation.build_ensemble`
-- **`_tolist`** (refactor/results/ion_solvation.py:447)
+- **`_tolist`** (refactor/results/ion_solvation.py:458)
   - calls: —
   - called by: `results.ion_solvation.build_ensemble`
-- **`build_ensemble`** (refactor/results/ion_solvation.py:462)
-  - calls: `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.style.save_figure`, `results.ion_solvation._report`, `results.ion_solvation._tolist`, `results.ion_solvation.summarise_angle`, `results.ion_solvation.summarise_delta`
+- **`build_ensemble`** (refactor/results/ion_solvation.py:473)
+  - calls: `mdwater.viz.plots.plot_attempt_presolvation`, `mdwater.viz.plots.plot_presolvation_aligned`, `mdwater.viz.plots.plot_sharing_delta`, `mdwater.viz.plots.plot_shell_populations`, `mdwater.viz.style.hbond_angle_label`, `mdwater.viz.style.save_figure`, `results.ion_solvation._report`, `results.ion_solvation._tolist`, `results.ion_solvation.summarise_angle`, `results.ion_solvation.summarise_delta`
   - called by: `results.ion_solvation.main`
-- **`_report`** (refactor/results/ion_solvation.py:510)
+- **`_report`** (refactor/results/ion_solvation.py:521)
   - calls: —
   - called by: `results.ion_solvation.build_ensemble`
-- **`_load_json`** (refactor/results/ion_solvation.py:530)
+- **`_load_json`** (refactor/results/ion_solvation.py:541)
   - calls: —
   - called by: `results.ion_solvation.main`
-- **`main`** (refactor/results/ion_solvation.py:534)
+- **`main`** (refactor/results/ion_solvation.py:545)
   - calls: `mdwater.config.AtomTypes`, `results.ion_solvation._load_json`, `results.ion_solvation.analyse_run`, `results.ion_solvation.build_ensemble`
   - called by: `results.ion_solvation.<module>`
 - **`<module>`**
@@ -1435,25 +1592,28 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.link_resolved_compression`
 
-- **`_bin`** (refactor/results/link_resolved_compression.py:55)
+- **`_bin`** (refactor/results/link_resolved_compression.py:57)
   - calls: —
   - called by: `results.link_resolved_compression.build`
-- **`_jack`** (refactor/results/link_resolved_compression.py:67)
+- **`_jack`** (refactor/results/link_resolved_compression.py:69)
   - calls: —
   - called by: `results.link_resolved_compression.build`
-- **`collect`** (refactor/results/link_resolved_compression.py:82)
-  - calls: `results.analyze_wire_compression.length_controlled_residuals`, `results.analyze_wire_compression.per_link_series`, `results.analyze_wire_compression.split_episodes`
+- **`collect`** (refactor/results/link_resolved_compression.py:84)
+  - calls: `results.analyze_wire_compression.per_link_series`
   - called by: `results.link_resolved_compression.build`
-- **`build`** (refactor/results/link_resolved_compression.py:140)
-  - calls: `results.link_resolved_compression._bin`, `results.link_resolved_compression._figure`, `results.link_resolved_compression._figure_pooled`, `results.link_resolved_compression._jack`, `results.link_resolved_compression.collect`
+- **`link_residuals`** (refactor/results/link_resolved_compression.py:111)
+  - calls: —
+  - called by: `results.link_resolved_compression.build`
+- **`build`** (refactor/results/link_resolved_compression.py:129)
+  - calls: `results.analyze_wire_compression.load_wire_series`, `results.analyze_wire_compression.wire_link_reference`, `results.ensemble_compression.jackknife_curves`, `results.link_resolved_compression._bin`, `results.link_resolved_compression._figure`, `results.link_resolved_compression._figure_pooled`, `results.link_resolved_compression._jack`, `results.link_resolved_compression.collect`, `results.link_resolved_compression.link_residuals`
   - called by: `results.link_resolved_compression.main`
-- **`_figure_pooled`** (refactor/results/link_resolved_compression.py:217)
+- **`_figure_pooled`** (refactor/results/link_resolved_compression.py:227)
   - calls: `mdwater.viz.plots.plot_link_resolved_pooled`, `mdwater.viz.style.save_figure`
   - called by: `results.link_resolved_compression.build`
-- **`_figure`** (refactor/results/link_resolved_compression.py:224)
+- **`_figure`** (refactor/results/link_resolved_compression.py:234)
   - calls: `mdwater.viz.plots.plot_link_resolved_by_length`, `mdwater.viz.style.save_figure`
   - called by: `results.link_resolved_compression.build`
-- **`main`** (refactor/results/link_resolved_compression.py:230)
+- **`main`** (refactor/results/link_resolved_compression.py:240)
   - calls: `mdwater.config.AtomTypes`, `results.link_resolved_compression.build`
   - called by: `results.link_resolved_compression.<module>`
 - **`<module>`**
@@ -1469,16 +1629,16 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.proton_position`
 
-- **`per_frame_links`** (refactor/results/proton_position.py:64)
-  - calls: `mdwater.config.HBondConfig`, `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.pbc.minimum_image`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
+- **`per_frame_links`** (refactor/results/proton_position.py:63)
+  - calls: `mdwater.config.HBondConfig.from_tag`, `mdwater.observables.hbond.find_hydrogen_bonds`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.pbc.minimum_image`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
   - called by: `results.proton_position.build`
-- **`_bin`** (refactor/results/proton_position.py:124)
+- **`_bin`** (refactor/results/proton_position.py:123)
   - calls: —
   - called by: `results.proton_position.build`
-- **`_jack`** (refactor/results/proton_position.py:136)
+- **`_jack`** (refactor/results/proton_position.py:135)
   - calls: —
   - called by: `results.proton_position.build`
-- **`build`** (refactor/results/proton_position.py:151)
+- **`build`** (refactor/results/proton_position.py:150)
   - calls: `results.proton_position._bin`, `results.proton_position._figure`, `results.proton_position._jack`, `results.proton_position.per_frame_links`
   - called by: `results.proton_position.main`
 - **`_figure`** (refactor/results/proton_position.py:203)
@@ -1512,13 +1672,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.render_scene`
 
-- **`_pick_frame`** (refactor/results/render_scene.py:36)
+- **`_pick_frame`** (refactor/results/render_scene.py:37)
   - calls: —
   - called by: `results.render_scene.main`
-- **`_provenance`** (refactor/results/render_scene.py:57)
-  - calls: ~`mdwater.viz.render_config.RenderConfig.to_dict`
+- **`_provenance`** (refactor/results/render_scene.py:58)
+  - calls: `mdwater.config.stored_hbond_criterion`, ~`mdwater.viz.render_config.RenderConfig.to_dict`
   - called by: `results.render_scene.main`
-- **`main`** (refactor/results/render_scene.py:67)
+- **`main`** (refactor/results/render_scene.py:68)
   - calls: `mdwater.viz.backends.pyvista.pick_camera`, `mdwater.viz.backends.pyvista.quiet_vtk`, `mdwater.viz.backends.pyvista.render_clip`, `mdwater.viz.backends.pyvista.render_snapshot`, `mdwater.viz.render_config.RenderConfig.load`, `mdwater.viz.scene.load_scene`, `results.render_scene._pick_frame`, `results.render_scene._provenance`
   - called by: `results.render_scene.<module>`
 - **`<module>`**
@@ -1540,45 +1700,48 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.run_ensemble`
 
-- **`log`** (refactor/results/run_ensemble.py:47)
+- **`log`** (refactor/results/run_ensemble.py:49)
   - calls: —
-  - called by: `results.run_ensemble.main`, `results.run_ensemble.process_run`
-- **`process_run`** (refactor/results/run_ensemble.py:51)
-  - calls: `mdwater.config.AtomTypes`, `mdwater.io.lammpstrj_stream.stream_lammpstrj_to_hdf5`, `results.analyze_wire_compression.run`, `results.decompose_ion_msd.run`, `results.run_ensemble.log`, `results.run_full_analysis.analyze`
+  - called by: `results.run_ensemble.compress_run`, `results.run_ensemble.main`, `results.run_ensemble.process_run`
+- **`process_run`** (refactor/results/run_ensemble.py:53)
+  - calls: `mdwater.config.AtomTypes`, `mdwater.io.lammpstrj_stream.stream_lammpstrj_to_hdf5`, `results.decompose_ion_msd.run`, `results.run_ensemble.log`, `results.run_full_analysis.analyze`
   - called by: `results.run_ensemble.main`
-- **`main`** (refactor/results/run_ensemble.py:140)
-  - calls: `results.aggregate_msd_decomposition.aggregate`, `results.ensemble_aggregate.aggregate`, `results.run_ensemble.log`, `results.run_ensemble.process_run`
+- **`compress_run`** (refactor/results/run_ensemble.py:117)
+  - calls: `results.analyze_wire_compression.run`, `results.run_ensemble.log`
+  - called by: `results.run_ensemble.main`
+- **`main`** (refactor/results/run_ensemble.py:149)
+  - calls: `results.aggregate_msd_decomposition.aggregate`, `results.ensemble_aggregate.aggregate`, `results.run_ensemble.compress_run`, `results.run_ensemble.log`, `results.run_ensemble.process_run`
   - called by: `results.run_ensemble.<module>`
 - **`<module>`**
   - calls: `results.run_ensemble.main`
 
 ### `results.run_full_analysis`
 
-- **`_mean_sem`** (refactor/results/run_full_analysis.py:70)
+- **`_mean_sem`** (refactor/results/run_full_analysis.py:72)
   - calls: `mdwater.stats.block_average`
   - called by: `results.run_full_analysis.hbond_window_stats`
-- **`_oxygen_D_error`** (refactor/results/run_full_analysis.py:79)
+- **`_oxygen_D_error`** (refactor/results/run_full_analysis.py:81)
   - calls: `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `mdwater.stats.jackknife`
   - called by: `results.run_full_analysis.analyze`
-- **`paired_ion_separation`** (refactor/results/run_full_analysis.py:91)
+- **`paired_ion_separation`** (refactor/results/run_full_analysis.py:93)
   - calls: `mdwater.observables.ion_distance.ion_pair_distance`
   - called by: `results.run_full_analysis.analyze`
-- **`hbond_window_stats`** (refactor/results/run_full_analysis.py:110)
+- **`hbond_window_stats`** (refactor/results/run_full_analysis.py:112)
   - calls: `mdwater.observables.hbond_network.wire_lifetimes`, `results.run_full_analysis._mean_sem`
   - called by: `results.run_full_analysis.analyze`
-- **`log`** (refactor/results/run_full_analysis.py:143)
+- **`log`** (refactor/results/run_full_analysis.py:145)
   - calls: —
   - called by: `results.run_full_analysis.analyze`, `results.run_full_analysis.ensure_hdf5`
-- **`ensure_hdf5`** (refactor/results/run_full_analysis.py:147)
+- **`ensure_hdf5`** (refactor/results/run_full_analysis.py:149)
   - calls: `mdwater.io.lammpstrj_stream.stream_lammpstrj_to_hdf5`, `results.run_full_analysis.log`
   - called by: `results.run_full_analysis.main`
-- **`analyze`** (refactor/results/run_full_analysis.py:158)
-  - calls: `mdwater.config.HBondConfig`, `mdwater.config.MSDConfig`, `mdwater.config.RDFConfig`, `mdwater.config.RecombinationConfig`, `mdwater.io.hdf5_backend.load_hdf5_trajectory`, `mdwater.ions.recombination.detect_recombination`, `mdwater.ions.tracker.IonFrame`, `mdwater.ions.tracker.IonTrajectory`, ~`mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, ~`mdwater.observables.hbond_network.IonNetwork.n_bonds`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_contribution`, ~`mdwater.observables.hbond_network.ProtonJumpResult.mean_jump_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.net_distance`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.ion_hbond_network`, `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.hbond_network.wire_oo_distance`, `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.rdf.compute_rdf`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.ion_trajectory`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `mdwater.viz.plots.plot_hbond_count_timeseries`, `mdwater.viz.plots.plot_ion_cluster_size`, `mdwater.viz.plots.plot_ion_counts`, `mdwater.viz.plots.plot_ion_pair_distance`, `mdwater.viz.plots.plot_msd`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_rdf`, `mdwater.viz.plots.plot_wire_length_timeseries`, `mdwater.viz.plots.plot_wire_oo_distance`, `mdwater.viz.style.save_figure`, `results.run_full_analysis._oxygen_D_error`, `results.run_full_analysis._write_markdown`, `results.run_full_analysis.hbond_window_stats`, `results.run_full_analysis.log`, `results.run_full_analysis.paired_ion_separation`
+- **`analyze`** (refactor/results/run_full_analysis.py:160)
+  - calls: `mdwater.config.HBondConfig.from_tag`, `mdwater.config.MSDConfig`, `mdwater.config.RDFConfig`, `mdwater.config.RecombinationConfig`, `mdwater.io.hdf5_backend.load_hdf5_trajectory`, `mdwater.ions.recombination.detect_recombination`, `mdwater.ions.tracker.IonFrame`, `mdwater.ions.tracker.IonTrajectory`, ~`mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, ~`mdwater.observables.hbond_network.IonNetwork.n_bonds`, ~`mdwater.observables.hbond_network.ProtonJumpResult.jump_contribution`, ~`mdwater.observables.hbond_network.ProtonJumpResult.mean_jump_distance`, ~`mdwater.observables.hbond_network.ProtonJumpResult.net_distance`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.ion_hbond_network`, `mdwater.observables.hbond_network.proton_jump_analysis`, `mdwater.observables.hbond_network.wire_bond_distances`, `mdwater.observables.hbond_network.wire_oo_distance`, `mdwater.observables.msd.compute_msd`, `mdwater.observables.msd.translational_diffusion`, `mdwater.observables.rdf.compute_ion_rdf`, `mdwater.observables.rdf.compute_rdf`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.ion_trajectory`, ~`mdwater.trajectory.Trajectory.oxygen_positions`, `mdwater.viz.plots.plot_hbond_count_timeseries`, `mdwater.viz.plots.plot_ion_cluster_size`, `mdwater.viz.plots.plot_ion_counts`, `mdwater.viz.plots.plot_ion_pair_distance`, `mdwater.viz.plots.plot_msd`, `mdwater.viz.plots.plot_proton_jump_summary`, `mdwater.viz.plots.plot_rdf`, `mdwater.viz.plots.plot_wire_length_timeseries`, `mdwater.viz.plots.plot_wire_oo_distance`, `mdwater.viz.style.save_figure`, `results.run_full_analysis._oxygen_D_error`, `results.run_full_analysis._write_markdown`, `results.run_full_analysis.hbond_window_stats`, `results.run_full_analysis.log`, `results.run_full_analysis.paired_ion_separation`
   - called by: `results.run_ensemble.process_run`, `results.run_full_analysis.main`
-- **`_write_markdown`** (refactor/results/run_full_analysis.py:572)
+- **`_write_markdown`** (refactor/results/run_full_analysis.py:588)
   - calls: —
   - called by: `results.run_full_analysis.analyze`
-- **`main`** (refactor/results/run_full_analysis.py:640)
+- **`main`** (refactor/results/run_full_analysis.py:656)
   - calls: `mdwater.config.AtomTypes`, `results.run_full_analysis.analyze`, `results.run_full_analysis.ensure_hdf5`
   - called by: `results.run_full_analysis.<module>`
 - **`<module>`**
@@ -1586,13 +1749,13 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.scan_hbond_cutoff`
 
-- **`scan`** (refactor/results/scan_hbond_cutoff.py:54)
-  - calls: `mdwater.config.HBondConfig`, ~`mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, ~`mdwater.observables.hbond_network.IonNetwork.n_bonds`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.ion_hbond_network`, `mdwater.observables.hbond_network.wire_oo_distance`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.ion_trajectory`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
+- **`scan`** (refactor/results/scan_hbond_cutoff.py:55)
+  - calls: `mdwater.config.HBondConfig.from_tag`, ~`mdwater.ions.tracker.IonTrajectory.track_continuous`, `mdwater.observables.hbond.find_hydrogen_bonds`, ~`mdwater.observables.hbond_network.IonNetwork.n_bonds`, `mdwater.observables.hbond_network.connecting_wire`, `mdwater.observables.hbond_network.ion_hbond_network`, `mdwater.observables.hbond_network.wire_oo_distance`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.hydrogen_to_oxygen`, ~`mdwater.trajectory.Trajectory.ion_trajectory`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
   - called by: `results.scan_hbond_cutoff.main`
-- **`plot`** (refactor/results/scan_hbond_cutoff.py:134)
+- **`plot`** (refactor/results/scan_hbond_cutoff.py:135)
   - calls: `mdwater.viz.plots.plot_cutoff_scan`, `mdwater.viz.style.save_figure`
   - called by: `results.scan_hbond_cutoff.main`
-- **`main`** (refactor/results/scan_hbond_cutoff.py:146)
+- **`main`** (refactor/results/scan_hbond_cutoff.py:147)
   - calls: `mdwater.config.AtomTypes`, `results.scan_hbond_cutoff.plot`, `results.scan_hbond_cutoff.scan`
   - called by: `results.scan_hbond_cutoff.<module>`
 - **`<module>`**
@@ -1614,29 +1777,29 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 ### `results.transient_transfer_order`
 
-- **`episodes_of_run`** (refactor/results/transient_transfer_order.py:58)
+- **`episodes_of_run`** (refactor/results/transient_transfer_order.py:59)
   - calls: `mdwater.observables.hbond_network.wire_episodes`
   - called by: `results.transient_transfer_order.main`
-- **`analyse_episode`** (refactor/results/transient_transfer_order.py:67)
+- **`analyse_episode`** (refactor/results/transient_transfer_order.py:68)
   - calls: `mdwater.ions.tracker.assign_hydrogen_to_oxygen`, `mdwater.observables.proton_transfer.charge_ladder`, `mdwater.observables.proton_transfer.clean_reference_wire`, `mdwater.observables.proton_transfer.first_flip`, `mdwater.observables.proton_transfer.flip_times`, `mdwater.observables.proton_transfer.link_delta`, ~`mdwater.trajectory.Trajectory.box_size`, `mdwater.trajectory.Trajectory.from_hdf5`, ~`mdwater.trajectory.Trajectory.hydrogen_positions`, ~`mdwater.trajectory.Trajectory.oxygen_positions`
   - called by: `results.transient_transfer_order.main`
-- **`_counts`** (refactor/results/transient_transfer_order.py:122)
+- **`_counts`** (refactor/results/transient_transfer_order.py:123)
   - calls: —
   - called by: `results.transient_transfer_order._fractions`, `results.transient_transfer_order.commit_probability`
-- **`_fractions`** (refactor/results/transient_transfer_order.py:131)
+- **`_fractions`** (refactor/results/transient_transfer_order.py:132)
   - calls: `mdwater.observables.proton_transfer.first_link_position`, `results.transient_transfer_order._counts`
   - called by: `results.transient_transfer_order.summarise`
-- **`_jack_fraction`** (refactor/results/transient_transfer_order.py:144)
+- **`_jack_fraction`** (refactor/results/transient_transfer_order.py:145)
   - calls: —
   - called by: `results.transient_transfer_order.commit_probability`, `results.transient_transfer_order.summarise`
-- **`summarise`** (refactor/results/transient_transfer_order.py:156)
+- **`summarise`** (refactor/results/transient_transfer_order.py:157)
   - calls: `mdwater.observables.proton_transfer.uniform_first_link_null`, `results.transient_transfer_order._fractions`, `results.transient_transfer_order._jack_fraction`
   - called by: `results.transient_transfer_order.main`
-- **`commit_probability`** (refactor/results/transient_transfer_order.py:179)
+- **`commit_probability`** (refactor/results/transient_transfer_order.py:180)
   - calls: `mdwater.observables.proton_transfer.first_link_position`, `results.transient_transfer_order._counts`, `results.transient_transfer_order._jack_fraction`
   - called by: `results.transient_transfer_order.main`
-- **`main`** (refactor/results/transient_transfer_order.py:205)
-  - calls: `mdwater.config.AtomTypes`, `mdwater.config.HBondConfig`, `mdwater.observables.proton_transfer.first_link_position`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.style.save_figure`, `results.transient_transfer_order.analyse_episode`, `results.transient_transfer_order.commit_probability`, `results.transient_transfer_order.episodes_of_run`, `results.transient_transfer_order.summarise`
+- **`main`** (refactor/results/transient_transfer_order.py:206)
+  - calls: `mdwater.config.AtomTypes`, `mdwater.config.HBondConfig.from_tag`, `mdwater.observables.proton_transfer.first_link_position`, `mdwater.viz.plots.plot_first_flip_position`, `mdwater.viz.style.save_figure`, `results.transient_transfer_order.analyse_episode`, `results.transient_transfer_order.commit_probability`, `results.transient_transfer_order.episodes_of_run`, `results.transient_transfer_order.summarise`
   - called by: `results.transient_transfer_order.<module>`
 - **`<module>`**
   - calls: `results.transient_transfer_order.main`
@@ -1654,7 +1817,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`notebook`** (refactor/notebooks/_build_ensemble_notebook.py:30)
   - calls: —
   - called by: `notebooks._build_ensemble_notebook.main`
-- **`main`** (refactor/notebooks/_build_ensemble_notebook.py:434)
+- **`main`** (refactor/notebooks/_build_ensemble_notebook.py:435)
   - calls: `notebooks._build_ensemble_notebook.notebook`
   - called by: `notebooks._build_ensemble_notebook.<module>`
 - **`<module>`**
@@ -1671,7 +1834,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 - **`notebook`** (refactor/notebooks/_build_mechanism_notebook.py:31)
   - calls: —
   - called by: `notebooks._build_mechanism_notebook.main`
-- **`main`** (refactor/notebooks/_build_mechanism_notebook.py:920)
+- **`main`** (refactor/notebooks/_build_mechanism_notebook.py:1000)
   - calls: `notebooks._build_mechanism_notebook.notebook`
   - called by: `notebooks._build_mechanism_notebook.<module>`
 - **`<module>`**
@@ -1695,7 +1858,7 @@ Package-internal edges only (calls into numpy/scipy/stdlib are omitted). Edges a
 
 Candidates only: may be public API used from notebooks, called via callbacks, or reached through an unresolved `obj.method()`.
 
-- `mdwater.constants.volume_for_n_molecules` (refactor/mdwater/constants.py:100)
+- `mdwater.constants.volume_for_n_molecules` (refactor/mdwater/constants.py:103)
 - `mdwater.geometry.com.polarization_vector` (refactor/mdwater/geometry/com.py:123)
 - `mdwater.geometry.distances.cross_pairwise_distances` (refactor/mdwater/geometry/distances.py:35)
 - `mdwater.geometry.distances.minimum_image_distance` (refactor/mdwater/geometry/distances.py:10)
@@ -1708,6 +1871,8 @@ Candidates only: may be public API used from notebooks, called via callbacks, or
 - `mdwater.observables.hbond_network.IonNetwork.n_oxygens` (refactor/mdwater/observables/hbond_network.py:79)
 - `mdwater.observables.hbond_network.WireSeries.has_wire` (refactor/mdwater/observables/hbond_network.py:218)
 - `mdwater.observables.ion_msd.IonMSDAccumulator.save` (refactor/mdwater/observables/ion_msd.py:186)
+- `mdwater.observables.ion_rotation.TCFAccumulator.lag_times` (refactor/mdwater/observables/ion_rotation.py:259)
+- `mdwater.observables.ion_rotation.block_rotational_msd` (refactor/mdwater/observables/ion_rotation.py:218)
 - `mdwater.observables.recombination_approach.ClosureSplit.oh_total` (refactor/mdwater/observables/recombination_approach.py:112)
 - `mdwater.pbc.all_pairs_distance` (refactor/mdwater/pbc.py:62)
 - `mdwater.pbc.pairwise_distance` (refactor/mdwater/pbc.py:50)
@@ -1717,7 +1882,7 @@ Candidates only: may be public API used from notebooks, called via callbacks, or
 - `mdwater.trajectory.Trajectory.ion_distance` (refactor/mdwater/trajectory.py:310)
 - `mdwater.trajectory.Trajectory.n_atoms` (refactor/mdwater/trajectory.py:201)
 - `mdwater.trajectory.Trajectory.translational_diffusion` (refactor/mdwater/trajectory.py:304)
-- `mdwater.viz.render_config.RenderConfig.save` (refactor/mdwater/viz/render_config.py:101)
+- `mdwater.viz.render_config.RenderConfig.save` (refactor/mdwater/viz/render_config.py:102)
 - `mdwater.viz.scene.Scene.n_frames` (refactor/mdwater/viz/scene.py:80)
 - `mdwater.viz.scene._json_default` (refactor/mdwater/viz/scene.py:117)
 - `mdwater.viz.style.PlotStyle.size` (refactor/mdwater/viz/style.py:113)

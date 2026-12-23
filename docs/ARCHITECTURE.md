@@ -83,7 +83,7 @@ trjwater.h5                                             (HDF5 schema §5.1)
   │     Trajectory.from_hdf5(mode="full", snapshot_range=(a,b))  -> xs*L conversion
   │     track_ions (nearest-O coordination per frame)
   │     IonTrajectory.track_continuous(seed=last position of previous chunk)  -> first_oh/first_h3o
-  │     every --hbond-stride 5 frames with a tracked ion: find_hydrogen_bonds (2.85 Å, 150°),
+  │     every --hbond-stride 5 frames with a tracked ion: find_hydrogen_bonds (2.85 Å, hoo30 = Luzar–Chandler),
   │        ion_hbond_network (depth 3), connecting_wire (directed H3O+→OH- BFS since the F2 fix)
   │     every --msd-stride 10 frames: store oxygen positions + box
   │     every T//max_ion_frames frames with an ion: store O snapshot + box (ion RDF, ion distance)
@@ -100,6 +100,7 @@ per-run dir: summary.json, ion_trace.npz, *.csv, *.png + *.pdf (2D only)   (§5.
   ▼
 msd_decomp_{H3O,OH}.npz/.csv/.png, msd_decomposition_summary.json
   │  results/analyze_wire_compression.py (re-reads HDF5 around recombination; per-link wire geometry)
+  │     length reference pooled over all runs (--reference-runs), so it runs after every run is analysed
   │  results/run_ensemble.py orchestrates all of the above per run (each stage skipped if output exists)
   ▼
 results/ensemble_aggregate.py        -> ensemble_overview.json, ensemble_*.csv  (delete-one-run jackknife,
@@ -112,14 +113,15 @@ results/recombination_direction.py  (ion_trace.npz + summary.json only) -> ensem
 results/final_transfer_order.py   (HDF5 + ion_trace.npz) -> ensemble/final_transfer_order.*  (proton flip order)
 results/transient_transfer_order.py (HDF5 + ion_trace.npz + wire timeseries) -> ensemble/transient_transfer_order.*
 results/ion_solvation.py  (HDF5 + ion_trace.npz + Phase A/B JSON) -> <run>/solvation.npz, ensemble/ion_solvation.*
-results/capture_radius.py (wire timeseries + ion_trace.npz + summary.json) -> ensemble/capture_radius.*
+results/capture_radius.py (wire timeseries + ion_trace.npz + summary.json + final_transfer_order.json) -> ensemble/capture_radius.*
+results/ion_rotation.py   (HDF5 + ion_trace.npz) -> <run>/rotation.npz, ensemble/ion_rotation.*
 notebooks/03_ensemble_evaluation.ipynb presents the ensemble outputs
 ```
 
 Input side: `results/generate_ion_inputs_n608.py` (water_box + displace_hydrogen_to_neighbour)
-writes LAMMPS `.data` files with one seeded pair. Note its default density is the
-literature 0.997 g/cm³, while the existing production runs equilibrate at ~0.90 (NNP
-property) — see STATUS.
+writes LAMMPS `.data` files with one seeded pair. Defaults: 0.90 g/cm³ (the
+density this NNP settles at under NPT; `constants` keeps the literature 0.997) and initial ion
+separations of 8–15 Å cycled over the runs.
 
 ## 5. On-disk contracts between stages
 
@@ -132,7 +134,7 @@ property) — see STATUS.
 
 ### 5.2 `ion_trace.npz` (written by run_full_analysis; read by decompose_ion_msd, scan_min_residence,
 aggregate_msd_decomposition, proton_position, analyze_wire_compression, recombination_direction,
-final_transfer_order, transient_transfer_order, ion_solvation, capture_radius)
+final_transfer_order, transient_transfer_order, ion_solvation, capture_radius, ion_rotation)
 | key | shape | meaning |
 |---|---|---|
 | first_h3o, first_oh | (end,) int64 | tracked ion oxygen index, -1 absent. Despite the name: continuity-tracked (`track_continuous`) since f7e76dd; lowest-index in older traces |
@@ -141,17 +143,17 @@ final_transfer_order, transient_transfer_order, ion_solvation, capture_radius)
 | timestep_ps | scalar | ps per frame |
 | min_residence | scalar int | de-rattle threshold used by the driver (default for decompose_ion_msd) |
 | tracking, max_hop_ang | scalar | provenance ("continuous", 3.5). Present in all traces since the 2026-12-20 re-run; absent in archived pre-f7e76dd traces |
-`end` = recombination frame if recombined else T. Written **only** when the H-bond network
-stage runs (not with `--no-hbond-network`).
+`end` = recombination frame if recombined else T. Written with or without the H-bond stage (F13).
 
 ### 5.3 `summary.json` (per run; pooled by ensemble_aggregate via its SCALAR_KEYS)
 Top level: `hdf5, n_frames, n_oxygen, timestep_ps, total_time_ps, msd_stride,
-diffusion_coefficient_ang2_per_ps(_sem), diffusion_coefficient_cm2_per_s, msd_final_ang2`.
+diffusion_coefficient_ang2_per_ps(_sem), diffusion_coefficient_cm2_per_s, msd_final_ang2,
+diffusion_fit_lag_ps` (F30; absent = fit over 20–80 % of the run).
 `recombination`: `recombined, frame, time_ps, dwell_frames, dwell_threshold_frames, ion_ever_present`
 (the last key is absent in all existing outputs). `ions`: `frames_with_any_ion,
 fraction_frames_with_ion, total_OH_detections, total_H3O_detections, max_simultaneous_OH/H3O,
 coordination_histogram`. `ion_pair_distance`: `n_pair_frames, min_dist, max_dist`.
-`rdf_pair_types`. `hbond_network`: cutoff/angle/stride/depth, `wire_definition` (new with F2 fix), `frames_in_ion_lifetime,
+`rdf_pair_types`. `hbond_network`: cutoff/stride/depth, `hbond_criterion`, `wire_definition` (new with F2 fix), `frames_in_ion_lifetime,
 sampled_frames (in lifetime since F5), sampled_frames_after_end (F5; absent = pre-fix), mean_{oh,h3o}_cluster_bonds(_sem), wire_present_fraction(_sem),
 mean_wire_n_oxygens(_sem), mean_wire_lifetime_frames, n_wire_events,
 jump_min_residence_frames, h3o_committed_hops, h3o_hop_rate_per_ps, h3o_mean_hop_distance_ang,
@@ -165,6 +167,11 @@ pooled by ensemble_aggregate; the mechanism fraction is `hop_fraction` below.
 `ion_pair_distance.csv (frame,t_ps,oh_h3o_distance_ang)` — read by ensemble_compression,
 `rdf_{OH_ion,H3O_ion,OO}.csv (r_ang,g_r,g_r_sem)`,
 `hbond_network_timeseries.csv (frame,t_ps,oh_cluster_bonds,h3o_cluster_bonds,wire_n_oxy,wire_oo_ang)`,
+`wire_links.csv (frame,n_oxy,link,oo_ang)` — every link of every sampled wire in the ion lifetime,
+link 1 = H3O+ end; read by link_resolved_compression as per-link reference.
+**H-bond criterion tag** (`hbond_criterion`, all H-bond outputs since 2026-12-23): `hoo30` = H–O_d…O_a ≤ 30°
+(default), `dha150` = D–H…A ≥ 150°. Files with `hbond_min_angle_deg` instead predate it
+(`config.stored_hbond_criterion` reads both). Do not mix criteria.
 `proton_jumps_h3o.csv (frame,t_ps,jump_distance_ang)`.
 `msd_decomp_<sp>.npz` (save_decomposition): `dt, dimension, species, n_runs, n_hops,
 n_frames_total, full_{n,s_tot,s_hop,s_veh}` (L,), `block_{n,s_tot,s_hop,s_veh}` (n_blocks, Lb) zero-padded.
@@ -177,13 +184,23 @@ Accumulators are unnormalised sums + origin counts, additive across runs (`IonMS
 `ensemble/transient_transfer_order.json` episodes carry `first_cross_frame` (global frame, first δ > 0),
 `ref_oxygens`, `ref_protons` (frozen wire, H3O+ end first) since 2026-12-20; `ion_solvation` refuses older files.
 
-`<run>/solvation.npz` (results/ion_solvation.py): `provenance` (JSON string: code, hdf5, angles_deg,
-hbond_cutoff_ang, before/after_fs, dt_fs, min_residence, identity), `angles` (nA,), `tau` (frames);
+`<run>/solvation.npz` (results/ion_solvation.py): `provenance` (JSON string: code, hdf5, criteria,
+hbond_cutoff_ang, before/after_fs, dt_fs, min_residence, identity), `criteria` (nA,) tags, `tau` (frames);
 per frame of the trace (nA, T) int16, -1 = ion absent: `h3o_acc/don`, `oh_acc/don`,
 `h3o_nbr_n/ready`, `oh_nbr_n/ready`; (T,) `h3o_delta`, `oh_delta` (float32), `h3o_partner`, `oh_partner`,
 `ion_distance`; per event `ev_type` (index into EVENT_TYPES), `ev_frame0`, `ev_donor`, `ev_acceptor`,
-`ev_committed`, `ev_d_before`, `ev_in_range`, and `ev_shells` (nA, n_ev, n_tau, 5) =
+`ev_committed`, `ev_back` (hop returns to the oxygen left by the previous hop, F29), `ev_d_before`, `ev_in_range`, and `ev_shells` (nA, n_ev, n_tau, 5) =
 (donor A, donor D, acceptor A, acceptor D, bond present), transferring bond left out, -1 = not computed.
+
+`<run>/rotation.npz` (results/ion_rotation.py): `provenance` (JSON string: code, hdf5, timestep_ps,
+trace_min_residence, residences_frames, axes, identity, frames_wrong_h_count), `residences` (frames);
+(T, 3) float32 unit axes, NaN = undefined: `h3o_raw`, `oh_raw` (raw pivot, owned H) and
+`h3o_com_<m>`, `oh_com_<m>` per residence threshold m (committed pivot; H set of its last clean frame
+during an excursion). Axes: OH- O→H, H3O+ normalised sum of the three O→H unit vectors.
+`ensemble/ion_rotation.json`: `provenance` (code, runs, method, fit windows, min_pairs, residences),
+`species.{h3o,oh}[]` one entry per residence threshold, each value `[value, jackknife error]`
+(hop rate, back-hop fraction, ⟨P_l(cos α)⟩, τ_l follow / frame / jump model / jump only, D_r^frame,
+D_r^(l) follow, `ln_tau{1,2}_model_over_direct` with paired jackknife, F28), `curves.{h3o,oh}` (C_l on a log lag grid, NaN below min_pairs; jump-angle histogram).
 
 ### 5.5 Scene file (`viz.scene.save_scene`, format_version 1; written by results/build_scene.py)
 `<name>.npz` (no pickles) + `<name>.json`. F frames, nO / nH displayed atoms. Indices in `h3o`, `oh`,
@@ -195,12 +212,12 @@ per frame of the trace (nA, T) int16, -1 = ion absent: `h3o_acc/don`, `oh_acc/do
 | o_src, h_src | (nO,), (nH,) | per-species source index |
 | box, frame, segment | (F,3), (F,), (F,) | per-frame box; global frame; segment number (hard cut between segments) |
 | h3o, oh | (F,) | tracked ion oxygen (from ion_trace.npz, never re-identified), −1 = absent |
-| hbonds, hbond_offsets, hbond_geom | (B,3), (F+1,), (B,2) | (donor O, H, acceptor O) among displayed atoms; O–O Å (minimum image), D–H…A deg |
+| hbonds, hbond_offsets, hbond_geom | (B,3), (F+1,), (B,3) | (donor O, H, acceptor O) among displayed atoms; O–O Å (minimum image), D–H…A deg, H–O_d…O_a deg (last column absent before 2026-12-23) |
 | wire, wire_offsets | (W,), (F+1,) | directed H3O+ → OH- oxygens per frame (empty: none, incl. merged-gap frames) |
 | shell | (nO,) | 0 = ion or wire oxygen in any frame, k = k-th H-bond shell (renderer fades k > 0) |
 
 JSON: format_version, units, mode (clip/snapshot), timestep_ps, recombination_frame, hbond_cutoff_ang (2.85),
-hbond_min_angle_deg, wire_definition, display_set_rule, shells, episodes, segments, gap_merge, pad,
+hbond_criterion, wire_definition, display_set_rule, shells, episodes, segments, gap_merge, pad,
 frames_after, frame_stride, lookback_start, sources, git_commit, created. Readers: the phase-3 renderers.
 Style, camera and resolution are not in the scene (render config).
 
@@ -217,7 +234,7 @@ Style, camera and resolution are not in the scene (render config).
 | hop/veh/cross MSD decomposition | `observables/ion_msd.py::_cumulative_split` + `hbond_network.hop_step_labels` | retro labelling, displacement-conserving (F1 fix) |
 | windowed FFT MSD | `observables/msd.py::_msd_sums, msd_sum_fft` | shared by MSD, ion MSD, rotational MSD |
 | block / jackknife errors | `stats.py`; `ion_msd.py::block_decomposition, jackknife_diffusion` | fit window fixed once in ps |
-| H-bond criterion | `observables/hbond.py::find_hydrogen_bonds` | O-O cutoff + D-H...A angle >= 150° |
+| H-bond criterion | `observables/hbond.py::find_hydrogen_bonds` | O-O cutoff + H-O_d...O_a <= 30° (Luzar–Chandler; `HBondConfig.accepts_angles`) |
 | Grotthuss wire | `observables/hbond_network.py::connecting_wire` | directed donor→acceptor shortest path (F2 fix); `directed=False` for comparison |
 | RDF (NPT) | `observables/rdf.py` | one bin grid from the smallest selected box; per-frame density |
 | Kaplan-Meier recombination survival | `results/ensemble_aggregate.py::survival_curve` | right-censoring |

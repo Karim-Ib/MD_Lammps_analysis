@@ -150,7 +150,7 @@ noted. Concretely:
 | Fractional / "scaled" positions | dimensionless | only `com_water`, `com_dynamic`, `polarization_vector` |
 | Time | ps | all MSD / diffusion / correlation functions |
 | Diffusion coefficient | Å² / ps | `translational_diffusion`, `rotational_diffusion` |
-| Angle | degrees | `HBond.dha_angle_deg`, `HBondConfig.min_angle_degrees` |
+| Angle | degrees | `HBond.dha_angle_deg`, `HBond.hoo_angle_deg`, `HBondConfig` |
 | Mass | atomic mass units (u = g/mol) | `constants.M_H`, `M_O` |
 
 **PBC.** Boxes must be **orthorhombic**. LAMMPS dumps with
@@ -212,7 +212,7 @@ refactor/
 │   ├── viz/                # style.py, plots.py (all 2D figures), scene.py (3D scene files), render_*.py, backends/pyvista.py
 │   └── trajectory.py       # the Trajectory façade
 ├── results/                # production drivers (python -m results.<name>, §10)
-├── tests/                  # pytest suite (365 tests, ~30 s)
+├── tests/                  # pytest suite (408 tests, ~50 s)
 └── notebooks/
     ├── _build_*.py                     # notebook generators (edit these, not the .ipynb)
     ├── 01_tutorial.ipynb               # building blocks, synthetic + real data
@@ -271,7 +271,8 @@ elsewhere imports from here, so a value is defined exactly once.
 | Name | Value | Meaning |
 |---|---|---|
 | `HBOND_OO_CUTOFF_ANGSTROM` | `3.5` Å | Luzar–Chandler 1996 O-O cutoff |
-| `HBOND_MIN_ANGLE_DEG` | `150.0` degrees | Luzar–Chandler D-H⋯A minimum |
+| `HBOND_MAX_HOO_ANGLE_DEG` | `30.0` degrees | Luzar–Chandler H–O_d⋯O_a maximum (default) |
+| `HBOND_MIN_ANGLE_DEG` | `150.0` degrees | alternative D–H⋯A minimum, sensitivity only (~19 % fewer bonds) |
 | `LEGACY_HBOND_OO_CUTOFF_ANGSTROM` | `3.0` Å | tighter alternative O-O cutoff (not used by the analysis) |
 | `RDF_DEFAULT_NBINS` | `200` | |
 | `RDF_DEFAULT_START_ANGSTROM` | `0.01` | RDF bin start |
@@ -358,11 +359,13 @@ fields work by passing a different `AtomTypes`.
 @dataclass(frozen=True)
 class HBondConfig:
     oo_cutoff_angstrom: float = 3.5        # Luzar–Chandler default
-    min_angle_degrees: float = 150.0
+    min_angle_degrees: float | None = None      # D-H...A minimum (alternative)
+    max_hoo_angle_degrees: float | None = None  # H-O_d...O_a maximum; 30 if neither is set
     dfs_k_neighbours: int = 32             # BFS candidate expansion
 ```
 
-Validation: cutoff must be positive; angle must lie in `[0, 180]`.
+Validation: cutoff must be positive; at most one of the two angles may be given. `cfg.tag` (`hoo30`,
+`dha150`) is written to every H-bond output as `hbond_criterion`; drivers take `--hbond-criterion`.
 
 The production pipeline uses a tighter 2.85 Å O–O cutoff
 (`HBOND_OO_HOPREADY_ANGSTROM`) for proton-transfer-ready bonds; wire
@@ -939,6 +942,7 @@ Luzar–Chandler geometric H-bond criterion, correctly implemented.
   acceptor_o_idx  : int   index of acceptor O
   oo_distance     : float Å
   dha_angle_deg   : float degrees, 180 = perfectly linear D–H⋯A
+  hoo_angle_deg   : float degrees, H–O_d⋯O_a at the donor oxygen, 0 = linear
   ```
 
 - `find_hydrogen_bonds(hydrogen_positions: (nH, 3), oxygen_positions: (nO, 3), hydrogen_to_oxygen: (nH,), box: (3,), config: HBondConfig | None = None) -> list[HBond]`
@@ -964,7 +968,9 @@ Luzar–Chandler geometric H-bond criterion, correctly implemented.
      For a perfectly linear D–H⋯A geometry, `r_hd` and `r_ha` are
      antiparallel, so `cos θ = -1` and `θ = 180°`.
 
-  5. Accept if `θ ≥ config.min_angle_degrees`.
+  5. Compute `β`, the angle at the donor oxygen between D→H and D→A.
+  6. Accept if `β ≤ 30°` (Luzar–Chandler, default) or, for a `dha<deg>` criterion, if
+     `θ ≥ config.min_angle_degrees`.
 
   Returns a list of `HBond` records. Bonds are reported once from the
   donor side.
@@ -1204,6 +1210,39 @@ arXiv:2308.15319 (Eigen and Zundel populations overlap, no sharp boundary).
 -> Committor` — P(success | a segment's progress coordinate got to ≤ x), jackknife over
 runs; used for the capture radius.
 
+#### `ion_rotation` — reorientation of OH⁻ and H3O⁺
+
+- `ion_axis(o_pos, h_pos, box)` — body axis: OH⁻ the O→H bond, H3O⁺ the threefold axis
+  (normalised sum of the three O→H unit vectors), minimum-imaged.
+- `orientation_tcf(axis, segment_id, dt, max_lag) -> TCFAccumulator` — C₁, C₂ =
+  ⟨P_l(u(0)·u(t))⟩ over origin pairs inside one segment (FFT, additive over runs). Segment =
+  ion present (the axis follows the charge across hops) or one committed O* (frame only).
+- `tcf_time(t, c, window)` — exponential time on a window after the libration drop.
+- `d_r_from_times(tau1, tau2)` — D_r = 1/(τ₁ + 3τ₂) (exact for small-step diffusion;
+  frame term of the extended jump model); `d_r_from_times(tau1)` = 1/(2τ₁).
+- `jump_angles(committed, axis)`, `back_hop_fraction(committed)`,
+  `jump_frame_tau(l, k, alphas, d_r_frame)` — extended jump model with the committed hop as the
+  jump: 1/τ_l = k(1 − ⟨P_l(cos α)⟩) + l(l+1) D_r^frame.
+- `ion_rotational_msd` / `rotation_split` — frame/hop rotational MSD of the unbounded rotation
+  vector. **Diagnostic only**: for a jittering axis its slope depends on the sampling interval
+  (FINDINGS F24), so D_r is taken from correlation times.
+
+References (cite in the thesis):
+- body axes and ion C₂ times: R. Liu, C. Zhang, X. Liang, J. Liu, X. Wu, M. Chen,
+  J. Chem. Phys. 157, 024503 (2022), DOI 10.1063/5.0094944, arXiv:2110.04470;
+- rotational MSD: S. Kämmerer, W. Kob, R. Schilling, Phys. Rev. E 56, 5450 (1997);
+- jump mechanism / extended jump model: D. Laage, J. T. Hynes, Science 311, 832 (2006) and
+  J. Phys. Chem. B 112, 14230 (2008); E. N. Ivanov, Sov. Phys. JETP 18, 1041 (1964); the EJM
+  equation and frame term 1/D_r = τ₁ + 3τ₂ as in D. M. Wilkins, D. E. Manolopoulos, S. Pipolo,
+  D. Laage, J. T. Hynes, J. Phys. Chem. Lett. 8, 2602 (2017), DOI 10.1021/acs.jpclett.7b00979;
+  review: D. Laage et al., Annu. Rev. Phys. Chem. 62, 395 (2011);
+- charge-following vector and rattling: P. B. Calio, C. Li, G. A. Voth, J. Phys. Chem. B 124,
+  8868 (2020), DOI 10.1021/acs.jpcb.0c06223; C. Arntsen, C. Chen, P. B. Calio, C. Li,
+  G. A. Voth, J. Chem. Phys. 154, 194506 (2021), DOI 10.1063/5.0040758;
+- experiment: W. B. Carpenter, J. A. Fournier, N. H. C. Lewis, A. Tokmakoff, J. Phys. Chem. B
+  122 (2018), DOI 10.1021/acs.jpcb.8b00118 (H⁺ bend anisotropy ≈ 2.5 ps); J. Thøgersen,
+  S. K. Jensen, C. Petersen, S. R. Keiding, Chem. Phys. Lett. 466 (2008) (OH⁻ reorientation).
+
 ---
 
 ### 6.10 `mdwater.ions`
@@ -1423,7 +1462,7 @@ runs actually are. The driver `results/generate_ion_inputs_n608.py` chains three
 building blocks:
 
 ```
-generate_water_box(...)                    # neutral 608-water box (ambient ρ)
+generate_water_box(...)                    # neutral 608-water box (0.90 g/cm³)
   -> assign_hydrogen_to_oxygen(...)        # H -> nearest O ownership
   -> displace_hydrogen_to_neighbour(...)   # Grotthuss move -> OH- / H3O+ pair
   -> identify_ions(...)                     # assert exactly 1 OH- and 1 H3O+
@@ -1433,8 +1472,13 @@ generate_water_box(...)                    # neutral 608-water box (ambient ρ)
 Run it with:
 
 ```
-python -m results.generate_ion_inputs_n608 --out-dir <DIR> [--n-runs 10] [--master-seed 20250720]
+python -m results.generate_ion_inputs_n608 --out-dir <DIR> [--n-runs 10] [--master-seed 20250720] \
+    [--target-oo 8 9.75 11.5 13.25 15] [--density 0.90]   # the defaults
 ```
+
+`--target-oo` lists the initial OH⁻⋯H₃O⁺ O–O distances (Å); they are cycled over the runs, so
+use a multiple of five runs for equal numbers per distance. The default density is the one this
+NNP settles at under NPT, not the literature value in `constants` (0.997).
 
 It writes `n608_ionpair_NN.data` files plus a `manifest.json` recording every
 seed and the ion-pair placement.
@@ -1558,6 +1602,8 @@ do not import it.
 | `plot_presolvation_aligned(tau_fs, curves, background, n_events)` | fraction presolvated (water partner, ion) before committed H3O⁺ / OH⁻ hops vs time, all-frames level dotted; τ ≤ 0 only |
 | `plot_attempt_presolvation(groups)` | fraction presolvated at the transfer: all frames, hops, committed / failed wire attempts, final transfers (diamonds) |
 | `plot_capture_committor(links, distance, *, hbond_cutoff=None)` | P(wire episode ends in recombination \| it got to ≤ n links / ≤ x Å), one line per gap tolerance |
+| `plot_ion_orientation_tcf(panels, *, residence_fs=None)` | per ion: C₁, C₂ following the charge and on one O*, jump-model prediction; jump-angle distribution |
+| `plot_rotation_jump_scan(scan, *, l=2)` | direct τ_l vs jump + frame model and jump-only time against the jump residence threshold; back-hop fraction |
 
 `mdwater.plotting.plot_rdf_grid_from_directory(directory, *, ncols=3, suffix="_RDF_averaged.csv")`
 reads RDF CSVs (two rows g(r), r or two columns r, g(r)) and draws them with `plot_rdf_grid`.
@@ -1594,7 +1640,7 @@ VIZ_SPEC phase 3; style, camera and resolution are not part of a scene.
 - **Ions** come from `ion_trace.npz` only (traces without `tracking="continuous"` are
   rejected); −1 = absent, never filled. The trace ends at recombination, so later frames
   have no ions and no wire.
-- **H-bonds** use the hop-ready criterion 2.85 Å / 150° (not the 3.5 Å liquid criterion),
+- **H-bonds** use the hop-ready criterion 2.85 Å / H–O_d⋯O_a ≤ 30° (not the 3.5 Å liquid criterion),
   so many ordinary H-bonds are not drawn; the wire is the directed H₃O⁺ → OH⁻ path.
 - **Positions** are drawing positions, unwrapped so bonded atoms sit at their
   minimum-image distance even across the box boundary and for wires longer than half a
@@ -1622,8 +1668,8 @@ holds the look, the camera and the output size; the scene is not changed by rend
 | red / white spheres | water O / H; radius = 0.3 × Bondi van der Waals radius |
 | vermilion / blue sphere + halo | tracked H₃O⁺ / OH⁻ oxygen (from the trace) |
 | faded molecules | H-bond shells 1, 2, … around the ions and the wire |
-| O–H sticks | radius full below 1.10 Å, zero above 1.45 Å, smooth between (drawing convention, not a bond order) |
-| thin grey tubes | H-bonds (H → acceptor O) at 2.85 Å / 150°, fading at the edges of the criterion (wire links never fade) |
+| O–H sticks | radius full below 1.10 Å, zero above 1.45 Å, smooth between (drawing convention, not a bond order); drawn from atom surface to atom surface |
+| thin grey tubes | H-bonds (H → acceptor O) at 2.85 Å / H–O_d⋯O_a ≤ 30°, fading at the edges of the criterion (wire links never fade) |
 | thick purple tubes, gold H | the directed H₃O⁺ → OH⁻ wire and its transferring protons |
 
 The camera follows the smoothed centre of the displayed oxygens (atoms are never
@@ -1865,7 +1911,7 @@ pip install -e '.[test]'
 pytest
 ```
 
-Current status: **365 tests collected** (parametrised cases counted), ~30 s.
+Current status: **408 tests collected** (parametrised cases counted), ~50 s.
 Use `python -m pytest -q` from `refactor/` in the Python 3.9 venv. The physics
 tests check conserved quantities or hand-checkable cases rather than stored
 reference output.
@@ -1887,7 +1933,7 @@ reference output.
 | `test_msd.py` | 9 | Mean-squared displacement and translational diffusion. |
 | `test_pbc.py` | 12 | Periodic boundary condition primitives. |
 | `test_plotting.py` | 23 | 2D plotting smoke tests via the `plotting` shim; exact HMA checks (constant, linear lag). |
-| `test_viz_plots.py` | 90 | Every 2D figure renders in both presets without missing glyphs and restores rcParams; common options, titles, save formats, reserved colours; `import mdwater` stays matplotlib-free; `replot_run` draws exactly the saved columns. |
+| `test_viz_plots.py` | 96 | Every 2D figure renders in both presets without missing glyphs and restores rcParams; common options, titles, save formats, reserved colours; `import mdwater` stays matplotlib-free; `replot_run` draws exactly the saved columns. |
 | `test_viz_scene.py` | 17 | Scene geometry (VIZ_SPEC §11): bonded distances stay minimum-image across the boundary and for wires longer than half a box, whole-box shifts with a per-frame box, no jumps, re-seeding at cuts; ions only from a continuous trace (F21, F22 cases); none after recombination; episode merging and clip windows; save/load round trip. |
 | `test_viz_render.py` | 18 | Renderer conventions on numbers: legend colours and mark types = drawing, mathtext labels = 2D figure labels, mesh resolution and font scale with image height, orthographic framing = perspective at the focal plane, crop box (colour and alpha), wire links never faded, stick strength (full/zero/monotone, shared proton), gold = wire-bond H, H-bond fading, camera smoothing never moves atoms and resets at cuts, auto view perpendicular to the wire, overlay times, resume, config round trip; `import mdwater` loads no VTK; off-screen PyVista smoke test (skipped without PyVista). |
 | `test_proton_transfer.py` | 13 | Flip order in a frozen wire: δ = −asymmetry on the donor, + after transfer, minimum-imaged; exact interpolated crossings and forward order on a synthetic relay; backward / mixed / single / incomplete / concerted classification; a shared proton that falls back is no flip; failed-then-final transfer; hysteresis edge and unfinished hold; known starting side; charge ladder conserves charge through the relay and flags a proton leaving the set; clean reference wire found (and rejected mid-transfer or without an ion); first flip, end positions and the uniform null. |
@@ -1900,6 +1946,8 @@ reference output.
 | `test_solvation.py` | 16 | Ion shells and presolvation: H-bonds of selected oxygens = full search (random boxes); every bond counted once as accepted and once as donated; OH⁻ with 3 / 4 donors; transferring bond left out and counted only if present; flags by hand; δ = 0 for a symmetric proton, sign own vs donated, unchanged across the boundary, pruned = unpruned search, absent ion, per-frame box; event windows and edge exclusion. |
 | `test_ion_solvation_driver.py` | 5 | Hop donor/acceptor follow the proton (H3O⁺ and OH⁻); attempts use the end link and the Phase B counting rule; final-transfer frame; categories; flags read at the last frame before the transfer. |
 | `test_capture_radius.py` | 3 | Episode outcomes (success / failure / censored), minima inside the episode, time before recombination; censored episodes dropped; merging across missed samples. |
+| `test_ion_rotation_driver.py` | 2 | Committed-pivot axis keeps the H set of its last clean frame during an excursion (undefined before any clean frame); ensemble summary of a synthetic jump process: hop rate, jump-only and direct τ₂ = 1/(1.5k), frozen frame ⇒ D_r^frame = 0, jackknife errors finite. |
+| `test_ion_rotation.py` | 15 | Ion axes (bond across the boundary, threefold axis invariant to H labels); constant angular velocity gives φ = ωt; small-step walk recovers D_r (MSD) and the Debye ratio τ₁/τ₂ = 3 and D_r (times); frame + hop = total, total independent of min_residence, rattle cancels; segments split at absent ion / NaN axis; FFT C_l = brute force within segments; exact exponential time; Poisson jumps of fixed angle follow the jump model; rates add; F24 regression (bounded jitter: MSD 'D_r' depends on stride, D_r from times ≈ 0); back-hop fraction by hand. |
 | `test_streaming_parity.py` | 2 | Eager parser vs streaming HDF5 parser must produce identical data. |
 | `test_triclinic_headers.py` | 2 | LAMMPS dumps often use `BOX BOUNDS xy xz yz` even for orthogonal boxes. |
 | `test_water_box.py` | 7 | Water-box generator physics. |
@@ -1932,8 +1980,8 @@ that can be checked by hand.
 
 **Structure**
 
-7. **H-bonds** follow Luzar–Chandler: O–O cutoff and D–H⋯A angle measured with
-   both vectors from H (linear bond = 180°).
+7. **H-bonds** follow Luzar–Chandler: O–O cutoff and angle H–O_d⋯O_a ≤ 30° at the donor
+   oxygen (linear bond = 0°).
 8. **RDFs** use a per-frame cutoff of L/2 and average over explicitly chosen
    frames; structural pairs use the whole trajectory, ion-centred RDFs the ion
    lifetime.
@@ -2000,6 +2048,7 @@ recombining runs ──(10) final_transfer_order──► ensemble/final_transfe
 all runs ──(11) transient_transfer_order──────► ensemble/transient_transfer_order.*
 all runs ──(12) ion_solvation (runs, ensemble)─► <run>/solvation.npz, ensemble/ion_solvation.*
 all runs ──(13) capture_radius────────────────► ensemble/capture_radius.*
+all runs ──(14) ion_rotation (runs, ensemble)──► <run>/rotation.npz, ensemble/ion_rotation.*
 ```
 
 `run_full_analysis` streams the HDF5 in chunks (default 5000 frames) so a
@@ -2020,7 +2069,7 @@ E=results/outputs_ensemble
 # per-run stages (1)-(4) for runs 1-4; skip ensemble aggregation here
 python -u -m results.run_ensemble --source-root $SRC \
     --runs neutral_run_1 neutral_run_2 neutral_run_3 neutral_run_4 \
-    --out $E --skip-aggregate
+    --out $E --skip-aggregate --reference-runs results/outputs/neutral_run_0
 
 # ensemble stages
 python -m results.ensemble_aggregate --root $E --out $E/ensemble
@@ -2032,7 +2081,7 @@ python results/scan_min_residence.py --runs results/outputs/neutral_run_0 $E/neu
 python -m results.ensemble_compression --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} --out $E/ensemble
 R="results/outputs/neutral_run_0=$SRC/neutral_run_0/trjwater.h5 $E/neutral_run_1=$SRC/neutral_run_1/trjwater.h5 \
    $E/neutral_run_2=$SRC/neutral_run_2/trjwater.h5 $E/neutral_run_3=$SRC/neutral_run_3/trjwater.h5"
-python -m results.link_resolved_compression --runs $R --out $E/ensemble --approach-ps 1.5
+python -m results.link_resolved_compression --runs $R $E/neutral_run_4=$SRC/neutral_run_4/trjwater.h5 --out $E/ensemble --approach-ps 1.5
 python -m results.proton_position          --runs $R --out $E/ensemble --approach-ps 1.0
 
 # who closes the gap (recombining runs) + hop activity vs ion distance (all runs); ion_trace only
@@ -2050,7 +2099,12 @@ python -m results.transient_transfer_order --runs $R $E/neutral_run_4=$SRC/neutr
 python -m results.ion_solvation --runs <RUNDIR>=<HDF5> --out $E/ensemble --stage runs   # per run
 python -m results.ion_solvation --runs $R $E/neutral_run_4=$SRC/neutral_run_4/trjwater.h5 \
     --out $E/ensemble --stage ensemble
-# capture radius: committor over wire episodes (CSV + ion_trace only, seconds)
+# ion reorientation (reads the HDF5 every frame; one process per run in parallel, ~30 min for
+# run 4), then the ensemble (C_l, D_r from times, jump-model scan)
+python -m results.ion_rotation --runs <RUNDIR>=<HDF5> --out $E/ensemble --stage runs   # per run
+python -m results.ion_rotation --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} \
+    --out $E/ensemble --stage ensemble
+# capture radius: committor over wire episodes (needs final_transfer_order.json, seconds)
 python -m results.capture_radius --runs results/outputs/neutral_run_0 $E/neutral_run_{1,2,3,4} \
     --out $E/ensemble
 ```
@@ -2109,8 +2163,7 @@ A render config is plain JSON; any subset of keys works, e.g. a print still:
 
 Other drivers: `scan_hbond_cutoff` (wire statistics vs H-bond cutoff — they are
 strongly cutoff-dependent), `generate_ion_inputs_n608` (seeded net-neutral ion-pair
-LAMMPS inputs; **note its default density 0.997 g/cm³ differs from the 0.90 the
-NNP equilibrates at**, see `docs/STATUS.md`), `make_subset` (small test cuts).
+LAMMPS inputs; defaults 0.90 g/cm³ and ions 8–15 Å apart), `make_subset` (small test cuts).
 
 ### 10.3 Things that bite
 

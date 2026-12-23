@@ -163,3 +163,19 @@ verified against f7e76dd, 2026-12-19
 - F23 opened (A, reproduced): H-bond angle 150° stricter than Luzar–Chandler (−19 % bonds); decision pending.
 - Tests: 365 passed. Notebook 04 executes without errors (53 cells).
 - Uncommitted: all of the above. Next: decide F23; commit; cutoff sensitivity of the capture radius.
+
+## 2026-12-21 — ion rotational dynamics (entry added 2026-12-23 from STATUS 6c)
+- New: `observables/ion_rotation.py`, `results/ion_rotation.py`, Figures 10–11, notebook 04 §10; F24 opened and fixed
+  for the ions (D_r from correlation times). Results and later corrections in STATUS 6c.
+
+## 2026-12-23 — independent review, F23 + F25–F31, rendering, full re-run
+- Goal: check the physics of the earlier work, fix what was found, check citations, rendering and box generator, re-run.
+- Fixed: F23 (exact Luzar–Chandler, Leon), F18, F25–F30; F31 (inputs now 0.90 g/cm³, ions 8–15 Å apart; Leon). Repros in `docs/repro/`.
+- Results: compression −0.110 ± 0.075 Å, no longer significant (3-oxygen baseline = 4 wire events); OH--end commit
+  result weaker (p 0.020 → 0.11); presolvation of new hops confirmed; jump model fails τ_1 of H3O+ at 500 fs.
+- Citations corrected (Calio JACS 2021, Liu JCP 157, Hassanali, masses). Not verifiable (paywall): Carpenter ± 0.5 ps,
+  Wilkins eqs. 2/S12. Not looked up: Kämmerer, Laage & Hynes, Ivanov, Bondi, Hull, von Bülow, arXiv:2308.15319.
+- Rendering: tubes end on atom surfaces, depth peeling, back-face culling. Box generator: tilted cells rejected.
+- Water D depends on the fit window (0.313 → 0.305 for later windows); ± 0.0006 is run-to-run scatter only (F30).
+- Old outputs: `results/outputs_archive_20261223_dha150/`. Tests: 408 passed. Notebooks 01–04 run without errors.
+- Uncommitted: all of the above. Next: commit; hero figure is Leon's open choice.

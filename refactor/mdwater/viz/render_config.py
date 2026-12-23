@@ -27,7 +27,8 @@ class Look:
     wire_color: str = COLORS["wire"]
     proton_color: str = COLORS["proton"]
     hbond_color: str = "#8C8C8C"
-    shell_opacity: tuple = (1.0, 0.45, 0.25)   # by shell; the last value repeats
+    shell_opacity: tuple = (1.0, 0.65, 0.4)    # by shell; the last value repeats (one layer:
+                                               # back faces are not drawn)
     halo_scale: float = 2.0              # ion halo radius / ion oxygen radius
     halo_opacity: float = 0.25
     stick_radius: float = 0.11           # O-H stick at full strength, Angstrom

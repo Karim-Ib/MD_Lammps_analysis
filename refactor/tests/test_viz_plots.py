@@ -61,6 +61,23 @@ def _closure():
 
 T = np.linspace(-1000, 0, 21)
 ME = (np.linspace(0, -0.1, 21), np.full(21, 0.02))
+def _tcf_panel():
+    t = np.r_[0.0, np.geomspace(1e-3, 5, 40)]
+    return {"t": t, "follow": {1: np.exp(-t), 2: np.exp(-t / 2)},
+            "frame": {1: np.exp(-t / 5), 2: np.exp(-t / 3)},
+            "tau_model": {1: (1.2, 0.1), 2: (np.nan, np.nan)},
+            "angle_edges": np.arange(0, 181, 10.0), "angle_counts": np.arange(18.0),
+            "n_hops": 153}
+
+
+def _scan_panel():
+    x = np.array([10.0, 50, 100, 250, 500])
+    one = lambda v: (np.asarray(v, float), np.full(5, 0.1))  # noqa: E731
+    return {"residence_fs": x, "tau_follow": one([3, 3, 3, 3, 3]),
+            "tau_model": one([0.1, 0.7, 1.0, 1.8, np.nan]), "tau_jump_only": one([0.1, .8, 1.1, 2, 4]),
+            "back_fraction": one([0.8, 0.4, 0.3, 0.1, 0.0])}
+
+
 CASES = {
     "rdf": lambda **k: plots.plot_rdf([_rdf("OO"), _rdf("OH_ion")],
                                       sems=[np.full(60, .05), None], **k),
@@ -165,6 +182,10 @@ CASES = {
                           "attempts_failed": (.4, .2, 7), "final": (1.0, np.nan, 3)},
                 "ion": {"background": (.2, .01, 900)}},
          "h3o": {"water": {"hops": (.9, .02, 400)}}}, **k),
+    "ion_tcf": lambda **k: plots.plot_ion_orientation_tcf(
+        {r"H$_3$O$^+$": _tcf_panel(), r"OH$^-$": _tcf_panel()}, residence_fs=250, **k),
+    "jump_scan": lambda **k: plots.plot_rotation_jump_scan(
+        {r"H$_3$O$^+$": _scan_panel(), r"OH$^-$": _scan_panel()}, **k),
     "capture": lambda **k: plots.plot_capture_committor(
         {"main": (np.array([1., 2, 3]), np.array([.8, .3, .05]), np.array([.2, .1, .05]),
                   np.array([5, 12, 98]), np.array([4, 4, 4])),
@@ -398,3 +419,42 @@ def test_capture_committor_skips_unreached_thresholds():
     np.testing.assert_allclose(line.get_xdata(), [2, 3])
     np.testing.assert_allclose(line.get_ydata(), [.5, .1])
     assert [t.get_text() for t in axes[0, 0].texts if "/" in t.get_text()] == ["2/4", "2/20"]
+
+
+def test_ion_orientation_tcf_draws_curves_model_and_normalised_angles():
+    fig, axes = plots.plot_ion_orientation_tcf({r"H$_3$O$^+$": _tcf_panel()})
+    ax, ah = axes[0, 0], axes[0, 1]
+    # C1/C2 follow + frame = 4 lines, one model line (tau_2 is NaN -> skipped)
+    labels = [ln.get_label() for ln in ax.lines if not ln.get_label().startswith("_")]
+    assert sum("jump model" in x for x in labels) == 1
+    model = next(ln for ln in ax.lines if "jump model" in ln.get_label())
+    t = model.get_xdata()
+    np.testing.assert_allclose(model.get_ydata(), np.exp(-t / 1.2))
+    heights = np.array([p.get_height() for p in ah.patches])
+    assert np.sum(heights * 10.0) == pytest.approx(1.0)        # density over 10-deg bins
+
+
+def test_compression_band_breaks_at_gaps_and_shades_only_up_to_the_event():
+    """No band across bins without data; an early dip that recovers is not an onset."""
+    t = np.arange(-950.0, 0, 100.0)
+    mean = np.array([-.1, .0, .0, np.nan, np.nan, .0, .0, .0, .0, -.05])
+    err = np.where(np.isfinite(mean), 0.04, np.nan)
+    args = (t, t, [mean], mean, err, np.full(10, .5), np.full(10, .1), np.full(10, 5.), np.full(10, .1))
+    fig, ax = plots.plot_compression_ensemble(*args, window_fs=1000)
+    band = ax[0].collections[0]
+    assert len(band.get_paths()) == 2
+    for path in band.get_paths():
+        x = path.vertices[:, 0]
+        assert x.max() <= -750 or x.min() >= -450
+    assert not any("sigma" in lab for lab in ax[0].get_legend_handles_labels()[1])
+    plt.close(fig)
+    mean[-1] = -.1                                      # now significant in the last bin only
+    fig, ax = plots.plot_compression_ensemble(*args, window_fs=1000)
+    assert any("last 100 fs" in lab for lab in ax[0].get_legend_handles_labels()[1])
+    plt.close(fig)
+
+
+def test_rotation_jump_scan_skips_missing_points():
+    fig, axes = plots.plot_rotation_jump_scan({"x": _scan_panel()})
+    model = [c for c in axes[0, 0].containers if "model" in c.get_label()][0]
+    assert len(model.lines[0].get_xdata()) == 4                 # NaN at 500 fs left out

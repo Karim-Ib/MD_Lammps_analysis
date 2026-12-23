@@ -44,7 +44,7 @@ def _chain_bonds(stored_o, box, n_o):
     out = []
     for i in range(n_o - 1):
         d = float(np.linalg.norm(minimum_image(stored_o[i + 1] - stored_o[i], box)))
-        out.append(HBond(i, i, i + 1, d, 170.0))
+        out.append(HBond(i, i, i + 1, d, 170.0, 5.0))
     return out
 
 
@@ -222,7 +222,7 @@ def test_scene_save_load_roundtrip(tmp_path):
 
 
 def test_display_set_shells_and_owned_hydrogens():
-    bonds = [[HBond(0, 0, 1, 2.6, 170.0), HBond(1, 1, 2, 2.7, 165.0), HBond(5, 5, 0, 2.7, 160.0)]]
+    bonds = [[HBond(0, 0, 1, 2.6, 170.0, 5.0), HBond(1, 1, 2, 2.7, 165.0, 8.0), HBond(5, 5, 0, 2.7, 160.0, 10.0)]]
     h_to_o = np.array([[0, 1, 2, 3, 4, 5, 0, 1]])
     o, shell, h = sc.select_display_set(np.array([0]), np.array([-1]), [None], bonds, h_to_o,
                                         shells=1)

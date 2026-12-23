@@ -656,7 +656,7 @@ h5 = Path("Z:/cluster_runs/n_608/run_20251210_n608_neutral/results/neutral_run_1
 if h5.exists():
     from mdwater import constants
     rows = scan_hbond_cutoff.scan(h5, [2.5, 2.7, 2.85, 3.0, 3.2, 3.5], max_frames=400, stride=20,
-                                  min_angle=150.0, depth=3, atom_types=AtomTypes())
+                                  criterion="hoo30", depth=3, atom_types=AtomTypes())
     %matplotlib inline
     plots.plot_cutoff_scan([r["cutoff_ang"] for r in rows],
                            [100 * r["wire_present_fraction"] for r in rows],
@@ -682,10 +682,12 @@ if HAVE:
     ec = ensemble_compression
     st = json.loads((ENS / "ensemble_compression_stats.json").read_text())
     W, B, RB, MR = st["window_fs"], st["bin_fs"], st["resid_bin_fs"], st["min_events_per_bin"]
-    series = [x for x in (ec.per_run_series(r, 5e-4) for r in RUNS) if x]
+    wires = [ec.load_wire_series(r) for r in RUNS]          # all runs feed the length reference
+    ref_oo = ec.wire_length_reference(wires)
+    series = [x for x in (ec.per_run_series(r, 5e-4, ref_oo) for r in RUNS) if x]
     r_edges, edges = np.arange(-W, RB, RB), np.arange(-W, B, B)
     resid = np.stack([ec._bin(x["tau_fs"], x["residual"], r_edges) for x in series])
-    r_m, r_e, _ = ec._jackknife(resid, MR)
+    r_m, r_e, _ = ec.jackknife_curves(wires, lambda ws: ec.residual_curves(ws, 5e-4, r_edges), MR)
     p_m, p_e, _ = ec._jackknife(np.stack([ec._bin(x["tau_fs"], x["has_wire"], edges) for x in series]), MR)
     d_m, d_e, _ = ec._jackknife(np.stack([ec._bin(x["ion_tau_fs"], x["ion_dist"], edges) for x in series]), MR)
     plots.plot_compression_ensemble(0.5 * (r_edges[1:] + r_edges[:-1]), 0.5 * (edges[1:] + edges[:-1]),
@@ -810,8 +812,9 @@ Two questions about *what decides* a transfer (`mdwater.observables.solvation`,
 
 First the building blocks on hand-built geometries, then the real figures redrawn from the
 saved JSON. Proton sharing δ = d(O_ion,H) − d(O_other,H) has no agreed Zundel threshold,
-so fractions are reported as a sweep. Shell counts are given at two H-bond angles because
-the default criterion is stricter than Luzar–Chandler (FINDINGS F23).
+so fractions are reported as a sweep. Shell counts are given for the Luzar–Chandler criterion
+(`hoo30`, main) and for D–H⋯A ≥ 150° (`dha150`, sensitivity; FINDINGS F23). Hops to a new
+host and back-hops are kept apart: at a back-hop the receiving water was the ion just before (F29).
 """),
     code(r"""
 from mdwater.observables.solvation import (hydrogen_bonds_of, most_shared_proton,
@@ -850,18 +853,21 @@ for x, ns, nr, p_, e_ in zip(c.thresholds, c.n_success, c.n_reached, c.p, c.err)
     print(f"<= {x:g} links: {ns}/{nr} = {p_:.2f} +/- {e_:.2f}")
 """),
     code(r"""
+from mdwater.viz.style import hbond_angle_label
+
 def arr(x):
     return np.array([np.nan if v is None else v for v in x], dtype=float)
 
 SOLV, CAPT = ENS / "ion_solvation.json", ENS / "capture_radius.json"
 if HAVE and SOLV.exists():
     sv = json.loads(SOLV.read_text())
-    s150 = sv["by_angle"]["150"]
+    main_crit = next(iter(sv["by_criterion"]))
+    s_main = sv["by_criterion"][main_crit]
     tup = lambda t: (arr(t[0]), arr(t[1]), t[2])
     plots.plot_shell_populations(
-        {ion: {g: tup(t) for g, t in s150["populations"][ion].items() if g != "final"}
+        {ion: {g: tup(t) for g, t in s_main["populations"][ion].items() if g != "final"}
          for ion in ("oh", "h3o")}, sv["categories"],
-        hbond_label=r"H-bond: O-O $\leq$ 3.5, D-H$\cdots$A $\geq$ 150$^\circ$")
+        hbond_label=r"H-bond: O-O $\leq$ 3.5, " + hbond_angle_label(main_crit))
     plots.plot_sharing_delta(arr(sv["delta_edges"]),
                              {i: (arr(v[0]), arr(v[1])) for i, v in sv["delta"]["hist"].items()},
                              arr(sv["distance_edges"]),
@@ -869,14 +875,14 @@ if HAVE and SOLV.exists():
                               for i, d in sv["delta"]["shared"].items()})
     plots.plot_presolvation_aligned(
         arr(sv["tau_fs"]),
-        {(i, sd): (arr(s150["aligned"][i][sd][0]), arr(s150["aligned"][i][sd][1]))
+        {(i, sd): (arr(s_main["aligned"][i][sd][0]), arr(s_main["aligned"][i][sd][1]))
          for i in ("h3o", "oh") for sd in ("water", "ion")},
-        {(i, sd): tuple(s150["presolvation"][i][sd]["background"][:2])
+        {(i, sd): tuple(s_main["presolvation"][i][sd]["background"][:2])
          for i in ("h3o", "oh") for sd in ("water", "ion")},
-        {i: s150["aligned"][f"n_{i}_hops"] for i in ("h3o", "oh")})
+        {i: s_main["aligned"][f"n_{i}_hops"] for i in ("h3o", "oh")})
     plots.plot_attempt_presolvation(
         {i: {sd: {g: (v[0], np.nan if v[1] is None else v[1], v[2]) for g, v in d.items()}
-             for sd, d in s150["presolvation"][i].items()} for i in ("h3o", "oh")})
+             for sd, d in s_main["presolvation"][i].items()} for i in ("h3o", "oh")})
 else:
     print("ion_solvation.json not found: run results/ion_solvation.py (see README)")
 
@@ -890,6 +896,78 @@ if HAVE and CAPT.exists():
                                  hbond_cutoff=cr["hbond_cutoff_ang"])
 else:
     print("capture_radius.json not found: run results/capture_radius.py (see README)")
+"""),
+
+    md(r"""
+## 10. Ion reorientation: frame rotation vs reorientation by proton hops
+
+`mdwater.observables.ion_rotation`, `results/ion_rotation.py`. Body axis on the ion oxygen O*:
+OH⁻ the O→H bond, H₃O⁺ the threefold axis (normalised sum of the three O→H unit vectors;
+Liu et al. 2022). At a committed hop the axis jumps to the new O*.
+
+* **C_l(t) = ⟨P_l(u(0)·u(t))⟩** of the committed-pivot axis, following the charge, and restricted
+  to one committed O* (frame). D_r is taken **from these times**: D_r = 1/(τ₁ + 3τ₂) (exact for
+  small-step diffusion; Wilkins et al. 2017).
+* **Extended jump model** (Laage & Hynes 2006; Ivanov 1964): jump and frame rates add,
+  1/τ_l = k (1 − ⟨P_l(cos α)⟩) + l(l+1) D_r^frame with the hop rate k and the jump angle α.
+  Most hops at a short residence threshold are immediate back-hops, so the jump is defined at a
+  scanned residence threshold.
+* The rotational MSD of the unbounded rotation vector is **not** used for D_r: a jittering axis
+  makes ⟨φ²⟩ grow without reorienting (FINDINGS F24) -- shown in the first cell.
+"""),
+    code(r"""
+from mdwater.observables.ion_rotation import (d_r_from_times, ion_rotational_msd,
+                                              jump_frame_tau, orientation_tcf, tcf_time)
+rng = np.random.default_rng(0)
+
+# F24: an axis jittering in a ~10 deg cone never reorients, yet its rotational MSD grows
+T, dt = 20000, 0.0005
+x = np.zeros((T, 2))
+for i in range(1, T):
+    x[i] = 0.8 * x[i - 1] + np.deg2rad(10) * np.sqrt(0.4) * rng.normal(size=2)
+u = np.c_[x, np.ones(T)]; u /= np.linalg.norm(u, axis=1, keepdims=True)
+c = orientation_tcf(u, np.zeros(T, int), dt, 2001)
+for st in (1, 20):
+    f = ion_rotational_msd(np.zeros(T // st, int), u[::st], dt * st).fit_diffusion(fit_lag_ps=(0.3, 1.0))
+    print(f"stride {st * 0.5:4.1f} fs: 'D_r' from the rotational MSD = {f['D_total']:.3f} rad^2/ps")
+t1, _ = tcf_time(c.lag_times, c.c1, (0.3, 1.0)); t2, _ = tcf_time(c.lag_times, c.c2, (0.3, 1.0))
+print(f"C_1(1 ps) = {c.c1[-1]:.2f};  D_r from the times = {d_r_from_times(abs(t1), abs(t2)):.4f} rad^2/ps")
+
+# Jump model on a synthetic jump process: Poisson jumps (k = 2 /ps) of 90 deg, no frame motion
+def rot(v, w):
+    th = np.linalg.norm(w); k_ = w / th
+    return v * np.cos(th) + np.cross(k_, v) * np.sin(th) + k_ * (k_ @ v) * (1 - np.cos(th))
+acc = None
+for _ in range(100):
+    v = np.empty((1000, 3)); v[0] = [0, 0, 1.0]
+    for i in range(1, 1000):
+        if rng.random() < 2.0 * 0.01:
+            p = rng.normal(size=3); p -= (p @ v[i - 1]) * v[i - 1]
+            v[i] = rot(v[i - 1], np.pi / 2 * p / np.linalg.norm(p))
+        else:
+            v[i] = v[i - 1]
+    a = orientation_tcf(v, np.zeros(1000, int), 0.01, 200)
+    acc = a if acc is None else acc + a
+tau2, _ = tcf_time(acc.lag_times, acc.c2, (0.1, 1.0))
+print(f"jump process: tau_2 fitted {tau2:.3f} ps, jump model {jump_frame_tau(2, 2.0, np.full(5, np.pi/2), 0.0):.3f} ps")
+"""),
+    code(r"""
+ROT = ENS / "ion_rotation.json"
+if HAVE and ROT.exists():
+    rot_res = json.loads(ROT.read_text())
+    print(f"{'ion':4s} {'res (fs)':>8s} {'hops':>6s} {'k (1/ps)':>14s} {'back':>12s} "
+          f"{'tau2 direct':>14s} {'tau2 model':>14s} {'D_r frame':>16s}")
+    for s, rows in rot_res["species"].items():
+        for d in rows:
+            f = lambda k, n=2: f"{d[k][0]:.{n}f}+-{d[k][1]:.{n}f}"
+            print(f"{s:4s} {d['residence_fs']:8.0f} {d['n_hops']:6d} {f('hop_rate_per_ps'):>14s} "
+                  f"{f('back_hop_fraction'):>12s} {f('tau2_follow_ps'):>14s} "
+                  f"{f('tau2_jump_model_ps'):>14s} {f('D_r_frame', 3):>16s}"
+                  f"   ln(model/direct) l=1 {f('ln_tau1_model_over_direct')}, l=2 {f('ln_tau2_model_over_direct')}")
+    saved(ENS / "rotation_tcf.png"); saved(ENS / "rotation_jump_scan_l1.png")
+    saved(ENS / "rotation_jump_scan_l2.png")
+else:
+    print("ion_rotation.json not found: run results/ion_rotation.py (see README)")
 """),
 
     md(r"""
@@ -908,7 +986,9 @@ else:
 * Every figure is one `mdwater.viz.plots` call on plain arrays (§8), so it can be redrawn
   from saved outputs without re-running a driver.
 * Presolvation and capture (§9) are measured at the last frame with the proton still on
-  its donor; shell counts depend on the H-bond angle (F23), so both angles are reported.
+  its donor; shell counts depend on the H-bond criterion (F23), so two are reported.
+* Ion reorientation (§10): D_r from correlation times, never from the rotational MSD of a
+  jittering axis (F24); the jump model needs jumps that are not undone (residence scan).
 
 Next: `03_ensemble_evaluation.ipynb` for the pooled results; `refactor/README.md`
 §6.9–6.10 and §9–10 for the API, the physics conventions and the command

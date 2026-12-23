@@ -97,3 +97,49 @@ def test_generator_reports_remaining_min_OO_violations():
     O = clip_for_ckdtree(wb.O_positions, L)
     tree = cKDTree(O, boxsize=L)
     assert len(tree.query_pairs(r=2.3, output_type="ndarray")) == 0
+
+
+def test_triclinic_cell_is_refused():
+    """F18: overlaps were removed in the untilted cell only."""
+    tilted = np.array([[12.0, 0, 0], [4.0, 11.0, 0], [2.0, 3.0, 10.0]])
+    with pytest.raises(ValueError, match="triclinic"):
+        generate_water_box(WaterBoxSpec(n_molecules=44, box_length=tilted, seed=0))
+    wb = generate_water_box(WaterBoxSpec(n_molecules=30, box_length=np.diag([12.0, 11, 10]), seed=0))
+    np.testing.assert_allclose(wb.box, [12, 11, 10])
+
+
+def test_ion_inputs_can_be_seeded_at_a_chosen_separation():
+    """F31: one OH-/H3O+ pair at the requested distance, everything else neutral."""
+    g = pytest.importorskip("results.generate_ion_inputs_n608")
+    a, b = np.random.SeedSequence(3).spawn(2)
+    atoms, box, info = g.generate_one(a, b, target_oo=11.0)
+    assert abs(info["oo_distance"] - 11.0) <= g.OO_EPS
+    assert atoms.shape == (3 * 608, 5)
+    assert min(info["h3o_hoh_angles_deg"]) > 100
+
+
+def test_ion_input_defaults_spread_the_separation(tmp_path, monkeypatch):
+    """F31: the default batch covers 8-15 A at 0.90 g/cm3; distances re-measured from the files."""
+    import json
+    from mdwater.ions.tracker import identify_ions
+    from mdwater.pbc import minimum_image
+    g = pytest.importorskip("results.generate_ion_inputs_n608")
+    n = len(g.TARGET_OO)
+    monkeypatch.setattr("sys.argv", ["x", "--out-dir", str(tmp_path), "--n-runs", str(n)])
+    g.main()
+    runs = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))["runs"]
+    measured = []
+    for r in runs:
+        lines = (tmp_path / r["file"]).read_text().splitlines()
+        box = np.array([float(ln.split()[1]) - float(ln.split()[0]) for ln in lines
+                        if ln.rstrip().endswith("hi") and "lo" in ln])
+        start = next(i for i, ln in enumerate(lines) if ln.startswith("Atoms")) + 2
+        a = np.array([ln.split()[:5] for ln in lines[start:start + 3 * 608]], dtype=float)
+        H, O = a[a[:, 1] == 1, 2:], a[a[:, 1] == 2, 2:]
+        ions = identify_ions(H, O, box)
+        d = minimum_image(O[ions.oh_indices[0]] - O[ions.h3o_indices[0]], box)
+        measured.append(np.linalg.norm(d))
+        mass_g = 608 * (2 * 1.008 + 15.999) / 6.02214076e23
+        assert mass_g / (box.prod() * 1e-24) == pytest.approx(0.90, rel=1e-3)
+        assert r["n_min_OO_violations"] == 0
+    np.testing.assert_allclose(measured, [8.0, 9.75, 11.5, 13.25, 15.0], atol=g.OO_EPS + 1e-3)

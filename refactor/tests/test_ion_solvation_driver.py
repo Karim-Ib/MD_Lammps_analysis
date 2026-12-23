@@ -84,3 +84,19 @@ def test_event_flags_from_window_shells():
     np.testing.assert_array_equal(r["ion"][[0, 1, 3]], [0.0, 1.0, 1.0])   # OH- hyper
     assert r["ion_acc"].tolist() == [4, 0, -1, 0]
     assert np.isnan(r["water"][2]) and not r["valid"][2]
+
+
+def test_back_hops_are_split_from_new_hops():
+    """F29: O0 -> O1 -> O0 -> O2 is new, back, new."""
+    host = np.repeat([0, 1, 0, 2], 30)
+    x = np.array([5.0, 7.5, 5.0])[host]
+    y = np.array([5.0, 5.0, 7.5])[host]
+    z = _trace(T=120)
+    z["first_h3o"], z["h3o_pos"] = host, np.c_[x, y, np.full(120, 5.0)]
+    ev = [e for e in m.collect_events(z, "run", None, None) if e["type"] == "h3o_hop"]
+    assert [e["back"] for e in ev] == [False, True, False]
+    q = {"type": np.array(["h3o_hop"] * 3), "valid": np.ones(3, bool),
+         "committed": np.ones(3, bool), "back": np.array([e["back"] for e in ev])}
+    assert m._select(q, "h3o_hop", "new").tolist() == [True, False, True]
+    assert m._select(q, "h3o_hop", "back").tolist() == [False, True, False]
+    assert m._select(q, "h3o_hop", None).all()

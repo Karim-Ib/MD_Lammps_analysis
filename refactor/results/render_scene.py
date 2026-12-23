@@ -19,13 +19,14 @@ from pathlib import Path
 
 import numpy as np
 
+from mdwater.config import stored_hbond_criterion
 from mdwater.viz.render_config import RenderConfig
 from mdwater.viz.scene import load_scene
 
 CAPTION_NOTES = [
     "O-H sticks: radius full below {oh_full} A, zero above {oh_zero} A, smooth in between "
     "(drawing convention, not a bond order); ion colours follow the tracked identity.",
-    "H-bonds drawn with the hop-ready criterion {cutoff} A / {angle} deg, so many ordinary "
+    "H-bonds drawn with the hop-ready criterion O-O <= {cutoff} A, angle {angle}, so many ordinary "
     "liquid H-bonds are not shown; opacity fades at the criterion's edges (geometry, not energy).",
     "Wire: directed donor->acceptor path H3O+ -> OH-; its H atoms (transferring protons) in gold.",
     "Stored frames only, no interpolation; the camera follows the smoothed centre of the "
@@ -58,7 +59,7 @@ def _provenance(out: Path, scene, cfg: RenderConfig, extra: dict) -> None:
     look = cfg.look
     notes = [n.format(oh_full=look.oh_full, oh_zero=look.oh_zero,
                       cutoff=scene.meta.get("hbond_cutoff_ang"),
-                      angle=scene.meta.get("hbond_min_angle_deg")) for n in CAPTION_NOTES]
+                      angle=stored_hbond_criterion(scene.meta)) for n in CAPTION_NOTES]
     data = {"render_config": cfg.to_dict(), "scene_meta": scene.meta,
             "caption_notes": notes, **extra}
     Path(str(out) + ".render.json").write_text(json.dumps(data, indent=2, default=str))

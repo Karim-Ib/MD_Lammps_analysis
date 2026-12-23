@@ -26,7 +26,7 @@ def _scene(F=6, segment=None, drift=None, wire_frames=None):
     O = o0[None] + drift[:, None, :]
     H = h0[None] + drift[:, None, :]
     h2o = np.tile(np.array([0, 1, 2, 0, 1, 2]), (F, 1))
-    bonds = [[HBond(0, 0, 1, 2.6, 175.0), HBond(1, 1, 2, 2.6, 175.0)] for _ in range(F)]
+    bonds = [[HBond(0, 0, 1, 2.6, 175.0, 3.0), HBond(1, 1, 2, 2.6, 175.0, 3.0)] for _ in range(F)]
     h3o, oh = np.zeros(F, int), np.full(F, 2)
     wires = [sc.frame_wire(bonds[f], 0, 2) for f in range(F)]
     if wire_frames is not None:
@@ -34,7 +34,7 @@ def _scene(F=6, segment=None, drift=None, wire_frames=None):
     seg = np.zeros(F, int) if segment is None else np.asarray(segment)
     s = sc.build_scene(O, H, h2o, box, np.arange(100, 100 + F), seg, h3o, oh, bonds, wires,
                        meta={"timestep_ps": 0.0005, "recombination_frame": 100 + F - 2,
-                             "hbond_cutoff_ang": 2.85, "hbond_min_angle_deg": 150.0})
+                             "hbond_cutoff_ang": 2.85, "hbond_criterion": "hoo30"})
     return s
 
 
@@ -65,14 +65,16 @@ def test_transfer_protons_are_the_wire_hbond_hydrogens():
 
 def test_hbond_opacity_fades_only_at_the_criterion_edges():
     geom = np.array([[2.60, 175.0], [2.85, 175.0], [2.775, 175.0], [2.6, 150.0], [2.6, 152.5]])
-    a = rg.hbond_opacity(geom, 2.85, 150.0, 0.15, 5.0)
+    a = rg.hbond_opacity(geom, 2.85, "dha150", 0.15, 5.0)     # scenes before 2026-12-23
     np.testing.assert_allclose(a, [1.0, 0.0, 0.5, 0.0, 0.5])
+    lc = np.array([[2.6, 140.0, 10.0], [2.6, 140.0, 30.0], [2.6, 140.0, 27.5]])
+    np.testing.assert_allclose(rg.hbond_opacity(lc, 2.85, "hoo30", 0.15, 5.0), [1.0, 0.0, 0.5])
 
 
 def test_wire_links_are_never_faded():
-    """A wire link at the edge of the criterion (run 0: 2.827 A, 150.6 deg) must stay visible."""
+    """A wire link at the edge of the criterion (2.827 A, 29.5 deg) must stay visible."""
     s = _scene(wire_frames={0})
-    s.hbond_geom[:] = [2.827, 150.6]                     # every bond at the criterion edge
+    s.hbond_geom[:] = [2.827, 137.0, 29.5]                     # every bond at the criterion edge
     a0 = rg.hbond_draw_opacity(s, 0, 0.15, 5.0)          # frame 0: both bonds are wire links
     a1 = rg.hbond_draw_opacity(s, 1, 0.15, 5.0)          # frame 1: no wire -> ordinary bonds fade
     np.testing.assert_array_equal(a0, [1.0, 1.0])
@@ -228,3 +230,14 @@ def test_pyvista_smoke_snapshot_and_clip(tmp_path):
     assert tt.shape[1] == 100 and tt.shape[0] < 75                         # trims on alpha
     mp4 = backend.render_clip(s, cfg, tmp_path / "frames", tmp_path / "c.mp4", log=None)
     assert mp4.stat().st_size > 0 and len(list((tmp_path / "frames").glob("*.png"))) == 4
+
+
+def test_tubes_end_on_the_atom_surfaces():
+    """The rim of a trimmed tube lies exactly on both spheres; touching atoms get no tube."""
+    a = np.array([[0.0, 0, 0], [0, 0, 0]])
+    b = np.array([[0.0, 0, 2.0], [0, 0, 0.5]])
+    start, end, vis = rg.surface_segments(a, b, 0.5, 0.3, 0.1)
+    assert vis.tolist() == [True, False]
+    rim = np.array([0.1, 0, 0])
+    assert np.linalg.norm(start[0] + rim - a[0]) == pytest.approx(0.5)
+    assert np.linalg.norm(end[0] + rim - b[0]) == pytest.approx(0.3)

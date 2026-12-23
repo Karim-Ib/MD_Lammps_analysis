@@ -9,9 +9,12 @@ Conventions (state them in the caption):
   within ``oh_zero``; its radius is full below ``oh_full`` and goes smoothly to 0
   at ``oh_zero``. A drawing convention, not a bond order; ion highlighting
   still follows the discrete trace.
+* Sticks and H-bond tubes run from atom surface to atom surface, never inside an atom;
+  the two-tone joint of a stick is the middle of its visible part, the oxygen half has
+  the colour of its oxygen (ions in their reserved colour).
 * Transferring protons: the H atoms of the H-bonds that form the wire (between
   consecutive wire oxygens), drawn gold.
-* H-bond opacity fades to 0 at the edges of the 2.85 A / 150 deg criterion so
+* H-bond opacity fades to 0 at the edges of the scene's own criterion so
   bonds do not pop in and out; it encodes geometry, not energy. Wire links are
   never faded: the wire exists in that frame, so every link of it is drawn.
 * The camera follows the centre of the displayed oxygens, Gaussian-smoothed
@@ -26,6 +29,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from mdwater.config import stored_hbond_criterion
 from mdwater.pbc import minimum_image
 from mdwater.viz.scene import Scene
 
@@ -50,6 +54,23 @@ def oh_sticks(o: NDArray, h: NDArray, full: float, zero: float
     return oi.astype(np.int64), hi.astype(np.int64), stick_strength(d[oi, hi], full, zero)
 
 
+def surface_segments(a: NDArray, b: NDArray, r_a, r_b, r_tube
+                     ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.bool_]]:
+    """Visible part of tubes joining spheres at ``a`` (radius ``r_a``) and ``b`` (``r_b``).
+
+    Returns ``(start, end, visible)``. Each end sits where the tube's rim meets the sphere,
+    ``sqrt(R^2 - r_tube^2)`` from its centre, so no tube is drawn inside an atom: in a
+    translucent molecule it would show through as crossed sticks. ``visible`` is False when
+    the spheres leave no gap.
+    """
+    a, b = (np.asarray(x, dtype=np.float64).reshape(-1, 3) for x in (a, b))
+    d = np.linalg.norm(b - a, axis=1)
+    unit = (b - a) / np.where(d > 0, d, 1.0)[:, None]
+    in_a, in_b = (np.broadcast_to(np.sqrt(np.maximum(np.square(r) - np.square(r_tube), 0.0)),
+                                  d.shape) for r in (r_a, r_b))
+    return a + in_a[:, None] * unit, b - in_b[:, None] * unit, d > in_a + in_b
+
+
 def transfer_protons(scene: Scene, f: int) -> NDArray[np.int64]:
     """Displayed-H indices of the H-bonds between consecutive wire oxygens."""
     w = scene.wire_at(f)
@@ -68,12 +89,19 @@ def wire_hbond_mask(scene: Scene, f: int) -> NDArray[np.bool_]:
     return np.array([(int(d), int(a)) in links for d, _, a in hb], dtype=bool)
 
 
-def hbond_opacity(geom: NDArray[np.floating], cutoff: float, min_angle: float,
+def hbond_opacity(geom: NDArray[np.floating], cutoff: float, criterion: str,
                   fade_dist: float, fade_angle: float) -> NDArray[np.float64]:
-    """Opacity per H-bond: 1 well inside the criterion, linearly to 0 at its edges."""
-    geom = np.asarray(geom, dtype=np.float64).reshape(-1, 2)
+    """Opacity per H-bond: 1 well inside the criterion, linearly to 0 at its edges.
+
+    ``geom`` rows: O-O, D-H...A angle, H-O_d...O_a angle (scenes before 2026-12-23 lack the
+    last one); ``criterion`` = ``HBondConfig.tag`` says which angle has the edge."""
+    geom = np.atleast_2d(np.asarray(geom, dtype=np.float64))
+    if geom.size == 0:
+        return np.empty(0)
+    limit = float(criterion[3:])
+    margin = geom[:, 1] - limit if criterion.startswith("dha") else limit - geom[:, 2]
     a = np.clip((cutoff - geom[:, 0]) / fade_dist, 0.0, 1.0) if fade_dist > 0 else 1.0
-    b = np.clip((geom[:, 1] - min_angle) / fade_angle, 0.0, 1.0) if fade_angle > 0 else 1.0
+    b = np.clip(margin / fade_angle, 0.0, 1.0) if fade_angle > 0 else 1.0
     return np.asarray(a * b, dtype=np.float64) * np.ones(geom.shape[0])
 
 
@@ -81,7 +109,7 @@ def hbond_draw_opacity(scene: Scene, f: int, fade_dist: float, fade_angle: float
                        ) -> NDArray[np.float64]:
     """Opacity per H-bond of frame ``f``: faded at the criterion edges, wire links always 1."""
     alpha = hbond_opacity(scene.hbond_geom_at(f), float(scene.meta.get("hbond_cutoff_ang", 2.85)),
-                          float(scene.meta.get("hbond_min_angle_deg", 150.0)),
+                          stored_hbond_criterion(scene.meta),
                           fade_dist, fade_angle)
     alpha[wire_hbond_mask(scene, f)] = 1.0
     return alpha

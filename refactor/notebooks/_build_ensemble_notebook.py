@@ -359,13 +359,13 @@ Does the H-bond wire bridging the ions contract before neutralisation?
 
 Two confounds are controlled: the wire also *shortens* as the ions approach, and
 shorter wires genuinely have shorter mean O–O — so the statistic is a
-**wire-length-controlled residual**, referenced against non-terminal episodes only.
-Per run, the reactive episode is ranked against that run's own non-reactive wire
-episodes.
+**wire-length-controlled residual**: O–O minus the mean of wires of the same length
+in the non-terminal episodes of *all* runs. Per run, the reactive episode is ranked
+against the episodes of comparable length (longer episodes reach lower minima by chance).
 
 With several runs this stops being an n=1 anecdote: each run contributes one
 independent reactive episode. Wires are the **directed** H₃O⁺ → OH⁻ relay paths;
-with only 4 events, treat the per-run p-values as weak evidence."""),
+with only 4 events, the per-run ranks are weak evidence."""),
 
     code("""
 rows = []
@@ -377,14 +377,15 @@ for run in runs:
 if not rows:
     print("No wire-compression results yet (only runs that recombine produce them).")
 else:
-    print(f"{'run':<18}{'resid/Å':<11}{'raw O–O/Å':<12}{'p':<9}{'episodes':<10}{'links contracting'}")
+    print(f"{'run':<18}{'resid/Å':<11}{'raw O–O/Å':<12}{'rank':<9}{'episodes':<10}{'links contracting'}")
     print("-" * 84)
     for run, st in rows:
         t = st["terminal_episode"]; c = st["collectivity"]
+        q = st["terminal_rank_among_comparable_length"]
         links = (f"{c['total_links_contracting']}/{c['total_links_examined']}"
                  if c.get("resolved") else "unresolved")
         print(f"{run:<18}{t['min_residual_ang']:<11.4f}{t['min_raw_oo_ang']:<12.4f}"
-              f"{st['empirical_p_terminal_most_compressed']:<9.4f}"
+              f"{str(q['rank']) + '/' + str(q['pool']):<9}"
               f"{st['n_wire_episodes']:<10}{links}")
 
     fig, ax = plt.subplots(figsize=(6.5, 3.8), constrained_layout=True)

@@ -7,6 +7,9 @@ sampled every ``hbond_stride`` frames), merged across up to ``k`` missed samples
 (``--missed-samples``, gap_merge = (k + 1) * stride - 1; k = 0 is the Phase B /
 ``n_wire_events`` definition).
 
+Final episodes are cut at the clean pre-transfer reference frame of Phase A: later the
+wire is short because the protons are already moving (FINDINGS F27).
+
 Per episode: fewest wire links (wire O count - 1) and closest ion O-O distance
 (tracked ions of ``ion_trace.npz``, per-frame box) inside it; outcome:
 
@@ -34,6 +37,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 
+from mdwater.config import stored_hbond_criterion
 from mdwater.observables.hbond_network import wire_episodes
 from mdwater.observables.recombination_approach import committor_by_minimum
 from mdwater.pbc import minimum_image
@@ -57,7 +61,7 @@ def load_run(rd: Path) -> dict:
             "recombined": bool(rec["recombined"]), "rec_frame": int(rec["frame"]),
             "dt_fs": float(z["timestep_ps"]) * 1000.0,
             "hbond_cutoff_ang": hb.get("hbond_cutoff_ang"),
-            "hbond_min_angle_deg": hb.get("hbond_min_angle_deg"),
+            "hbond_criterion": stored_hbond_criterion(hb),
             "wire_definition": hb.get("wire_definition")}
 
 
@@ -72,9 +76,14 @@ def episodes(run: dict, missed: int) -> list[dict]:
     end_frame = run["n_trace"]
     out = []
     for s, e in wire_episodes(has, gap_merge=(missed + 1) * st - 1):
-        lk = links[s:e]
-        dd = d[s:min(e, d.size)]
         reaches_end = e + st >= end_frame
+        # A final episode counts only up to the last frame with every proton on its donor:
+        # afterwards the wire shortens because the transfer is under way (FINDINGS F27).
+        cut = e
+        if reaches_end and run["recombined"] and run.get("reference_frame") is not None:
+            cut = max(s, min(e, run["reference_frame"] + 1))
+        lk = links[s:cut]
+        dd = d[s:min(cut, d.size)]
         if reaches_end and not run["recombined"]:
             outcome = "censored"
         elif reaches_end and run["recombined"]:
@@ -90,7 +99,7 @@ def episodes(run: dict, missed: int) -> list[dict]:
         out.append({"run": run["name"], "start": int(s), "end": int(e),
                     "min_links": float(np.nanmin(lk)) if np.isfinite(lk).any() else np.nan,
                     "min_distance": float(np.nanmin(dd)) if np.isfinite(dd).any() else np.nan,
-                    "outcome": outcome, "fs_before_recombination": first})
+                    "outcome": outcome, "cut": int(cut), "fs_before_recombination": first})
     return out
 
 
@@ -140,19 +149,32 @@ def main() -> None:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--runs", nargs="+", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--final-transfer", type=Path, default=None,
+                   help="Phase A JSON with the pre-transfer reference frames "
+                        "(default: <out>/final_transfer_order.json)")
     p.add_argument("--missed-samples", type=int, nargs="+", default=[0, 5, 12],
                    help="episode gap tolerance in missed samples; the first is the main result")
     p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     runs = [load_run(rd) for rd in a.runs]
+    fpath = a.final_transfer or a.out / "final_transfer_order.json"
+    if not fpath.exists():
+        raise SystemExit(f"{fpath} missing: run results.final_transfer_order first (F27)")
+    ref = {e["name"]: e.get("reference_frame") for e in json.loads(fpath.read_text())["events"]}
+    for r in runs:
+        r["reference_frame"] = ref.get(r["name"])
+        if r["recombined"] and r["reference_frame"] is None:
+            raise SystemExit(f"{r['name']}: no clean pre-transfer reference in {fpath}")
     names = [r["name"] for r in runs]
-    for key in ("stride", "hbond_cutoff_ang", "hbond_min_angle_deg", "dt_fs"):
+    for key in ("stride", "hbond_cutoff_ang", "hbond_criterion", "dt_fs"):
         if len({r[key] for r in runs}) != 1:
             raise SystemExit(f"runs differ in {key}")
     res = {"runs": names, "wire_definition": runs[0]["wire_definition"],
            "hbond_cutoff_ang": runs[0]["hbond_cutoff_ang"],
-           "hbond_min_angle_deg": runs[0]["hbond_min_angle_deg"],
+           "hbond_criterion": runs[0]["hbond_criterion"],
+           "final_episode_cut": "clean pre-transfer reference frame (FINDINGS F27)",
+           "reference_frames": {r["name"]: r["reference_frame"] for r in runs},
            "sample_stride_frames": runs[0]["stride"], "dt_fs": runs[0]["dt_fs"],
            "link_length": link_length(runs), "by_missed_samples": {}}
     rows = []

@@ -210,3 +210,11 @@ __all__ = [
     "get_style", "pm", "replace", "save_figure", "species_color", "species_label",
     "style_context",
 ]
+
+
+def hbond_angle_label(tag: str) -> str:
+    """Mathtext label of an H-bond criterion tag (``HBondConfig.tag``)."""
+    deg = f"{float(tag[3:]):g}$^\\circ$"
+    if tag.startswith("hoo"):
+        return r"H-O$_\mathrm{d}\cdots$O$_\mathrm{a}$ $\leq$ " + deg
+    return r"D-H$\cdots$A $\geq$ " + deg

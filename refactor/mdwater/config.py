@@ -32,9 +32,17 @@ class AtomTypes:
 
 @dataclass(frozen=True)
 class HBondConfig:
-    """Geometric hydrogen-bond criterion (Luzar-Chandler 1996)."""
+    """Geometric hydrogen-bond criterion: O-O distance plus exactly one angle.
+
+    Default: Luzar & Chandler (Nature 379, 55 (1996)), angle H-O_d...O_a at the
+    donor oxygen <= ``max_hoo_angle_degrees`` (30 deg). Setting
+    ``min_angle_degrees`` instead selects the angle D-H...A at the hydrogen
+    >= that value (150 deg was the default before 2026-12-23; it is stricter,
+    FINDINGS F23). Setting both is an error, so no angle is silently ignored.
+    """
     oo_cutoff_angstrom: float = constants.HBOND_OO_CUTOFF_ANGSTROM
-    min_angle_degrees: float = constants.HBOND_MIN_ANGLE_DEG
+    min_angle_degrees: float | None = None
+    max_hoo_angle_degrees: float | None = None
     # k for KDTree candidate expansion during DFS. 20 was hardcoded in the
     # legacy DFS and silently truncated dense clusters; we let the caller
     # override.
@@ -43,8 +51,38 @@ class HBondConfig:
     def __post_init__(self) -> None:
         if self.oo_cutoff_angstrom <= 0:
             raise ConfigError("H-bond O-O cutoff must be positive")
-        if not (0.0 <= self.min_angle_degrees <= 180.0):
+        if self.min_angle_degrees is not None and self.max_hoo_angle_degrees is not None:
+            raise ConfigError("set min_angle_degrees or max_hoo_angle_degrees, not both")
+        if self.min_angle_degrees is None and self.max_hoo_angle_degrees is None:
+            object.__setattr__(self, "max_hoo_angle_degrees", constants.HBOND_MAX_HOO_ANGLE_DEG)
+        limit = self.min_angle_degrees if self.uses_dha else self.max_hoo_angle_degrees
+        if not (0.0 <= limit <= 180.0):
             raise ConfigError("H-bond angle threshold must be in [0, 180]")
+
+    @property
+    def uses_dha(self) -> bool:
+        """True if the angle at the hydrogen is tested, False for Luzar-Chandler."""
+        return self.min_angle_degrees is not None
+
+    def accepts_angles(self, dha_deg, hoo_deg):
+        """Angle part of the criterion (scalars or arrays, degrees)."""
+        return dha_deg >= self.min_angle_degrees if self.uses_dha \
+            else hoo_deg <= self.max_hoo_angle_degrees
+
+    @property
+    def tag(self) -> str:
+        """Provenance tag of the angle criterion: ``hoo30`` or ``dha150``."""
+        return f"dha{self.min_angle_degrees:g}" if self.uses_dha \
+            else f"hoo{self.max_hoo_angle_degrees:g}"
+
+    @classmethod
+    def from_tag(cls, tag: str, oo_cutoff_angstrom: float = constants.HBOND_OO_CUTOFF_ANGSTROM
+                 ) -> "HBondConfig":
+        """Inverse of :attr:`tag`."""
+        for prefix, key in (("hoo", "max_hoo_angle_degrees"), ("dha", "min_angle_degrees")):
+            if tag.startswith(prefix):
+                return cls(oo_cutoff_angstrom=oo_cutoff_angstrom, **{key: float(tag[3:])})
+        raise ConfigError(f"unknown H-bond criterion {tag!r} (hoo<deg> or dha<deg>)")
 
 
 @dataclass(frozen=True)
@@ -63,6 +101,19 @@ class RDFConfig:
             raise ConfigError("RDF r_max must exceed r_min")
 
 
+DEFAULT_HBOND_CRITERION: str = HBondConfig().tag
+HBOND_CRITERION_HELP: str = ("H-bond angle criterion: hoo<deg> = H-O_d...O_a at most <deg> "
+                             "(Luzar-Chandler: hoo30, default), dha<deg> = D-H...A at least <deg>")
+
+
+def stored_hbond_criterion(meta) -> str:
+    """Criterion tag of a stored summary / scene; files before 2026-12-23 hold only the
+    D-H...A angle ``hbond_min_angle_deg``."""
+    if meta.get("hbond_criterion"):
+        return str(meta["hbond_criterion"])
+    return f"dha{float(meta.get('hbond_min_angle_deg') or 150.0):g}"
+
+
 @dataclass(frozen=True)
 class MSDConfig:
     """Mean squared displacement parameters."""
@@ -72,6 +123,8 @@ class MSDConfig:
     # Fraction of MSD to use for the diffusive-regime linear fit
     # (start, end) as fractions of total lag time.
     fit_range: tuple[float, float] = (0.2, 0.8)
+    # Fit window in ps (lo, hi); overrides ``fit_range``. The drivers always set it.
+    fit_lag_ps: tuple[float, float] | None = None
     dimension: int = 3
     # Average over every available time origin (windowed MSD) instead of
     # differencing against frame 0 only. Same expectation value, far lower
@@ -89,6 +142,8 @@ class MSDConfig:
         lo, hi = self.fit_range
         if not (0.0 <= lo < hi <= 1.0):
             raise ConfigError("MSD fit_range must satisfy 0 <= lo < hi <= 1")
+        if self.fit_lag_ps is not None and not (0.0 <= self.fit_lag_ps[0] < self.fit_lag_ps[1]):
+            raise ConfigError("MSD fit_lag_ps must satisfy 0 <= lo < hi")
         if self.dimension not in (1, 2, 3):
             raise ConfigError("MSD dimension must be 1, 2, or 3")
 

@@ -24,7 +24,7 @@ D8	Animation runs about 50 fs (100 frames) past recombination	agreed
 D9	Titles off in the thesis preset, on in slides	agreed
 D10	Look: matte materials, soft shadows	agreed
 D11	O-H stick radius varies smoothly with O-H distance (section 6.3)	default
-D12	Wire H-bonds use the production criterion, 2.85 A and 150 deg (section 6.4)	default
+D12	Wire H-bonds use the production criterion, 2.85 A and (since 2026-12-23, F23) H-O_d...O_a <= 30 deg (section 6.4)	default
 D13	Fixed atom set and set-centred camera per clip (section 6.2)	default
 D14	Gaps between episodes are hard cuts, N = 1 by default (section 7.2)	default
 3. Package layout and dependencies
@@ -107,7 +107,7 @@ Nearest-oxygen assignment switches a bond within one frame. Instead, draw a stic
 This is a drawing convention, not a bond order. State it in the caption.
 Ion highlighting still follows the discrete trace.
 6.4 Hydrogen bonds
-Use HBOND_OO_HOPREADY_ANGSTROM (2.85 Å) and 150°. Pass it explicitly: the HBondConfig default is 3.5 Å.
+Use HBOND_OO_HOPREADY_ANGSTROM (2.85 Å) and the default angle criterion (hoo30; 150° D–H…A before 2026-12-23). Pass it explicitly: the HBondConfig default is 3.5 Å.
 Consequence: 2.85 Å is the hop-ready criterion, so many ordinary liquid H-bonds will not be drawn. The caption must say so. Faint background bonds at 3.5 Å are an option, off by default.
 Wire: directed donor → acceptor path (F2).
 Drawn as a tapered or beaded tube from H to acceptor O. Opacity may fade to zero at the cutoffs to avoid popping. It encodes geometry, not energy.

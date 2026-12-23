@@ -27,7 +27,8 @@ from pathlib import Path
 import numpy as np
 
 from mdwater import constants
-from mdwater.config import AtomTypes, HBondConfig
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP,
+                            HBondConfig)
 from mdwater.observables.hbond import find_hydrogen_bonds
 from mdwater.observables.hbond_network import WIRE_DEFINITION_DIRECTED, wire_episodes
 from mdwater.trajectory import Trajectory
@@ -173,7 +174,8 @@ def main() -> None:
     p.add_argument("--shells", type=int, default=1)
     p.add_argument("--chunk", type=int, default=2000, help="lookback chunk, frames")
     p.add_argument("--hbond-cutoff", type=float, default=constants.HBOND_OO_HOPREADY_ANGSTROM)
-    p.add_argument("--hbond-min-angle", type=float, default=constants.HBOND_MIN_ANGLE_DEG)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     args = p.parse_args()
     if args.snapshot and (args.frame is None) == (args.time is None):
         p.error("--snapshot needs exactly one of --frame / --time")
@@ -182,13 +184,13 @@ def main() -> None:
     trace_path = args.run / "ion_trace.npz"
     trace = sc.load_ion_trace(trace_path)
     hdf5 = args.hdf5 or Path(summary["hdf5"])
-    cfg = HBondConfig(oo_cutoff_angstrom=args.hbond_cutoff, min_angle_degrees=args.hbond_min_angle)
+    cfg = HBondConfig.from_tag(args.hbond_criterion, args.hbond_cutoff)
     atom_types = AtomTypes()
     build = build_snapshot if args.snapshot else build_clip
     scene = build(args, summary, trace, hdf5, cfg, atom_types)
     scene.meta.update({
         "timestep_ps": float(summary["timestep_ps"]),
-        "hbond_cutoff_ang": args.hbond_cutoff, "hbond_min_angle_deg": args.hbond_min_angle,
+        "hbond_cutoff_ang": args.hbond_cutoff, "hbond_criterion": args.hbond_criterion,
         "wire_definition": WIRE_DEFINITION_DIRECTED,
         "sources": {"hdf5": str(hdf5), "ion_trace": str(trace_path),
                     "summary": str(args.run / "summary.json")},

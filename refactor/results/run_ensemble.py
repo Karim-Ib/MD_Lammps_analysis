@@ -9,7 +9,8 @@ Per run, in order:
    and D, H-bond network / Grotthuss wire / proton jumps, ion trace, figures;
 3. ``decompose_ion_msd`` -- vehicular/hopping/cross MSD decomposition with
    within-run block jackknife;
-4. ``analyze_wire_compression`` -- the pre-recombination wire-compression test
+4. after all runs: ``analyze_wire_compression`` -- the pre-recombination
+   wire-compression test against a wire-length reference pooled over the runs
    (skipped automatically for a run that never recombines).
 
 Then ``ensemble_aggregate`` pools everything with across-run jackknife errors,
@@ -36,7 +37,8 @@ from pathlib import Path
 
 import numpy as np
 
-from mdwater.config import AtomTypes
+from mdwater import constants
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP)
 from mdwater.io.lammpstrj_stream import stream_lammpstrj_to_hdf5
 
 from results import run_full_analysis
@@ -81,7 +83,7 @@ def process_run(name: str, source: Path, hdf5: Path, out: Path,
             dwell_frames=args.dwell_frames, max_ion_frames=args.max_ion_frames,
             atom_types=AtomTypes(hydrogen=args.hydrogen_type, oxygen=args.oxygen_type),
             do_hbond_network=True, hbond_cutoff=args.hbond_cutoff,
-            hbond_min_angle=args.hbond_min_angle, hbond_stride=args.hbond_stride,
+            hbond_criterion=args.hbond_criterion, hbond_stride=args.hbond_stride,
             hbond_network_depth=args.hbond_network_depth,
             jump_min_residence=args.jump_min_residence)
         log(f"[{name}] analysis done in {(time.time()-t0)/60:.1f} min")
@@ -102,13 +104,21 @@ def process_run(name: str, source: Path, hdf5: Path, out: Path,
         try:
             decompose_ion_msd.run(trace, out, n_blocks=args.n_blocks,
                                   min_residence=None,
-                                  fit_range=tuple(args.fit_range), fit_lag_ps=None)
+                                  fit_range=tuple(args.fit_range),
+                                  fit_lag_ps=tuple(args.fit_lag_ps))
             status["stages"]["decompose"] = "ok"
         except Exception as exc:
             log(f"[{name}] MSD decomposition failed: {exc}")
             status["stages"]["decompose"] = f"failed: {exc}"
 
-    # -- 4. wire compression ---------------------------------------------
+    return status
+
+
+def compress_run(name: str, hdf5: Path, out: Path, status: dict, ref_runs: list[Path],
+                 args: argparse.Namespace) -> None:
+    """Wire-compression test of one run; needs every run's analysis (pooled reference)."""
+    summary = json.loads((out / "summary.json").read_text())
+    trace = out / "ion_trace.npz"
     series = out / "hbond_network_timeseries.csv"
     comp = out / "compression"
     if not status["recombined"]:
@@ -126,15 +136,14 @@ def process_run(name: str, source: Path, hdf5: Path, out: Path,
                 recomb_frame=int(summary["recombination"]["frame"]),
                 timestep_ps=args.timestep_ps, approach_ps=args.approach_ps,
                 collective_window_ps=args.collective_window_ps,
-                hbond_cutoff=args.hbond_cutoff, hbond_min_angle=args.hbond_min_angle,
-                h_type=args.hydrogen_type, o_type=args.oxygen_type)
+                hbond_cutoff=args.hbond_cutoff, hbond_criterion=args.hbond_criterion,
+                h_type=args.hydrogen_type, o_type=args.oxygen_type,
+                reference_runs=[str(r) for r in ref_runs])
             awc.run(ns)
             status["stages"]["compression"] = "ok"
         except Exception as exc:
             log(f"[{name}] wire compression failed: {exc}")
             status["stages"]["compression"] = f"failed: {exc}"
-
-    return status
 
 
 def main() -> None:
@@ -158,14 +167,19 @@ def main() -> None:
     p.add_argument("--hydrogen-type", type=int, default=1)
     p.add_argument("--oxygen-type", type=int, default=2)
     p.add_argument("--hbond-cutoff", type=float, default=2.85)
-    p.add_argument("--hbond-min-angle", type=float, default=150.0)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--hbond-stride", type=int, default=5)
     p.add_argument("--hbond-network-depth", type=int, default=3)
     p.add_argument("--jump-min-residence", type=int, default=20)
     p.add_argument("--n-blocks", type=int, default=8)
     p.add_argument("--fit-range", type=float, nargs=2, default=(0.01, 0.05))
+    p.add_argument("--fit-lag-ps", type=float, nargs=2, default=constants.MSD_FIT_LAG_PS,
+                   help="ion MSD fit window in ps, the same for every run (FINDINGS F30)")
     p.add_argument("--approach-ps", type=float, default=1.5)
     p.add_argument("--collective-window-ps", type=float, default=0.1)
+    p.add_argument("--reference-runs", type=Path, nargs="+", default=None,
+                   help="further analysed run folders for the pooled wire-length reference")
     p.add_argument("--skip-aggregate", action="store_true")
     args = p.parse_args()
 
@@ -187,6 +201,12 @@ def main() -> None:
         (args.out / "run_status.json").write_text(json.dumps(statuses, indent=2))
 
     ok = [s["run"] for s in statuses if "error" not in s]
+    ref_runs = [args.out / r for r in ok] + list(args.reference_runs or [])
+    for st in statuses:
+        if "error" not in st:
+            compress_run(st["run"], Path(st["stages"]["hdf5"]), args.out / st["run"], st,
+                         ref_runs, args)
+    (args.out / "run_status.json").write_text(json.dumps(statuses, indent=2))
     log(f"per-run stage complete: {len(ok)}/{len(args.runs)} succeeded")
     if args.skip_aggregate or not ok:
         return
@@ -206,7 +226,8 @@ def main() -> None:
         from results import aggregate_msd_decomposition as amd
         res = amd.aggregate(args.out, args.out / "ensemble",
                             species=("H3O", "OH"),
-                            fit_range=tuple(args.fit_range), fit_lag_ps=None)
+                            fit_range=tuple(args.fit_range),
+                            fit_lag_ps=tuple(args.fit_lag_ps))
         for sp, d in res.items():
             if not isinstance(d, dict) or "D_total" not in d:
                 continue

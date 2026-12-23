@@ -48,8 +48,10 @@ matplotlib.use("Agg")
 from mdwater.viz import plots
 from mdwater.viz.style import save_figure
 
-from mdwater.config import AtomTypes
-from results.analyze_wire_compression import per_link_series
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP)
+from results.analyze_wire_compression import (load_wire_series, per_link_series,
+                                              wire_link_reference)
+from results.ensemble_compression import jackknife_curves
 
 
 def _bin(tau, vals, edges):
@@ -80,7 +82,7 @@ def _jack(curves, min_runs=2):
 
 
 def collect(run_dir: Path, hdf5: Path, approach_ps: float, dt: float,
-            cutoff: float, angle: float, types: AtomTypes) -> dict | None:
+            cutoff: float, criterion: str, types: AtomTypes) -> dict | None:
     summary = json.loads((run_dir / "summary.json").read_text())
     rec = summary.get("recombination", {})
     if not rec.get("recombined"):
@@ -88,7 +90,7 @@ def collect(run_dir: Path, hdf5: Path, approach_ps: float, dt: float,
     rf = int(rec["frame"])
     start = max(0, rf - int(approach_ps / dt))
     s = per_link_series(hdf5, run_dir / "ion_trace.npz", start, rf + 1,
-                        cutoff, angle, types)
+                        cutoff, criterion, types)
 
     tau = (s["frame"] - rf) * dt * 1000.0
     n_oxy = s["wire_n_oxy"]
@@ -97,52 +99,40 @@ def collect(run_dir: Path, hdf5: Path, approach_ps: float, dt: float,
         stats[key] = np.array([fn(L) if L.size else np.nan for L in s["links"]])
     stats["spread"] = stats["max"] - stats["min"]
 
-    # Length-controlled per-link residuals, so wires of different topology can be
-    # pooled. Conditioning on both time *and* wire length starves the bins: with a
-    # handful of events and a wire present only part of the time, a given
-    # (time, length) cell usually holds one event. Subtracting each length's own
-    # baseline first removes the topology dependence and lets all lengths pool.
-    d = np.genfromtxt(run_dir / "hbond_network_timeseries.csv", delimiter=",",
-                      names=True)
-    oo_series, k_series = d["wire_oo_ang"], d["wire_n_oxy"]
-    from results.analyze_wire_compression import (length_controlled_residuals,
-                                                  split_episodes)
-    eps = split_episodes(np.isfinite(oo_series))
-    _, reference = length_controlled_residuals(oo_series, k_series, eps,
-                                               exclude_last=True)
-    known = np.array(sorted(reference)) if reference else np.array([])
-
-    res_min, res_mean, res_max, frac = [], [], [], []
-    for L, k in zip(s["links"], n_oxy):
-        if L.size == 0 or known.size == 0:
-            res_min.append(np.nan); res_mean.append(np.nan)
-            res_max.append(np.nan); frac.append(np.nan)
-            continue
-        base = reference[int(known[np.argmin(np.abs(known - k))])]
-        r = L - base
-        res_min.append(r.min()); res_mean.append(r.mean()); res_max.append(r.max())
-        # Fraction of links sitting below their own length-matched baseline.
-        # This is the discriminator that survives the wire shortening: max-minus-
-        # min shrinks mechanically as the link count falls (~7 -> ~2.7 over this
-        # window) because an extreme-value range narrows with sample size, but a
-        # *fraction* does not care how many links there are.
-        #   collective -> every link compressed      -> fraction -> 1
-        #   localised  -> one link carries it        -> fraction -> 1/n_links
-        frac.append(float(np.mean(r < 0.0)))
-    stats["res_min"] = np.asarray(res_min)
-    stats["res_mean"] = np.asarray(res_mean)
-    stats["res_max"] = np.asarray(res_max)
-    stats["frac_compressed"] = np.asarray(frac)
+    # Raw links are kept; residuals need the pooled reference (link_residuals).
+    stats["links"] = s["links"]
     stats["n_links"] = np.where(n_oxy > 1, n_oxy - 1, np.nan).astype(float)
     return stats
 
 
+RESIDUAL_KEYS = ("res_min", "res_mean", "res_max", "frac_compressed")
+
+
+def link_residuals(series: dict, reference: dict[tuple[int, int], float]) -> dict:
+    """Per frame: min / mean / max over links of (O-O minus the reference of the same link in
+    non-reactive wires of the same length) and the fraction of links below it.
+
+    That fraction does not shrink mechanically with the link count (max - min does). Its null
+    value is 0.5: the reference is the median. Collective compression -> 1. NaN if any link of
+    the wire has no reference (FINDINGS F25)."""
+    out = {k: np.full(len(series["links"]), np.nan) for k in RESIDUAL_KEYS}
+    for i, (L, k) in enumerate(zip(series["links"], series["n_oxy"])):
+        if L.size == 0:
+            continue
+        r = L - np.array([reference.get((int(k), j + 1), np.nan) for j in range(L.size)])
+        if np.isfinite(r).all():
+            out["res_min"][i], out["res_mean"][i], out["res_max"][i] = r.min(), r.mean(), r.max()
+            out["frac_compressed"][i] = np.mean(r < 0.0)
+    return out
+
+
 def build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float,
-          bin_fs: float, dt: float, cutoff: float, angle: float,
+          bin_fs: float, dt: float, cutoff: float, criterion: str,
           types: AtomTypes, plot_style: str = "thesis") -> dict:
+    wires = [load_wire_series(rd) for rd, _ in pairs]     # all runs: reference
     series = []
     for rd, h5 in pairs:
-        s = collect(rd, h5, approach_ps, dt, cutoff, angle, types)
+        s = collect(rd, h5, approach_ps, dt, cutoff, criterion, types)
         if s:
             series.append(s)
             print(f"  {rd.name}: {s['tau'].size} frames, wire lengths "
@@ -182,10 +172,29 @@ def build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float,
         }
     # Pooled over all wire lengths, using the length-controlled per-link residuals.
     pooled = {}
-    for key in ("res_min", "res_mean", "res_max", "frac_compressed",
-                "n_links"):
-        pooled[key] = _jack(np.stack([_bin(s["tau"], s[key], edges)
-                                      for s in series]))
+    by_name = {s["name"]: s for s in series}
+    cache: dict = {}
+
+    def residuals_of(ws):
+        names = tuple(w["name"] for w in ws)
+        if names not in cache:
+            ref = wire_link_reference(ws)
+            cache[names] = {n: link_residuals(by_name[n], ref) for n in names if n in by_name}
+        return cache[names]
+
+    for key in RESIDUAL_KEYS:
+        pooled[key] = jackknife_curves(wires, lambda ws: np.stack(
+            [_bin(by_name[n]["tau"], r[key], edges) for n, r in residuals_of(ws).items()]))[:2]
+    pooled["n_links"] = _jack(np.stack([_bin(s["tau"], s["n_links"], edges) for s in series]))
+    late = {}
+    for n, r in residuals_of(wires).items():
+        m = (by_name[n]["tau"] >= -100.0) & (by_name[n]["n_oxy"] > 1)
+        ok = m & np.isfinite(r["frac_compressed"])
+        late[n] = {"frac_compressed": float(r["frac_compressed"][ok].mean()) if ok.any() else None,
+                   "fraction_without_reference": float(1 - ok.sum() / m.sum()) if m.any() else None}
+    result["reference_runs"] = [w["name"] for w in wires]
+    result["hbond_criterion"] = criterion
+    result["last_100fs_by_event"] = late
     pooled["res_spread"] = (pooled["res_max"][0] - pooled["res_min"][0],
                             np.hypot(pooled["res_max"][1], pooled["res_min"][1]))
     _figure_pooled(centres, pooled, out, approach_ps, len(series), plot_style)
@@ -201,6 +210,7 @@ def build(pairs: list[tuple[Path, Path]], out: Path, approach_ps: float,
             "spread_last_ang": float(pooled["res_spread"][0][fin[-1]]),
             "spread_is_confounded": ("max-min narrows mechanically as the link "
                                      "count falls; use frac_compressed instead"),
+            "frac_compressed_null": 0.5,
             "frac_compressed_first": float(pooled["frac_compressed"][0][fin[0]]),
             "frac_compressed_last": float(pooled["frac_compressed"][0][fin[-1]]),
             "frac_compressed_err_last": float(pooled["frac_compressed"][1][fin[-1]]),
@@ -237,7 +247,8 @@ def main() -> None:
     p.add_argument("--bin-fs", type=float, default=50.0)
     p.add_argument("--timestep-ps", type=float, default=5e-4)
     p.add_argument("--hbond-cutoff", type=float, default=2.85)
-    p.add_argument("--hbond-min-angle", type=float, default=150.0)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
     p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
@@ -249,7 +260,7 @@ def main() -> None:
         rd, _, h5 = spec.partition("=")
         pairs.append((Path(rd), Path(h5)))
     res = build(pairs, a.out, a.approach_ps, a.bin_fs, a.timestep_ps,
-                a.hbond_cutoff, a.hbond_min_angle,
+                a.hbond_cutoff, a.hbond_criterion,
                 AtomTypes(hydrogen=a.h_type, oxygen=a.o_type), a.plot_style)
     print(f"\n{res['n_events']} events")
     for k, v in res["by_wire_length"].items():

@@ -44,7 +44,8 @@ import matplotlib
 matplotlib.use("Agg")
 
 from mdwater import constants
-from mdwater.config import AtomTypes, HBondConfig, MSDConfig, RDFConfig, RecombinationConfig
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP,
+                            HBondConfig, MSDConfig, RDFConfig, RecombinationConfig)
 from mdwater.io.hdf5_backend import load_hdf5_trajectory
 from mdwater.io.lammpstrj_stream import stream_lammpstrj_to_hdf5
 from mdwater.ions.recombination import detect_recombination
@@ -56,6 +57,7 @@ from mdwater.observables.hbond_network import (
     ion_hbond_network,
     proton_jump_analysis,
     wire_lifetimes,
+    wire_bond_distances,
     wire_oo_distance,
 )
 from mdwater.observables.ion_distance import ion_pair_distance
@@ -160,7 +162,7 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
             max_ion_frames: int, atom_types: AtomTypes,
             do_hbond_network: bool = True,
             hbond_cutoff: float = constants.HBOND_OO_HOPREADY_ANGSTROM,
-            hbond_min_angle: float = 150.0, hbond_stride: int = 5,
+            hbond_criterion: str = DEFAULT_HBOND_CRITERION, hbond_stride: int = 5,
             hbond_network_depth: int = 3,
             jump_min_residence: int = 20, ion_max_hop_ang: float = 3.5,
             plot_style: str = "thesis") -> dict:
@@ -204,12 +206,13 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
     # bulk water, so an unbounded component would just be the whole box). Proton
     # jumps use the full-resolution ion identity + position (cheap), collected
     # unconditionally below.
-    hb_cfg = HBondConfig(oo_cutoff_angstrom=hbond_cutoff, min_angle_degrees=hbond_min_angle)
+    hb_cfg = HBondConfig.from_tag(hbond_criterion, hbond_cutoff)
     hb_frames: list[int] = []
     hb_oh_nbonds: list[int] = []
     hb_h3o_nbonds: list[int] = []
     hb_wire_noxy: list[int] = []
     hb_wire_oo: list[float] = []
+    hb_links: list[tuple] = []          # (frame, n_oxygens, link from the H3O+ end, O-O)
     h3o_ion_pos = np.full((T, 3), np.nan, dtype=np.float64)
     oh_ion_pos = np.full((T, 3), np.nan, dtype=np.float64)
     box_full = np.empty((T, 3), dtype=np.float64)
@@ -278,6 +281,9 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
                 hb_h3o_nbonds.append(h3_net.n_bonds if h3_net else -1)
                 hb_wire_noxy.append(len(wire) if wire else 0)
                 hb_wire_oo.append(wire_oo_distance(wire, O[i], box[i]) if wire else np.nan)
+                if wire:
+                    hb_links += [(t, len(wire), k + 1, d) for k, d in
+                                 enumerate(wire_bond_distances(wire, O[i], box[i]))]
 
         local = msd_idx[(msd_idx >= a) & (msd_idx < b)] - a
         if local.size:
@@ -296,17 +302,22 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
     nO = int(oxy_msd.shape[1]) if oxy_msd is not None else 0
 
     # ---------------------------------------------------------------- MSD
-    msd_cfg = MSDConfig(timestep_ps=timestep_ps * msd_stride)
+    msd_cfg = MSDConfig(timestep_ps=timestep_ps * msd_stride,
+                        fit_lag_ps=constants.MSD_FIT_LAG_PS)
     msd = compute_msd(oxy_msd, box_msd, msd_cfg)
-    D = translational_diffusion(msd, msd_cfg)
-    D_err = _oxygen_D_error(oxy_msd, box_msd, msd_cfg)   # jackknife over molecule blocks
+    if np.count_nonzero((msd.t >= msd_cfg.fit_lag_ps[0]) & (msd.t <= msd_cfg.fit_lag_ps[1])) >= 3:
+        D = translational_diffusion(msd, msd_cfg)
+        D_err = _oxygen_D_error(oxy_msd, box_msd, msd_cfg)   # jackknife over molecule blocks
+    else:                                      # no other window is substituted (F30)
+        D = D_err = float("nan")
+        log(f"WARNING: trajectory too short for the {msd_cfg.fit_lag_ps} ps fit window; D undefined")
     log(f"MSD computed over {oxy_msd.shape[0]} strided frames; "
         f"D = {D:.5f} +/- {D_err:.5f} Angstrom^2/ps")
 
     np.savetxt(out / "msd_oxygen.csv",
                np.column_stack([msd.t, msd.msd]),
                delimiter=",", header="t_ps,msd_ang2", comments="")
-    fig, _ = vplots.plot_msd(msd, diffusion_coefficient=D, diffusion_error=D_err,
+    fig, _ = vplots.plot_msd(msd, diffusion_coefficient=D if np.isfinite(D) else None, diffusion_error=D_err,
                              label="oxygen MSD", style=plot_style, title="Oxygen MSD")
     save_figure(fig, out / "msd_oxygen.png", plot_style, close=True)
 
@@ -503,10 +514,14 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
                        delimiter=",", header="frame,t_ps,jump_distance_ang",
                        comments="", fmt="%.6g")
 
+        np.savetxt(out / "wire_links.csv",
+                   np.array([q for q in hb_links if q[0] < end], dtype=float).reshape(-1, 4),
+                   delimiter=",", header="frame,n_oxy,link,oo_ang", comments="",
+                   fmt=["%d", "%d", "%d", "%.6g"])
         win_stats = hbond_window_stats(hbf, oh_nb, h3_nb, wnoxy, end, hbond_stride)
         hb_summary = {
             "hbond_cutoff_ang": hbond_cutoff,
-            "hbond_min_angle_deg": hbond_min_angle,
+            "hbond_criterion": hbond_criterion,
             "hbond_stride": hbond_stride,
             "hbond_network_depth": hbond_network_depth,
             "wire_definition": WIRE_DEFINITION_DIRECTED,
@@ -534,6 +549,7 @@ def analyze(hdf5: Path, out: Path, timestep_ps: float, msd_stride: int,
         "timestep_ps": timestep_ps,
         "total_time_ps": float(T * timestep_ps),
         "msd_stride": msd_stride,
+        "diffusion_fit_lag_ps": list(constants.MSD_FIT_LAG_PS),
         "diffusion_coefficient_ang2_per_ps": float(D),
         "diffusion_coefficient_ang2_per_ps_sem": float(D_err),
         "diffusion_coefficient_cm2_per_s": float(D) * 1e-16 / 1e-12,
@@ -608,7 +624,7 @@ def _write_markdown(path: Path, s: dict) -> None:
         lines += [
             "",
             "## Ion H-bond network / Grotthuss wire / proton dynamics",
-            f"- H-bond criterion: O-O <= {hb['hbond_cutoff_ang']} A, angle >= {hb['hbond_min_angle_deg']} deg; "
+            f"- H-bond criterion: O-O <= {hb['hbond_cutoff_ang']} A, angle {hb['hbond_criterion']}; "
             f"network = BFS depth {hb['hbond_network_depth']} around the ion; "
             f"timeseries sampled every {hb['hbond_stride']} frames ({hb['sampled_frames']:,} samples)",
             f"- ion lifetime analysed: **{hb['frames_in_ion_lifetime']:,}** frames "
@@ -667,8 +683,8 @@ def main() -> None:
                         "hop-ready criterion (2.85 A), matching run_ensemble.py and "
                         "the other drivers; pass 3.5 for the Luzar-Chandler "
                         "structural criterion")
-    p.add_argument("--hbond-min-angle", type=float, default=150.0,
-                   help="D-H..A minimum angle (deg) for H-bonds (default 150)")
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--hbond-stride", type=int, default=5,
                    help="compute the (costly) H-bond network/wire every Nth frame (default 5)")
     p.add_argument("--hbond-network-depth", type=int, default=3,
@@ -696,7 +712,7 @@ def main() -> None:
             args.max_ion_frames, atom_types,
             do_hbond_network=not args.no_hbond_network,
             hbond_cutoff=args.hbond_cutoff,
-            hbond_min_angle=args.hbond_min_angle,
+            hbond_criterion=args.hbond_criterion,
             hbond_stride=args.hbond_stride,
             hbond_network_depth=args.hbond_network_depth,
             jump_min_residence=args.jump_min_residence,

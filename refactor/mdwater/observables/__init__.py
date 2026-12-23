@@ -58,6 +58,20 @@ from mdwater.observables.solvation import (
     shell_counts,
     transfer_shells,
 )
+from mdwater.observables.ion_rotation import (
+    RotationSplit,
+    TCFAccumulator,
+    back_hop_fraction,
+    block_rotational_msd,
+    d_r_from_times,
+    ion_axis,
+    ion_rotational_msd,
+    jump_angles,
+    jump_frame_tau,
+    orientation_tcf,
+    rotation_split,
+    tcf_time,
+)
 from mdwater.observables.rotational import rotational_msd, rotational_diffusion
 from mdwater.observables.ion_distance import ion_pair_distance
 
@@ -118,6 +132,18 @@ __all__ = [
     "compute_msd",
     "translational_diffusion",
     "rotational_msd",
+    "RotationSplit",
+    "TCFAccumulator",
+    "back_hop_fraction",
+    "block_rotational_msd",
+    "d_r_from_times",
+    "ion_axis",
+    "ion_rotational_msd",
+    "jump_angles",
+    "jump_frame_tau",
+    "orientation_tcf",
+    "rotation_split",
+    "tcf_time",
     "rotational_diffusion",
     "ion_pair_distance",
 ]

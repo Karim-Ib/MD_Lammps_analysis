@@ -15,14 +15,15 @@ time axis so the sequence reads top to bottom:
    The length control matters: the wire also shortens as the ions approach, and
    shorter wires genuinely have shorter O-O (Spearman rho ~ +0.4), so a raw O-O
    trace would show a dip even with no compression at all. The reference is
-   built per run from its **non-terminal** episodes, so the reactive episode
-   never contributes to its own baseline.
+   pooled over all ``--runs`` from their non-reactive wires (runs that never
+   recombine contribute here too); a sample whose wire length has no reference is
+   left out and counted, never compared with another length (FINDINGS F25).
 2. **P(wire exists)** -- whether a continuous H3O+ -> OH- bridge is present.
 3. **ion separation** -- how far apart the two ions are.
 
-Runs are the independent unit: each contributes one curve, and the band is a
-delete-one-run jackknife over events. Runs that never recombine are excluded --
-they have no event to align on.
+Runs are the independent unit: the band is a delete-one-run jackknife in which the
+deleted run leaves both the average and the reference. Runs that never recombine have
+no event to align on and enter only the reference.
 
 Everything is read from the per-run CSVs (``hbond_network_timeseries.csv``,
 ``ion_pair_distance.csv``, ``summary.json``); the trajectory is never re-opened.
@@ -38,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -49,7 +51,8 @@ from mdwater.viz.style import save_figure
 
 from results.analyze_wire_compression import (
     length_controlled_residuals,
-    split_episodes,
+    load_wire_series,
+    wire_length_reference,
 )
 
 
@@ -79,31 +82,59 @@ def _jackknife(curves: np.ndarray, min_runs: int = 2
     return mean, err, counts
 
 
-def per_run_series(run: Path, dt_ps: float) -> dict | None:
+def per_run_series(run: Path, dt_ps: float, reference: dict[int, float]) -> dict | None:
     """Event-aligned residual / wire-presence / ion-distance for one run."""
-    summary = json.loads((run / "summary.json").read_text())
-    rec = summary.get("recombination", {})
-    if not rec.get("recombined"):
+    w = load_wire_series(run)
+    if not w["recombined"]:
         return None
-    recomb_frame = int(rec["frame"])
-
-    d = np.genfromtxt(run / "hbond_network_timeseries.csv", delimiter=",",
-                      names=True)
-    oo, n_oxy, frame = d["wire_oo_ang"], d["wire_n_oxy"], d["frame"]
-    episodes = split_episodes(np.isfinite(oo))
-    resid, _ = length_controlled_residuals(oo, n_oxy, episodes, exclude_last=True)
-
+    oo, n_oxy, rf = w["oo"], w["n_oxy"], w["recomb_frame"]
     ion = np.genfromtxt(run / "ion_pair_distance.csv", delimiter=",", names=True)
     return {
         "name": run.name,
-        "tau_fs": (frame - recomb_frame) * dt_ps * 1000.0,
-        "residual": resid,
+        "tau_fs": (w["frame"] - rf) * dt_ps * 1000.0,
+        "residual": length_controlled_residuals(oo, n_oxy, reference),
         "has_wire": np.isfinite(oo).astype(float),
         "n_oxy": n_oxy,
-        "ion_tau_fs": (ion["frame"] - recomb_frame) * dt_ps * 1000.0,
+        "ion_tau_fs": (ion["frame"] - rf) * dt_ps * 1000.0,
         "ion_dist": ion["oh_h3o_distance_ang"],
-        "recomb_time_ps": rec["time_ps"],
+        "recomb_time_ps": rf * dt_ps,
     }
+
+
+def residual_curves(wires: list[dict], dt_ps: float, edges: np.ndarray) -> np.ndarray:
+    """(events, bins) residual curves of the recombining runs in ``wires``, with the
+    length reference pooled over all of ``wires``."""
+    ref = wire_length_reference(wires)
+    return np.stack([_bin((w["frame"] - w["recomb_frame"]) * dt_ps * 1000.0,
+                          length_controlled_residuals(w["oo"], w["n_oxy"], ref), edges)
+                     for w in wires if w["recombined"]])
+
+
+def jackknife_curves(wires: list[dict], curves, min_runs: int = 2):
+    """Mean over events and delete-one-run error of ``curves(wires) -> (events, bins)``;
+    the reference inside ``curves`` is rebuilt without the deleted run."""
+    full = curves(wires)
+    counts = np.isfinite(full).sum(axis=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)          # empty bins
+        mean = np.nanmean(full, axis=0)
+        loo = np.stack([np.nanmean(curves(wires[:i] + wires[i + 1:]), axis=0)
+                        for i in range(len(wires))])
+        m = np.isfinite(loo).sum(axis=0)
+        err = np.sqrt((m - 1) / np.maximum(m, 1)
+                      * np.nansum((loo - np.nanmean(loo, axis=0)) ** 2, axis=0))
+    ok = (counts >= min_runs) & (m >= 2)
+    return np.where(counts >= min_runs, mean, np.nan), np.where(ok, err, np.nan), counts
+
+
+def _last_window(s: dict, fs: float) -> dict:
+    """Mean residual in the last ``fs`` and the share of wire samples without a reference."""
+    m = (s["tau_fs"] >= -fs) & (s["has_wire"] > 0)
+    r = s["residual"][m]
+    ok = np.isfinite(r)
+    return {"residual_ang": float(r[ok].mean()) if ok.any() else None,
+            "n_wire_samples": int(m.sum()),
+            "fraction_without_reference": float(np.mean(~ok)) if m.any() else None}
 
 
 def _bin(tau, values, edges, how="mean"):
@@ -122,7 +153,9 @@ def _bin(tau, values, edges, how="mean"):
 def build(runs: list[Path], out: Path, window_fs: float, bin_fs: float,
           dt_ps: float, resid_bin_fs: float = 100.0,
           min_runs: int = 2, plot_style: str = "thesis") -> dict:
-    series = [s for s in (per_run_series(r, dt_ps) for r in runs) if s]
+    wires = [load_wire_series(r) for r in runs]
+    reference = wire_length_reference(wires)
+    series = [s for s in (per_run_series(r, dt_ps, reference) for r in runs) if s]
     if not series:
         raise SystemExit("no recombining runs among the inputs")
 
@@ -140,13 +173,14 @@ def build(runs: list[Path], out: Path, window_fs: float, bin_fs: float,
                           np.where(s["has_wire"] > 0, s["n_oxy"], np.nan), r_edges)
                      for s in series])
 
-    r_m, r_e, r_n = _jackknife(resid, min_runs)
+    r_m, r_e, r_n = jackknife_curves(wires, lambda ws: residual_curves(ws, dt_ps, r_edges),
+                                     min_runs)
     p_m, p_e, _ = _jackknife(pwire, min_runs)
     d_m, d_e, _ = _jackknife(ndist, min_runs)
     n_m, _, _ = _jackknife(noxy, min_runs)
 
     _figure(r_centres, centres, series, resid, r_m, r_e, r_n,
-            p_m, p_e, d_m, d_e, out, window_fs, min_runs)
+            p_m, p_e, d_m, d_e, out, window_fs, min_runs, plot_style)
 
     # Onset: scanning back from the event, the earliest bin from which the mean
     # stays more than 2 jackknife errors below zero without interruption.
@@ -167,13 +201,18 @@ def build(runs: list[Path], out: Path, window_fs: float, bin_fs: float,
                    for s in series],
         "window_fs": window_fs, "bin_fs": bin_fs,
         "resid_bin_fs": resid_bin_fs, "min_events_per_bin": min_runs,
+        "reference_runs": [w["name"] for w in wires],
+        "reference_samples_by_n_oxy": {
+            str(k): int(sum(np.sum(w["ref_mask"] & (w["n_oxy"] == k)) for w in wires))
+            for k in sorted(reference)},
+        "last_100fs_by_event": {s["name"]: _last_window(s, 100.0) for s in series},
         "compression_onset_fs": onset,
         "deepest_bin_fs": float(centres[deep]) if deep is not None else None,
         "deepest_residual_ang": float(r_m[deep]) if deep is not None else None,
         "deepest_residual_err_ang": float(r_e[deep]) if deep is not None else None,
-        "note": ("residual is relative to a wire of the same length elsewhere in "
-                 "the same run; negative = compressed. Runs that never recombine "
-                 "are excluded (no event to align on)."),
+        "note": ("residual is relative to non-reactive wires of the same length, pooled "
+                 "over reference_runs; samples whose length has no reference are left out. "
+                 "Error: delete-one-run jackknife including the reference."),
     }
     np.savetxt(out / "ensemble_compression_aligned.csv",
                np.column_stack([centres, r_m, r_e, r_n, n_m]),

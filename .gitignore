@@ -30,6 +30,7 @@ __pycache__/
 # generated analysis output (regenerate with refactor/results/*.py)
 /refactor/results/outputs/
 /refactor/results/outputs_ensemble/
+/refactor/results/outputs_archive_*/
 /refactor/results/*.log
 /refactor/notebooks/_tutorial_out/
 /test_results/

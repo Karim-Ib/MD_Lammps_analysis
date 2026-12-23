@@ -16,7 +16,7 @@ averaged over events, with the proton-transfer asymmetry
 
     delta = d_OH - d_HO        (0 = proton exactly shared)
 
-Reference values for orientation (approximate, from the standard literature):
+Reference values for orientation only (rounded textbook values, no single source):
 
     bulk water H-bond      d_OH ~ 0.98    d_HO ~ 1.85    d_OO ~ 2.85    delta ~ -0.9
     Eigen H3O+ core        d_OH ~ 1.00    d_HO ~ 1.5     d_OO ~ 2.5-2.6
@@ -24,10 +24,8 @@ Reference values for orientation (approximate, from the standard literature):
 
 **Link orientation matters and is checked.** A wire edge is only useful for the
 relay if the bridging proton is covalently held by the *upstream* oxygen (the
-H3O+ side) and pointing downstream. The H-bond graph is undirected, so an edge
-can also be recorded the other way round -- a proton pointing back up the wire,
-which cannot participate in that relay step. The fraction of correctly oriented
-links is reported; reading d_OH/d_HO without it would silently mix the two.
+H3O+ side) and pointing downstream. The wire is a directed donor -> acceptor path, so
+this holds by construction; the reported fraction of correctly oriented links is a check.
 
 Usage
 -----
@@ -48,7 +46,8 @@ matplotlib.use("Agg")
 from mdwater.viz import plots
 from mdwater.viz.style import save_figure
 
-from mdwater.config import AtomTypes, HBondConfig
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP,
+                            HBondConfig)
 from mdwater.observables.hbond import find_hydrogen_bonds
 from mdwater.observables.hbond_network import WIRE_DEFINITION_DIRECTED, connecting_wire
 from mdwater.pbc import minimum_image
@@ -62,7 +61,7 @@ REFERENCE = {
 
 
 def per_frame_links(run_dir: Path, hdf5: Path, approach_ps: float, dt: float,
-                    cutoff: float, angle: float, types: AtomTypes) -> dict | None:
+                    cutoff: float, criterion: str, types: AtomTypes) -> dict | None:
     """Raw d_OH / d_HO / d_OO per wire link over the approach to recombination."""
     summary = json.loads((run_dir / "summary.json").read_text())
     rec = summary.get("recombination", {})
@@ -74,7 +73,7 @@ def per_frame_links(run_dir: Path, hdf5: Path, approach_ps: float, dt: float,
     start = max(0, rf - int(approach_ps / dt))
     stop = min(rf + 1, first_oh.size)
 
-    cfg = HBondConfig(oo_cutoff_angstrom=cutoff, min_angle_degrees=angle)
+    cfg = HBondConfig.from_tag(criterion, cutoff)
     tau, d_oh, d_ho, d_oo, oriented, nlink = [], [], [], [], [], []
 
     with Trajectory.from_hdf5(hdf5, mode="full", atom_types=types,
@@ -149,11 +148,11 @@ def _jack(curves, min_runs=2):
 
 
 def build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float,
-          cutoff: float, angle: float, types: AtomTypes,
+          cutoff: float, criterion: str, types: AtomTypes,
           plot_style: str = "thesis") -> dict:
     series = []
     for rd, h5 in pairs:
-        s = per_frame_links(rd, h5, approach_ps, dt, cutoff, angle, types)
+        s = per_frame_links(rd, h5, approach_ps, dt, cutoff, criterion, types)
         if s and s["tau"].size:
             series.append(s)
             print(f"  {rd.name}: {s['tau'].size} wire frames, "
@@ -195,6 +194,7 @@ def build(pairs, out: Path, approach_ps: float, bin_fs: float, dt: float,
                header=("tau_fs,d_OH,d_OH_err,d_HO,d_HO_err,d_OO,d_OO_err,"
                        "delta,delta_err,frac_oriented,n_links"))
     res = {"n_events": len(series), "bin_fs": bin_fs, "wire_definition": WIRE_DEFINITION_DIRECTED,
+           "hbond_cutoff_ang": cutoff, "hbond_criterion": criterion,
            "approach_ps": approach_ps, "windows": table, "reference": REFERENCE}
     (out / "proton_position.json").write_text(json.dumps(res, indent=2))
     return res
@@ -216,7 +216,8 @@ def main() -> None:
     p.add_argument("--bin-fs", type=float, default=25.0)
     p.add_argument("--timestep-ps", type=float, default=5e-4)
     p.add_argument("--hbond-cutoff", type=float, default=2.85)
-    p.add_argument("--hbond-min-angle", type=float, default=150.0)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
     p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
@@ -224,7 +225,7 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     pairs = [(Path(s.split("=")[0]), Path(s.split("=", 1)[1])) for s in a.runs]
     res = build(pairs, a.out, a.approach_ps, a.bin_fs, a.timestep_ps,
-                a.hbond_cutoff, a.hbond_min_angle,
+                a.hbond_cutoff, a.hbond_criterion,
                 AtomTypes(hydrogen=a.h_type, oxygen=a.o_type), a.plot_style)
     print(f"\n{res['n_events']} events, absolute distances (A):")
     print(f"  {'window':<18}{'d(O-H)':>9}{'d(H..O)':>10}{'d(O-O)':>9}"

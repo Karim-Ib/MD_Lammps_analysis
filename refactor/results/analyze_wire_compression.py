@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Test whether the H-bond wire bridging OH- and H3O+ compresses before recombination.
 
-The literature claim (Hassanali et al., PNAS 2011, AIMD on 64 waters) is that the
+The literature claim (Hassanali, Prakash, Eshet, Parrinello, PNAS 108, 20410 (2011), ab
+initio MD) is that the
 final neutralization step requires a **collective compression** of the water wire
 connecting the two ions: the O-O distances along the bridge contract together over
 ~0.5 ps, which is what enables the concerted multi-proton jump.
@@ -21,8 +22,10 @@ built so the test can *fail*. Three things are separated:
    mean O-O (Spearman rho ~ +0.4 over the ion lifetime), and the wire *does* get
    shorter as the ions approach. So a raw "O-O is lower near the event" statement
    is circular. We remove the wire-length dependence with a length-conditional
-   reference built from **non-terminal episodes only**, then ask where the
-   terminal episode's residual falls among all 130 wire episodes.
+   reference built from **non-terminal episodes only** (pooled over
+   ``--reference-runs``; a wire length without a reference has no residual), then
+   ask where the terminal episode's lowest residual ranks among the episodes of
+   comparable length.
 
 **Honest limit up front:** this trajectory contains exactly *one* recombination
 event. Nothing here can establish a population-level claim. What it can do is
@@ -54,7 +57,8 @@ matplotlib.use("Agg")
 from mdwater.viz import plots
 from mdwater.viz.style import save_figure
 
-from mdwater.config import AtomTypes, HBondConfig
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP,
+                            HBondConfig)
 from mdwater.observables.hbond import find_hydrogen_bonds
 from mdwater.observables.hbond_network import (WIRE_DEFINITION_DIRECTED, connecting_wire,
                                                wire_bond_distances)
@@ -74,45 +78,91 @@ def split_episodes(present: np.ndarray) -> list[np.ndarray]:
     return np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
 
 
-def length_controlled_residuals(oo: np.ndarray,
-                                n_oxy: np.ndarray,
-                                episodes: list[np.ndarray],
-                                exclude_last: bool = True
-                                ) -> tuple[np.ndarray, dict[int, float]]:
-    """Subtract a wire-length-conditional reference from each mean-O-O sample.
+MIN_REFERENCE_SAMPLES = 10
 
-    The reference is the median mean-O-O at each wire length, fitted on samples
-    from every episode *except* the terminal one, so the episode being tested
-    never contributes to its own baseline. Wire lengths unseen in the reference
-    set fall back to the nearest length that was seen.
+
+def load_wire_series(run_dir: Path) -> dict:
+    """Sampled wire series of one run plus the mask of samples allowed in a reference.
+
+    ``ref_mask`` = wire samples of every episode except the reactive one (the last episode
+    of a run that recombines). ``links`` (frame, n_oxygens, link, O-O; from
+    ``wire_links.csv``) carries the same selection.
     """
-    ref_mask = np.zeros(oo.size, dtype=bool)
-    for e in (episodes[:-1] if exclude_last and episodes else episodes):
-        ref_mask[e] = True
+    d = np.genfromtxt(run_dir / "hbond_network_timeseries.csv", delimiter=",", names=True)
+    rec = json.loads((run_dir / "summary.json").read_text())["recombination"]
+    oo, n_oxy, frame = d["wire_oo_ang"], d["wire_n_oxy"], d["frame"]
+    episodes = split_episodes(np.isfinite(oo))
+    recombined = bool(rec["recombined"])
+    mask = np.zeros(oo.size, dtype=bool)
+    for e in (episodes[:-1] if recombined else episodes):
+        mask[e] = True
+    out = {"name": run_dir.name, "oo": oo, "n_oxy": n_oxy, "frame": frame,
+           "episodes": episodes, "ref_mask": mask, "recombined": recombined,
+           "recomb_frame": int(rec["frame"]) if recombined else None}
+    p = run_dir / "wire_links.csv"
+    if p.exists():
+        L = np.loadtxt(p, delimiter=",", skiprows=1, ndmin=2)
+        out["links"] = L[np.isin(L[:, 0], frame[mask])]
+    return out
 
-    reference: dict[int, float] = {}
-    for k in np.unique(n_oxy[ref_mask & np.isfinite(oo)]).astype(int):
-        sel = ref_mask & (n_oxy == k) & np.isfinite(oo)
-        if sel.sum() >= 3:
-            reference[k] = float(np.median(oo[sel]))
-    if not reference:
-        raise ValueError("no reference samples to build the length control from")
 
-    known = np.array(sorted(reference))
-    resid = np.full(oo.size, np.nan)
-    valid = np.isfinite(oo)
-    for i in np.flatnonzero(valid):
-        k = int(n_oxy[i])
-        nearest = int(known[np.argmin(np.abs(known - k))])
-        resid[i] = oo[i] - reference[nearest]
-    return resid, reference
+def wire_length_reference(runs: list[dict], min_samples: int = MIN_REFERENCE_SAMPLES
+                          ) -> dict[int, float]:
+    """Median mean-O-O of non-reactive wires per wire length, pooled over ``runs``.
+
+    A length with fewer than ``min_samples`` samples gets **no** entry: it has no baseline
+    and must not borrow another length's (FINDINGS F25).
+    """
+    oo = np.concatenate([r["oo"][r["ref_mask"]] for r in runs])
+    k = np.concatenate([r["n_oxy"][r["ref_mask"]] for r in runs]).astype(int)
+    return {int(n): float(np.median(oo[k == n])) for n in np.unique(k)
+            if np.count_nonzero(k == n) >= min_samples}
+
+
+def wire_link_reference(runs: list[dict], min_samples: int = MIN_REFERENCE_SAMPLES
+                        ) -> dict[tuple[int, int], float]:
+    """Median O-O of non-reactive wires per (wire length, link index from the H3O+ end).
+
+    Position matters: the links next to the ions are shorter than the middle ones. Against
+    this reference a typical non-reactive wire has half of its links "compressed"."""
+    if any("links" not in r for r in runs):
+        raise FileNotFoundError("wire_links.csv missing: re-run run_full_analysis")
+    L = np.concatenate([r["links"] for r in runs])
+    key = L[:, 1].astype(int) * 1000 + L[:, 2].astype(int)
+    return {(int(q) // 1000, int(q) % 1000): float(np.median(L[key == q, 3]))
+            for q in np.unique(key) if np.count_nonzero(key == q) >= min_samples}
+
+
+def length_controlled_residuals(oo: np.ndarray, n_oxy: np.ndarray,
+                                reference: dict[int, float]) -> np.ndarray:
+    """Mean O-O minus the reference of the *same* wire length; NaN without a reference."""
+    base = np.array([reference.get(int(k), np.nan) for k in n_oxy], dtype=float)
+    return np.asarray(oo, dtype=float) - base
+
+
+def terminal_rank(resid: np.ndarray, episodes: list[np.ndarray],
+                  min_length_ratio: float = 0.5) -> dict:
+    """Rank of the last episode's lowest residual among episodes of comparable length.
+
+    The minimum of a longer episode is lower by chance (extreme value), so episodes with
+    fewer than ``min_length_ratio`` times the terminal episode's usable samples are left
+    out (FINDINGS F26). ``rank`` counts episodes at least as low, itself included."""
+    n = np.array([np.isfinite(resid[e]).sum() for e in episodes])
+    ep_min = np.array([np.nanmin(resid[e]) if m else np.nan for e, m in zip(episodes, n)])
+    t = len(episodes) - 1
+    if n[t] == 0:
+        return {"ep_min": ep_min, "terminal_samples": 0, "rank": None, "pool": 0, "p": None}
+    pool = n >= max(1.0, min_length_ratio * n[t])
+    rank = int(np.sum(ep_min[pool] <= ep_min[t]))
+    return {"ep_min": ep_min, "terminal_samples": int(n[t]), "rank": rank,
+            "pool": int(pool.sum()), "p": rank / int(pool.sum())}
 
 
 # ---------------------------------------------------------------------------
 # 2. Full-resolution per-link geometry over the approach
 # ---------------------------------------------------------------------------
 def per_link_series(hdf5: Path, trace: Path, start: int, stop: int,
-                    hbond_cutoff: float, hbond_min_angle: float,
+                    hbond_cutoff: float, hbond_criterion: str,
                     atom_types: AtomTypes) -> dict:
     """Per-frame wire and per-link O-O distances over ``[start, stop)``."""
     z = np.load(trace, allow_pickle=False)
@@ -123,8 +173,7 @@ def per_link_series(hdf5: Path, trace: Path, start: int, stop: int,
     if stop <= start:
         raise ValueError("requested window lies outside the tracked ion lifetime")
 
-    cfg = HBondConfig(oo_cutoff_angstrom=hbond_cutoff,
-                      min_angle_degrees=hbond_min_angle)
+    cfg = HBondConfig.from_tag(hbond_criterion, hbond_cutoff)
     out: dict = {"frame": [], "wire_n_oxy": [], "links": [],
                  "ion_distance": [], "oo_mean": [], "oo_max": []}
 
@@ -258,21 +307,26 @@ def run(args) -> dict:
     dt = args.timestep_ps
 
     # -- baseline over the whole ion lifetime ------------------------------
-    d = np.genfromtxt(args.series, delimiter=",", names=True)
-    oo, n_oxy, frames = d["wire_oo_ang"], d["wire_n_oxy"], d["frame"]
-    episodes = split_episodes(np.isfinite(oo))
-    resid, reference = length_controlled_residuals(oo, n_oxy, episodes)
+    run_dir = Path(args.series).parent
+    own = load_wire_series(run_dir)
+    others_dirs = {Path(p).resolve() for p in (getattr(args, "reference_runs", None) or [])}
+    pool = [own] + [load_wire_series(p) for p in sorted(others_dirs - {run_dir.resolve()})]
+    reference = wire_length_reference(pool)
+    oo, episodes, frames = own["oo"], own["episodes"], own["frame"]
+    resid = length_controlled_residuals(oo, own["n_oxy"], reference)
 
     # Episode-level statistic: the most compressed sample in each episode.
-    ep_min = np.array([np.nanmin(resid[e]) for e in episodes])
     terminal = len(episodes) - 1
-    p_emp = float((ep_min <= ep_min[terminal]).sum() / ep_min.size)
+    tr = terminal_rank(resid, episodes)
+    ep_min = tr["ep_min"]
+    others = np.delete(ep_min, terminal)
+    others = others[np.isfinite(others)]
 
     # -- full-resolution approach -----------------------------------------
     start = max(0, args.recomb_frame - int(args.approach_ps / dt))
     series = per_link_series(Path(args.hdf5), Path(args.trace), start,
                              args.recomb_frame + 1, args.hbond_cutoff,
-                             args.hbond_min_angle,
+                             args.hbond_criterion,
                              AtomTypes(hydrogen=args.h_type, oxygen=args.o_type))
     coll = collectivity(series, args.recomb_frame, dt, args.collective_window_ps)
 
@@ -280,26 +334,30 @@ def run(args) -> dict:
         "recomb_frame": args.recomb_frame,
         "timestep_ps": dt,
         "hbond_cutoff_ang": args.hbond_cutoff,
+        "hbond_criterion": args.hbond_criterion,
         "wire_definition": WIRE_DEFINITION_DIRECTED,
         "n_wire_episodes": len(episodes),
         "length_control_reference_median_oo_by_n_oxy":
             {str(k): round(v, 4) for k, v in sorted(reference.items())},
+        "length_control_reference_runs": [r["name"] for r in pool],
         "terminal_episode": {
             "index": terminal,
             "n_samples": int(len(episodes[terminal])),
+            "n_samples_with_reference": tr["terminal_samples"],
             "min_residual_ang": round(float(ep_min[terminal]), 4),
             "min_raw_oo_ang": round(float(np.nanmin(oo[episodes[terminal]])), 4),
         },
         "other_episodes_min_residual_ang": {
-            "mean": round(float(np.mean(np.delete(ep_min, terminal))), 4),
-            "min": round(float(np.min(np.delete(ep_min, terminal))), 4),
-            "p5": round(float(np.percentile(np.delete(ep_min, terminal), 5)), 4),
+            "mean": round(float(np.mean(others)), 4),
+            "min": round(float(np.min(others)), 4),
+            "p5": round(float(np.percentile(others, 5)), 4),
         },
-        "empirical_p_terminal_most_compressed": p_emp,
+        "terminal_rank_among_comparable_length": {"rank": tr["rank"], "pool": tr["pool"],
+                                                  "p": tr["p"], "min_length_ratio": 0.5},
         "collectivity": coll,
-        "caveat": ("Single recombination event; the p-value ranks this episode "
-                   "against the other wire episodes of the same run, it is not "
-                   "a rate and not a across-event significance."),
+        "caveat": ("Single recombination event; the rank compares this episode "
+                   "with wire episodes of comparable length in the same run, it is not "
+                   "a rate and not an across-event significance."),
     }
     (out_dir / "compression_stats.json").write_text(json.dumps(stats, indent=2))
     _figure(series, resid, ep_min, terminal, episodes, frames, args, out_dir, coll)
@@ -327,13 +385,16 @@ def main() -> None:
     p.add_argument("--trace", required=True, help="ion_trace.npz")
     p.add_argument("--series", required=True, help="hbond_network_timeseries.csv")
     p.add_argument("--out", required=True)
+    p.add_argument("--reference-runs", nargs="+", default=None,
+                   help="run folders whose non-reactive wires join the length reference")
     p.add_argument("--recomb-frame", type=int, default=47046)
     p.add_argument("--timestep-ps", type=float, default=0.0005)
     p.add_argument("--approach-ps", type=float, default=1.0,
                    help="how far back from the event to resolve per-link (ps)")
     p.add_argument("--collective-window-ps", type=float, default=0.1)
     p.add_argument("--hbond-cutoff", type=float, default=2.85)
-    p.add_argument("--hbond-min-angle", type=float, default=150.0)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
     p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
@@ -343,8 +404,9 @@ def main() -> None:
     t = stats["terminal_episode"]
     print(f"terminal episode: min residual {t['min_residual_ang']:+.4f} A "
           f"(raw {t['min_raw_oo_ang']:.4f} A)")
-    print(f"empirical p vs {stats['n_wire_episodes'] - 1} other episodes: "
-          f"{stats['empirical_p_terminal_most_compressed']:.4f}")
+    q = stats["terminal_rank_among_comparable_length"]
+    print(f"rank of the terminal minimum among episodes of comparable length: "
+          f"{q['rank']}/{q['pool']}")
     c = stats["collectivity"]
     if c["resolved"]:
         print(f"collectivity (last {c['window_ps']} ps vs earlier approach):")

@@ -14,6 +14,9 @@ Two legacy bugs are fixed:
    an index into ``current_mol[:-1]`` (a local list), but the legacy code
    then indexed the global H array with it. We separate the two indices.
 
+The default angle criterion is Luzar & Chandler's own, H-O_d...O_a <= 30 deg at the
+donor oxygen; the D-H...A angle at the hydrogen is an option (``HBondConfig``, F23).
+
 The public entry point ``find_hydrogen_bonds`` returns a list of ``HBond``
 records for one frame; higher-level wire / DFS analyses are built on top.
 
@@ -40,7 +43,8 @@ class HBond:
     hydrogen_idx: int     # index into hydrogen array
     acceptor_o_idx: int   # index into oxygen array
     oo_distance: float    # Angstrom
-    dha_angle_deg: float  # degrees
+    dha_angle_deg: float  # degrees, D-H...A at the hydrogen
+    hoo_angle_deg: float = float("nan")  # degrees, H-O_d...O_a at the donor (Luzar-Chandler)
 
 
 def find_hydrogen_bonds(hydrogen_positions: NDArray[np.floating],
@@ -116,13 +120,20 @@ def find_hydrogen_bonds(hydrogen_positions: NDArray[np.floating],
             cos_theta = float(np.clip(np.dot(r_hd, r_ha) / (n_hd * n_ha), -1.0, 1.0))
             angle_deg = float(np.degrees(np.arccos(cos_theta)))
 
-            if angle_deg >= config.min_angle_degrees:
+            # Luzar-Chandler angle at the donor: between (H - O_d) and (O_a - O_d).
+            if oo_dist < 1e-12:
+                continue
+            cos_hoo = float(np.clip(np.dot(-r_hd, oo_vec) / (n_hd * oo_dist), -1.0, 1.0))
+            hoo_deg = float(np.degrees(np.arccos(cos_hoo)))
+
+            if config.accepts_angles(angle_deg, hoo_deg):
                 bonds.append(HBond(
                     donor_o_idx=donor_o_idx,
                     hydrogen_idx=h_idx,
                     acceptor_o_idx=int(acc_o_idx),
                     oo_distance=oo_dist,
                     dha_angle_deg=angle_deg,
+                    hoo_angle_deg=hoo_deg,
                 ))
     return bonds
 

@@ -132,3 +132,20 @@ def test_com_drift_removal_kills_a_spurious_ballistic_term():
     # and it recovers the undrifted answer
     plain = compute_msd(pos, box, MSDConfig(timestep_ps=1.0, remove_com_drift=True))
     assert np.allclose(without.msd, plain.msd, atol=1e-9)
+
+
+def test_fit_window_in_ps_does_not_depend_on_the_run_length():
+    """F30: the same 1-5 ps window whatever the trajectory length; too short -> error."""
+    from mdwater.config import MSDConfig
+    from mdwater.errors import ConfigError
+    from mdwater.observables.msd import MSDResult, translational_diffusion
+    cfg = MSDConfig(timestep_ps=0.01, fit_lag_ps=(1.0, 5.0))
+    out = []
+    for total in (20.0, 100.0):
+        t = np.arange(0.0, total, 0.01)
+        y = 6 * 0.3 * t + np.where(t > 5.0, 3.0 * (t - 5.0) ** 2, 0.0)   # noise at long lag
+        out.append(translational_diffusion(MSDResult(t=t, msd=y, n_molecules=1), cfg))
+    np.testing.assert_allclose(out, 0.3, rtol=1e-9)
+    t = np.arange(0.0, 0.9, 0.01)
+    with pytest.raises(ConfigError):
+        translational_diffusion(MSDResult(t=t, msd=t, n_molecules=1), cfg)

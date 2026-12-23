@@ -203,13 +203,13 @@ def _panel_title(ax: Axes, st, text: str) -> None:
 
 
 def _band(ax: Axes, x, y, err, color, label=None, clip=None, **kw) -> None:
-    """Shaded y +/- err where both are finite (the convention of every driver figure)."""
+    """Shaded y +/- err where both are finite; a gap in the data is a gap in the band."""
     x = np.asarray(x); y = np.asarray(y); err = np.asarray(err)
     ok = np.isfinite(y) & np.isfinite(err)
-    lo, hi = (y - err)[ok], (y + err)[ok]
+    lo, hi = y - err, y + err
     if clip is not None:
         lo, hi = np.clip(lo, *clip), np.clip(hi, *clip)
-    ax.fill_between(x[ok], lo, hi, color=color, alpha=BAND_ALPHA, linewidth=0,
+    ax.fill_between(x, lo, hi, where=ok, color=color, alpha=BAND_ALPHA, linewidth=0,
                     label=label, **kw)
 
 
@@ -892,14 +892,15 @@ def plot_link_resolved_pooled(t: NDArray, pooled: Mapping[str, tuple[NDArray, ND
         ax[0].fill_between([], [], [], color=COLORS["neutral"], alpha=BAND_ALPHA, lw=0,
                            label="jackknife over events")
         ax[0].axhline(0, c=COLORS["reference"], lw=0.8)
-        ax[0].set_ylabel(f"link O-O minus typical\nwire of same length ({ANG})")
+        ax[0].set_ylabel(f"link O-O minus same link in\nnon-reactive wires ({ANG})")
         ax[0].legend(loc="lower left")
         m, e = pooled["frac_compressed"]
         ax[1].plot(t, m, color=COLORS["wire"])
         _band(ax[1], t, m, e, COLORS["wire"], clip=(0, 1))
-        ax[1].axhline(1.0, ls=":", c=COLORS["reference"], lw=1)
+        ax[1].axhline(0.5, ls=":", c=COLORS["reference"], lw=1, label="no compression (0.5)")
+        ax[1].legend(loc="lower left")
         ax[1].set_ylim(0, 1.05)
-        ax[1].set_ylabel("fraction of links\nbelow baseline")
+        ax[1].set_ylabel("fraction of links\nbelow reference")
         m, e = pooled["n_links"]
         ax[2].plot(t, m, color=COLORS["neutral"])
         _band(ax[2], t, m, e, COLORS["neutral"])
@@ -957,7 +958,7 @@ def plot_compression_ensemble(t: NDArray, t2: NDArray, residuals: Sequence[NDArr
                               figsize: tuple[float, float] | None = None,
                               **opts) -> tuple[Figure, np.ndarray]:
     """(a) wire-length-controlled O-O residual per event and mean +/- jackknife, the
-    significant (> 2 sigma below 0) stretch shaded; (b) P(wire); (c) ion separation."""
+    stretch that stays > 2 sigma below 0 up to the event shaded; (b) P(wire); (c) ion separation."""
     n = len(residuals)
     with style_context(style) as st:
         fig, axes = _panels(st, figsize, 3, 1, aspect=1.15, sharex=True,
@@ -967,12 +968,16 @@ def plot_compression_ensemble(t: NDArray, t2: NDArray, residuals: Sequence[NDArr
             ax[0].plot(t, res, lw=0.8, alpha=RUNS_ALPHA, color=COLORS["runs"],
                        label="individual events" if i == 0 else None)
         ax[0].axhline(0, c=COLORS["reference"], lw=0.8)
-        ax[0].plot(t, r_mean, color=COLORS["wire"], lw=st.line_width * 1.5,
-                   label=f"mean of {n} events")
-        _band(ax[0], t, r_mean, r_err, COLORS["wire"], label="jackknife over events")
+        ax[0].plot(t, r_mean, color=COLORS["wire"], lw=st.line_width * 1.5, marker="o", ms=3,
+                   label=f"mean of {n} events")          # markers: bins between two gaps
+        _band(ax[0], t, r_mean, r_err, COLORS["wire"], label="jackknife over runs")
         ax[0].set_ylabel(f"wire O-O minus typical\nwire of same length ({ANG})")
         sig = (np.isfinite(r_mean) & np.isfinite(r_err) & (r_err > 0)
                & (r_mean < -2 * r_err))
+        known = np.flatnonzero(np.isfinite(r_mean) & np.isfinite(r_err) & (r_err > 0))
+        not_sig = known[~sig[known]]                 # same rule as the onset in the stats JSON
+        if not_sig.size:
+            sig[:not_sig.max() + 1] = False
         if sig.any():
             onset_t = float(t[np.flatnonzero(sig).min()])
             width = abs(onset_t) + (t[1] - t[0]) / 2
@@ -1342,11 +1347,18 @@ def plot_first_flip_position(observed: Mapping[str, tuple[float, float]],
 # ---------------------------------------------------------------------------
 # Ion solvation and presolvation (results/ion_solvation.py, Figures 5-8)
 # ---------------------------------------------------------------------------
-_SOLV_GROUPS = ("background", "hops", "attempts_committed", "attempts_failed")
+_SOLV_GROUPS = ("background", "hops", "new_hops", "back_hops", "attempts_committed", "attempts_failed")
 _SOLV_GROUP_LABEL = {"background": "all frames", "hops": "committed hops",
+                     "new_hops": "hops to a new host", "back_hops": "back-hops",
                      "attempts_committed": "wire attempts, committed",
                      "attempts_failed": "wire attempts, failed",
                      "final": "final transfers"}
+
+
+def _solv_groups(present) -> list[str]:
+    """Groups to draw; the pooled hops only when the new / back split is absent (F29)."""
+    return [g for g in _SOLV_GROUPS if g in present
+            and not (g == "hops" and "new_hops" in present)]
 
 
 def _solv_bar(ax: Axes, x: float, w: float, v: float, e: float, colour: str,
@@ -1358,7 +1370,7 @@ def _solv_bar(ax: Axes, x: float, w: float, v: float, e: float, colour: str,
         ax.bar(x, v, w, yerr=e, capsize=2, facecolor="white", edgecolor=colour, lw=1.0,
                label=label, error_kw={"ecolor": colour})
     else:
-        alpha = 0.55 if group == "hops" else 1.0
+        alpha = {"hops": 0.55, "new_hops": 0.55, "back_hops": 0.25}.get(group, 1.0)
         ax.bar(x, v, w, yerr=e, capsize=2, color=colour, alpha=alpha, label=label,
                error_kw={"ecolor": colour})
 
@@ -1379,7 +1391,7 @@ def plot_shell_populations(populations: Mapping[str, Mapping[str, tuple]],
                             gridspec_kw={"width_ratios": [4, 3]})
         for ax, ion in zip(axes[0], ("oh", "h3o")):
             cats = list(categories[ion])
-            groups = [g for g in _SOLV_GROUPS if g in populations.get(ion, {})]
+            groups = _solv_groups(populations.get(ion, {}))
             w = 0.8 / max(len(groups), 1)
             x = np.arange(len(cats))
             for k, g in enumerate(groups):
@@ -1501,8 +1513,7 @@ def plot_attempt_presolvation(groups: Mapping[str, Mapping[str, Mapping[str, tup
         fig, axes = _panels(st, figsize, 1, 2, aspect=0.45, sharey=True)
         for ax, ion in zip(axes[0], ("h3o", "oh")):
             x = np.arange(len(sides))
-            gl = [g for g in _SOLV_GROUPS if any(g in groups.get(ion, {}).get(s, {})
-                                                 for s in sides)]
+            gl = _solv_groups({g for s in sides for g in groups.get(ion, {}).get(s, {})})
             w = 0.8 / max(len(gl), 1)
             for k, g in enumerate(gl):
                 for j, s in enumerate(sides):
@@ -1569,6 +1580,101 @@ def plot_capture_committor(links: Mapping[str, tuple], distance: Mapping[str, tu
         _finish_panels(fig, axes, st, opts, title="Capture radius")
     return fig, axes
 
+def plot_ion_orientation_tcf(panels: Mapping[str, Mapping[str, Any]], *,
+                             residence_fs: float | None = None, style: StyleLike = None,
+                             figsize: tuple[float, float] | None = None,
+                             **opts) -> tuple[Figure, np.ndarray]:
+    """Ion reorientation: one row per ion. (left) C_1, C_2 of the axis following the charge
+    (solid) and restricted to one committed O* (dashed), with the extended-jump-model
+    prediction exp(-t/tau_l) (dotted); (right) distribution of the jump angle between the old
+    and new O* axes at committed hops.
+
+    ``panels[label] = {"t", "follow": {1: c1, 2: c2}, "frame": {1:, 2:}, "tau_model":
+    {1: (tau, err), 2: (tau, err)}, "angle_edges", "angle_counts", "n_hops"}``; the label
+    (mathtext ion name) picks the reserved ion colour if it names H3O+ or OH-."""
+    with style_context(style) as st:
+        n = len(panels)
+        fig, axes = _panels(st, figsize, n, 2, aspect=0.38 * n,
+                            gridspec_kw={"width_ratios": (2.2, 1.0)})
+        for row, (lab, d) in enumerate(panels.items()):
+            col = COLORS["h3o"] if "H$_3$O" in lab else COLORS["oh"] if "OH" in lab \
+                else COLORS["water"]
+            ax, ah = axes[row, 0], axes[row, 1]
+            t = np.asarray(d["t"], dtype=float)
+            for l, ls_m in ((1, 1.0), (2, 0.55)):
+                ax.plot(t, d["follow"][l], color=col, alpha=ls_m, label=f"$C_{l}$ follows the charge")
+                ax.plot(t, d["frame"][l], color=col, alpha=ls_m, ls="--",
+                        label=f"$C_{l}$ one O* (frame)")
+                tau = d["tau_model"][l][0]
+                if np.isfinite(tau) and tau > 0:
+                    ax.plot(t, np.exp(-t / tau), color=COLORS["reference"], ls=":", alpha=ls_m,
+                            label=f"jump model $\\tau_{l}$ = {tau:.2g} ps")
+            ax.set_xscale("log")
+            ax.set_xlim(left=max(t[1] if t.size > 1 else 1e-3, 1e-3))
+            ax.set_ylim(-0.3, 1.05)
+            ax.axhline(0, color=COLORS["neutral"], lw=0.5)
+            ax.set_ylabel(f"{lab}  $C_l(t)$")
+            ax.legend(loc="lower left", fontsize="xx-small", ncol=2)
+            e = np.asarray(d["angle_edges"], dtype=float)
+            c = np.asarray(d["angle_counts"], dtype=float)
+            tot = c.sum()
+            if tot > 0:
+                ah.bar(0.5 * (e[1:] + e[:-1]), c / (tot * np.diff(e)), width=np.diff(e),
+                       color=col, alpha=0.7, edgecolor="white", lw=0.5)
+            ah.text(0.97, 0.95, f"{d['n_hops']} hops", transform=ah.transAxes, ha="right",
+                    va="top", fontsize="x-small")
+            ah.set_ylabel("density (1/deg)")
+            ah.set_xlim(0, 180)
+        axes[-1, 0].set_xlabel("t (ps)")
+        axes[-1, 1].set_xlabel("jump angle (deg)")
+        title = "Ion reorientation" + (f" (jump residence {residence_fs:g} fs)"
+                                       if residence_fs is not None else "")
+        _finish_panels(fig, axes, st, opts, title=title)
+    return fig, axes
+
+
+def plot_rotation_jump_scan(scan: Mapping[str, Mapping[str, Any]], *, l: int = 2,
+                            style: StyleLike = None, figsize: tuple[float, float] | None = None,
+                            **opts) -> tuple[Figure, np.ndarray]:
+    """Extended jump model vs the jump definition: (a) tau_l of the charge-following axis
+    (direct), the jump + frame prediction and the jump-only time against the residence
+    threshold that defines a committed hop; (b) fraction of committed hops that go straight
+    back to the previous host.
+
+    ``scan[label] = {"residence_fs", "tau_follow": (v, e), "tau_model": (v, e),
+    "tau_jump_only": (v, e), "back_fraction": (v, e)}``."""
+    with style_context(style) as st:
+        fig, axes = _panels(st, figsize, 1, 2, aspect=0.42)
+        a, b = axes[0, 0], axes[0, 1]
+        for lab, d in scan.items():
+            col = COLORS["h3o"] if "H$_3$O" in lab else COLORS["oh"] if "OH" in lab \
+                else COLORS["water"]
+            x = np.asarray(d["residence_fs"], dtype=float)
+            for key, ls, mk, name in (("tau_follow", "-", "o", "direct"),
+                                      ("tau_model", "--", "s", "jump + frame model"),
+                                      ("tau_jump_only", ":", "^", "jump only")):
+                v, e = (np.asarray(z, dtype=float) for z in d[key])
+                ok = np.isfinite(v)
+                a.errorbar(x[ok], v[ok], yerr=np.nan_to_num(e[ok]), color=col, ls=ls, marker=mk,
+                           ms=3, capsize=2, label=f"{lab} {name}")
+            v, e = (np.asarray(z, dtype=float) for z in d["back_fraction"])
+            ok = np.isfinite(v)
+            b.errorbar(x[ok], v[ok], yerr=np.nan_to_num(e[ok]), color=col, marker="o", ms=3,
+                       capsize=2, label=lab)
+        for ax in (a, b):
+            ax.set_xscale("log")
+            ax.set_xlabel("jump residence threshold (fs)")
+        a.set_yscale("log")
+        lo, hi = a.get_ylim()
+        a.set_ylim(lo / 8, hi)                                     # room for the legend
+        a.set_ylabel(f"$\\tau_{l}$ (ps)")
+        a.legend(loc="lower right", fontsize="xx-small", ncol=2)
+        b.set_ylabel("back-hop fraction")
+        b.set_ylim(0, 1)
+        b.legend(loc="upper right", fontsize="x-small")
+        _finish_panels(fig, axes, st, opts, title="Jump model vs jump definition")
+    return fig, axes
+
 __all__ = [
     "hull_moving_average",
     "plot_compression_ensemble",
@@ -1585,6 +1691,7 @@ __all__ = [
     "plot_ion_cluster_size",
     "plot_ion_counts",
     "plot_ion_distance",
+    "plot_ion_orientation_tcf",
     "plot_ion_pair_distance",
     "plot_hop_activity_vs_distance",
     "plot_ion_speed",
@@ -1600,6 +1707,7 @@ __all__ = [
     "plot_rdf",
     "plot_rdf_grid",
     "plot_recombination_survival",
+    "plot_rotation_jump_scan",
     "plot_rotational_msd",
     "plot_sharing_delta",
     "plot_shell_populations",

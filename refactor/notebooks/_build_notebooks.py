@@ -119,7 +119,7 @@ print(f"m_H, m_O, m_H2O:  {constants.M_H}, {constants.M_O}, {constants.M_H2O} u"
 print(f"r_OH (H2O):       {constants.R_OH_ANGSTROM} A")
 print(f"HOH angle:        {constants.HOH_ANGLE_DEG} deg")
 print(f"H-bond cutoffs:   O-O <= {constants.HBOND_OO_CUTOFF_ANGSTROM} A, "
-      f"theta >= {constants.HBOND_MIN_ANGLE_DEG} deg (Luzar-Chandler)")
+      f"angle H-O_d...O_a <= {constants.HBOND_MAX_HOO_ANGLE_DEG} deg (Luzar-Chandler)")
 print(f"H2O density -> n_density: {constants.water_density_to_number_density():.4f} molecules/A^3")
 print(f"Box volume for 1000 H2O:  {constants.volume_for_n_molecules(1000):.1f} A^3")
 """))
@@ -610,29 +610,24 @@ tutorial_cells.append(md(r"""
 ### 9c. Hydrogen bonds
 
 `find_hydrogen_bonds` returns every donor-H-acceptor triple in a frame that
-passes the Luzar-Chandler geometric criterion (O-O <= cutoff, D-H...A angle
->= threshold). The vector convention is fixed so a *linear* geometry gives
-theta = 180 degrees.
+passes the Luzar-Chandler geometric criterion (O-O <= cutoff, H-O_d...O_a angle
+<= 30 degrees, measured at the donor oxygen: 0 for a linear bond). The D-H...A angle at the
+hydrogen (180 degrees when linear) is available as an alternative, `min_angle_degrees`.
 """))
 
 tutorial_cells.append(code(r"""
 from mdwater.observables import find_hydrogen_bonds
 
-# Sanity: three linear geometries at different bend angles.
-for angle_deg in (180, 160, 130):
-    box_arr = np.array([20., 20., 20.])
-    OD = np.array([0., 0., 3.])
-    OA = np.array([0., 0., 0.])
-    # Place H at 1 A from OD along -z, then rotate around the origin.
-    H = np.array([0., 0., 2.])
-    from scipy.spatial.transform import Rotation
-    R = Rotation.from_euler("y", 180 - angle_deg, degrees=True).as_matrix()
-    OA_rot = R @ OA
-    oxy_frame = np.stack([OA_rot, OD])
-    bonds = find_hydrogen_bonds(H[None, :], oxy_frame, np.array([1]), box_arr, HBondConfig())
-    accepted = "yes" if bonds else "no"
-    theta = bonds[0].dha_angle_deg if bonds else float("nan")
-    print(f"target ~{angle_deg:>3} deg -> accepted: {accepted:3s}  measured theta = {theta:.1f} deg")
+# O-H tilted off a 2.8 A O-O axis; the criterion is the tilt at the donor (<= 30 deg).
+box_arr = np.array([20., 20., 20.])
+oo = np.array([[10., 10., 10.], [12.8, 10., 10.]])       # donor, acceptor
+for tilt in (0, 20, 40):
+    a = np.radians(tilt)
+    H = oo[:1] + 0.97 * np.array([[np.cos(a), np.sin(a), 0.]])
+    bonds = find_hydrogen_bonds(H, oo, np.array([0]), box_arr, HBondConfig())
+    txt = (f"H-Od...Oa = {bonds[0].hoo_angle_deg:.1f}, D-H...A = {bonds[0].dha_angle_deg:.1f} deg"
+           if bonds else "")
+    print(f"tilt {tilt:>2} deg -> accepted: {'yes' if bonds else 'no':3s} {txt}")
 """))
 
 tutorial_cells.append(md(r"""
@@ -881,12 +876,12 @@ h_true = np.concatenate([h_bond, h_free])
 O = np.mod(o_true, box)[None]                    # stored positions are wrapped into the box
 H = np.mod(h_true, box)[None]
 h_to_o = np.array([[0, 1, 2, 3, 0, 1, 2, 3]])
-bonds = [[HBond(i, i, i + 1, 2.62, 175.0) for i in range(3)]]
+bonds = [[HBond(i, i, i + 1, 2.62, 175.0, 3.0) for i in range(3)]]
 h3o, oh = np.array([0]), np.array([3])
 wire = [sc.frame_wire(bonds[0], 0, 3)]
 demo = sc.build_scene(O, H, h_to_o, box, np.array([0]), np.array([0]), h3o, oh, bonds, wire,
                       meta={"timestep_ps": 0.0005, "hbond_cutoff_ang": 2.85,
-                            "hbond_min_angle_deg": 150.0})
+                            "hbond_criterion": "hoo30"})
 w = demo.wire_at(0)
 print("stored O x  :", O[0, :, 0])
 print("drawn  O x  :", demo.o_pos[0, w, 0])
@@ -1104,7 +1099,7 @@ if HAS_REAL_DATA:
                          np.array([best_frame]), np.array([0]), np.array([-1]), np.array([-1]),
                          [bonds], [None], o_src=o_src, shell=shell,
                          meta={"hbond_cutoff_ang": HBondConfig().oo_cutoff_angstrom,
-                               "hbond_min_angle_deg": HBondConfig().min_angle_degrees})
+                               "hbond_criterion": HBondConfig().tag})
     print(f"frame {best_frame}: oxygen {centre} with {degree[centre]} H-bonds; "
           f"{o_src.size} oxygens shown")
     show_scene(net)
@@ -1491,8 +1486,8 @@ test_cells.append(md(r"""
 ## 3. Hydrogen bonds — angle convention
 
 Both vectors are taken *from* the hydrogen (H->D and H->A), so a perfectly
-linear D-H...A bond has theta = 180 degrees and passes the `theta >= 150`
-criterion, while a bent one is rejected.
+linear D-H...A bond has theta = 180 degrees. The default criterion tests the angle
+H-O_d...O_a at the donor instead (Luzar-Chandler, <= 30 degrees; 0 when linear).
 """))
 
 test_cells.append(code(r"""
@@ -1512,7 +1507,7 @@ check("linear D-H...A accepted at theta = 180 deg",
 
 # Perpendicular geometry: rejected.
 oxy = np.array([[0., 0., 0.], [3., 0., 0.]])
-hyd = np.array([[0., 0., 1.]])
+hyd = np.array([[3., 0., 1.]])
 h_to_o = np.array([1])
 bonds = find_hydrogen_bonds(hyd, oxy, h_to_o, box, HBondConfig())
 check("perpendicular geometry rejected", bonds == [])
@@ -1978,7 +1973,7 @@ if HAS_REAL_DATA:
 test_cells.append(md(r"""
 ### 12d. Hydrogen-bond count per water
 
-The Luzar-Chandler criterion (O-O < 3.5 A, DHA angle > 150 deg) is applied
+The Luzar-Chandler criterion (O-O <= 3.5 A, angle H-O_d...O_a <= 30 deg) is applied
 per frame. `find_hydrogen_bonds` returns each bond exactly once (from the
 donor side), so a "participation" count -- the more common per-molecule
 figure in the literature -- is 2 * (bonds / N_water). Ambient water at
@@ -1991,7 +1986,7 @@ sample from `n // 5` onward for the physical check.
 test_cells.append(code(r"""
 if HAS_REAL_DATA:
     n_water = trj_real.species.oxygen.shape[1]
-    hbond_config = HBondConfig()  # O-O <= 3.5 A, angle >= 150 deg
+    hbond_config = HBondConfig()  # O-O <= 3.5 A, H-O_d...O_a <= 30 deg
     counts = []
     sample_frames = np.linspace(trj_real.n_snapshots // 5,
                                 trj_real.n_snapshots - 1, 20, dtype=int)

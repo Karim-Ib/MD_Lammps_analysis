@@ -40,7 +40,8 @@ from mdwater.viz import plots
 from mdwater.viz.style import save_figure
 
 from mdwater import constants
-from mdwater.config import AtomTypes, HBondConfig
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP,
+                            HBondConfig)
 from mdwater.observables.hbond import find_hydrogen_bonds
 from mdwater.observables.hbond_network import (
     WIRE_DEFINITION_DIRECTED,
@@ -52,7 +53,7 @@ from mdwater.trajectory import Trajectory
 
 
 def scan(hdf5: Path, values: list[float], max_frames: int, stride: int,
-         min_angle: float, depth: int, atom_types: AtomTypes,
+         criterion: str, depth: int, atom_types: AtomTypes,
          chunk: int = 500) -> list[dict]:
     """Wire statistics as a function of the O-O cutoff."""
     rows: list[dict] = []
@@ -97,7 +98,7 @@ def scan(hdf5: Path, values: list[float], max_frames: int, stride: int,
                                   atom_types=atom_types).box_size[0]] * len(sampled)
 
     for cutoff in values:
-        cfg = HBondConfig(oo_cutoff_angstrom=cutoff, min_angle_degrees=min_angle)
+        cfg = HBondConfig.from_tag(criterion, cutoff)
         wire_present = 0
         wire_len: list[int] = []
         wire_oo: list[float] = []
@@ -152,7 +153,8 @@ def main() -> None:
                    default=[2.6, 2.7, 2.85, 3.0, 3.2, 3.5])
     p.add_argument("--max-frames", type=int, default=2000)
     p.add_argument("--stride", type=int, default=5)
-    p.add_argument("--hbond-min-angle", type=float, default=150.0)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--hbond-network-depth", type=int, default=3)
     p.add_argument("--hydrogen-type", type=int, default=1)
     p.add_argument("--oxygen-type", type=int, default=2)
@@ -160,11 +162,12 @@ def main() -> None:
     a = p.parse_args()
 
     a.out.mkdir(parents=True, exist_ok=True)
-    rows = scan(a.hdf5, a.values, a.max_frames, a.stride, a.hbond_min_angle,
+    rows = scan(a.hdf5, a.values, a.max_frames, a.stride, a.hbond_criterion,
                 a.hbond_network_depth,
                 AtomTypes(hydrogen=a.hydrogen_type, oxygen=a.oxygen_type))
     (a.out / "hbond_cutoff_scan.json").write_text(
         json.dumps({"source": str(a.hdf5), "wire_definition": WIRE_DEFINITION_DIRECTED,
+                    "hbond_criterion": a.hbond_criterion,
                     "rows": rows}, indent=2),
         encoding="utf-8")
     plot(rows, a.out, a.plot_style)

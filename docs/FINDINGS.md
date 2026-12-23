@@ -30,12 +30,20 @@ Run any repro from the repo root: `python docs/repro/<file>.py`.
 | F15 | C | `.lammpstrj` reader hardcodes header layout; no timesteps stored or checked | static | none: production = one `run`, dump every step (in.lmp verified) |
 | F16 | C | `Trajectory.rdf("OH_ion"/"H3O_ion")` uses lowest-index ion (diagnostic reducer) | static | none: production uses track_continuous |
 | F17 | C | `track_continuous` re-seeds after a gap/rejection by lowest index, no continuity | static · latent | ≥2 same-species ions in ≤0.005 % of frames |
-| F18 | C | water-box writer emits a tilt line for positions generated orthogonal | static · latent | none (triclinic unsupported anyway) |
+| F18 | C | water-box writer emits a tilt line for positions generated orthogonal | reproduced (`F18_triclinic_overlaps.py`) · **fixed in working tree** (tilted cells raise `ValueError`) | none (all production boxes are orthorhombic); 7 of 20 tilted test boxes had unreported O–O contacts, down to 1.81 Å |
 | F19 | C | constants: `M_H = 1.00784` labelled "IUPAC-2021 conventional" (that is 1.008); LAMMPS runs use 1.00794 | static | ~1e-4 relative in density conversions |
 | F20 | C | `hull_moving_average` leaves the first root−1 finite outputs as zero-padded partial averages (constant 1.0 → min 0.13 at window 201) | **fixed in working tree**; reproduced, tests below | plots only (H-bond count/ratio/cluster HMA curves): start of the smoothed curve dips; no reported number uses it |
 | F21 | C | 3D plot centring averages ion/anchor positions without minimum image | static (VIZ_SPEC §9 reports a reproduction; no script in `docs/repro/`) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | 3D figures only; avoided in `viz/scene.py` (regression tests) |
 | F22 | C | `visualize_recombination.py` highlights the lowest-index ion per frame, not the tracked ion | static (confirmed from code) · **closed: code removed** (VIZ_SPEC phase 4, working tree) | effect on run 0's old HTML not measured (HTML deleted); avoided in `viz/scene.py` (D4) |
-| F23 | A | H-bond angle D–H···A ≥ 150° is called Luzar–Chandler but is stricter than LC's H–O_d···O_a ≤ 30° (≈ D–H···A ≥ 136° at O–O 2.8 Å) | reproduced (synthetic + real, `F23_hbond_angle_criterion.py`) · open, decision pending | run 1: 2.76 ± 0.01 vs 3.42 ± 0.01 H-bonds per molecule (−19 %); every H-bond count, ratio, cluster size and wire statistic uses the stricter angle; effect on wire/compression results not measured |
+| F23 | A | H-bond angle D–H···A ≥ 150° is called Luzar–Chandler but is stricter than LC's H–O_d···O_a ≤ 30° (≈ D–H···A ≥ 136° at O–O 2.8 Å) | reproduced (synthetic + real, `F23_hbond_angle_criterion.py`) · **fixed in working tree** (Leon, 2026-12-23: exact Luzar–Chandler default) | run 1: 2.76 ± 0.01 vs 3.42 ± 0.01 H-bonds per molecule (−19 %); every H-bond count, ratio, cluster size and wire statistic uses the stricter angle; outputs re-run 2026-12-23, new values in STATUS |
+| F24 | B | Rotational MSD from vector increments (`delta_phi` → φ) grows for a bounded, jittering axis: D_r depends on the sampling stride and does not converge | reproduced (synthetic + real, `F24_rotational_msd_jitter.py`) · **fixed in working tree** for ion_rotation (D_r from correlation times); water `rotational_msd` suspected, open | synthetic 10° cone: D_r 0.41 → 0.012 rad²/ps for stride 0.5 → 40 fs; H3O+ axis run 1: D_r^frame 3.6 → 0.26; affects `ion_rotation` D_r and (suspected, not measured) `rotational.rotational_msd` for water |
+| F25 | A | "Length-controlled" wire residual silently uses the nearest other wire length when a length has no baseline | reproduced (`F25_compression_missing_baseline.py --real`) · **fixed in working tree** | last 100 fs: 7 / 59 / 29 / 97 % of samples (runs 0–3) without their own baseline; residual −0.083 ± 0.038 Å (own) vs −0.109 ± 0.012 Å (pooled reference; −0.07 … −0.12 depending on how it is pooled); `frac_compressed` 0.845 has the same defect. After F23 + F25: −0.110 ± 0.075 Å, **not significant**, because the 3-oxygen reference is 60 samples from 4 separate wire events (runs 2 and 4) |
+| F26 | B | Terminal wire episode ranked by its minimum residual against much shorter episodes (extreme-value bias) | reproduced (same script) · **fixed in working tree** | per-run p 0.008–0.035 overstated; among episodes at least half as long the terminal one ranks 1/5, 1/23, 3/7, 1/5 (dha150), 1/1, 1/51, 1/6, 1/10 after the re-run (run 0 has nothing to compare with) |
+| F27 | B | Capture radius: "reached ≤ 1 link" includes the final transfer itself | reproduced (`F27_capture_radius_circular.py`) · **fixed in working tree** | ≤ 1 link 4/5 → 1/2 (merged 4/4 → 2/2); ≤ 2 links merged 4/7, 4/8 after the F23 re-run |
+| F28 | B | Jump model accepted on τ_2 only; τ_1 disagrees | reproduced (`F28_jump_model_tau1.py`) · **fixed in working tree** | H3O+ 500 fs: model/direct τ_1 = 1.83 (+3.1σ), τ_2 = 0.81; no scanned threshold fits both |
+| F29 | B | Presolvation "before a hop" pooled over back-hops, whose receiving water was the ion moments before | reproduced (`F29_backhop_presolvation.py`) · **fixed in working tree** | 150°: H3O+ 0.876 → 0.802 ± 0.011 for new hops (background 0.633); OH- 0.36 ± 0.10 vs 0.31, not significant |
+| F30 | C | Water D fitted over 20–80 % of the run (config default) instead of a short-lag window | reproduced (`F30_water_D_fit_window.py`) · **fixed in working tree** | runs 1–4: 0.3181 ± 0.0091 (20–80 ps) vs 0.3134 ± 0.0006 Å²/ps (1–5 ps), confirmed by the re-run |
+| F31 | B | Ion-input driver seeds the pair in contact (O–O 2.8 Å), unlike runs 0–4 | reproduced (`F31_ion_seed_distance.py`) · **fixed in working tree** (default 8–15 Å spread, `--target-oo`) | none on runs 0–4 (seeded 10.3–15.2 Å apart); inputs from the old default start at the reaction distance and would give recombination times that cannot be pooled with them |
 | P1 | info | production runs start at 0 K from an unequilibrated generated box | evidence: log.lammps | T reaches ~300 K within 0.5 ps; ≤0.5 ps offset on 23–57 ps recombination times |
 
 ---
@@ -262,7 +270,7 @@ atoms at rest while the box rescales about its centre → zero displacement.
 - **F16** `trajectory.py:272` ion RDF via `first_oh/first_h3o`; switch to `track_continuous`.
 - **F17** `ions/tracker.py:136` re-seed `pick = 0`; prefer the candidate nearest the last known
   position (bounded by a looser radius) and record re-seeds.
-- **F18** `water_box/generator.py:547` writes `xy xz yz` with unsheared positions; raise for triclinic instead.
+- **F18** (fixed in working tree) `water_box/generator.py` wrote `xy xz yz` with unsheared positions; `_resolve_box` now raises for tilted cells. Tests in `test_water_box.py`.
 - **F19** `constants.py:18` comment/value mismatch; LAMMPS inputs use 1.00794 / 15.9994. Align or document.
 - **P1** (protocol, not code) `in.lmp`: `velocity create` commented out, `ion.data` has no
   Velocities section → runs start at 0 K; T ≈ 300 K after 0.5 ps (log.lammps). Recombination
@@ -278,7 +286,7 @@ atoms at rest while the box rescales about its centre → zero displacement.
   ions into snapshots ≥10 ps apart.
 
 
-## F23 — H-bond angle criterion stricter than the cited Luzar–Chandler (A, reproduced, open)
+## F23 — H-bond angle criterion stricter than the cited Luzar–Chandler (A, reproduced, fixed 2026-12-23)
 
 Found 2026-12-20 while building the ion-solvation analysis. `HBondConfig` /
 `constants.HBOND_MIN_ANGLE_DEG = 150` test the angle D–H···A at the hydrogen and the
@@ -286,11 +294,11 @@ docstring cites Luzar & Chandler (Nature 379, 55 (1996)). LC's criterion is the 
 H–O_d···O_a at the donor oxygen ≤ 30° (with O–O ≤ 3.5 Å). The two are not equivalent:
 at O–O 2.80 Å, O–H 0.97 Å the LC limit corresponds to D–H···A ≈ 136° (138° at 3.2 Å).
 Repro `docs/repro/F23_hbond_angle_criterion.py` (`.out`): a bond with H–O_d···O_a = 25°
-(D–H···A = 143°) is accepted by LC and rejected by mdwater; on 20 frames of run 1,
+(D–H···A = 143°) is accepted by LC and was rejected by mdwater; on 20 frames of run 1,
 H-bonds per molecule 2.759 ± 0.010 (D–H···A ≥ 150°), 3.505 ± 0.008 (≥ 135°),
 3.415 ± 0.009 (exact LC). Effect: every H-bond-based observable (counts, OH-/H3O+ ratio,
 cluster size, wire existence and length at both cutoffs) uses a ~19 % sparser network.
-Not measured on wire / compression results. **Fix spec (decision pending, Leon):**
+Not measured on wire / compression results. **Fix (Leon, 2026-12-23): the first option, tag `hoo30`; `dha150` stays as a sensitivity setting.** Options were:
 either implement the exact LC angle as the default (new `HBondConfig.angle_definition`
 with a provenance key, re-run all H-bond stages) or keep D–H···A ≥ 150° and correct the
 citation / naming. Regression test for either: the part-1 geometry above. Meanwhile the
@@ -361,3 +369,69 @@ ion-solvation analysis reports both 150° and 135°
   summary.json (`max_simultaneous_* = 1` in run_1).
 - Test suite: 167 passed, 0 failed (2026-12-19, py3.9 venv); warnings are water-box
   non-convergence in small test boxes.
+
+## F24 — Rotational MSD of a jittering axis depends on the sampling interval (B, reproduced, fixed for ions in working tree)
+Found 2026-12-21 while building `observables/ion_rotation.py`. φ(t) is the sum of the per-step
+rotation vectors `delta_phi(u(s), u(s+1))`. For small deviations around a mean direction z,
+δφ ≈ (−dy, dx, x dy − y dx): the x, y parts telescope, but the component along the mean axis is
+twice the signed area swept by the jitter, a random walk. A vector confined to a cone therefore
+has a linearly growing ⟨φ²⟩ although C_l never decays (Kämmerer, Kob & Schilling 1997 integrate
+the angular velocity; the same term is present there, but their diatomics have no fast intramolecular
+jitter). Repro `docs/repro/F24_rotational_msd_jitter.py` (`.out`): synthetic OU jitter in a 10° cone,
+C_1(2 ps) = 0.94, fitted D_r 0.41 / 0.25 / 0.045 / 0.012 rad²/ps at stride 0.5 / 2 / 10 / 40 fs;
+run 1 (15 ps) H3O+ threefold axis D_r^frame 3.59 / 2.02 / 0.33 / 0.26 rad²/ps at 0.5 / 5 / 20 / 40 fs,
+OH- 0.58 / 0.52 / 0.23 / 0.06. The frame-only C_1 of H3O+ is still 0.84 at 1 ps. Effect: a D_r from
+the rotational MSD is not a property of the system at 0.5 fs sampling; the jump/frame comparison
+of STATUS 6c fails by two orders of magnitude with it. Water `rotational.rotational_msd` uses the
+same increments (suspected affected; water is out of scope, not measured).
+**Fix spec (decision pending, Leon):** take D_r from correlation times instead —
+D_r^frame = 1/(τ_1 + 3τ_2) on intact (one-O*) intervals (Wilkins et al. 2017, eq. S12) and the
+effective D_r^(l) = 1/(l(l+1)τ_l) of the charge-following C_l — and keep the rotational MSD only as
+a documented diagnostic, or coarse-grain the axis before φ (no plateau found up to 40 fs).
+Regression test: the synthetic cone (bounded axis ⇒ D_r from C_l = 0, independent of stride).
+**Fixed (working tree, 2026-12-21; Leon delegated the call):** ion D_r is taken from correlation
+times (`d_r_from_times`), the rotational MSD stays in `ion_rotation` as a diagnostic only and is not
+used by `results/ion_rotation.py`. Regression test
+`tests/test_ion_rotation.py::test_bounded_jitter_has_no_rotational_diffusion_from_times_at_any_stride`
+(cone: MSD "D_r" changes with stride, D_r from times ≈ 0 at every stride). Repro re-run on run 1's own
+`rotation.npz` (float32 storage): output unchanged. Water `rotational.rotational_msd`: still suspected.
+
+## F25–F30 — review of the interpretation layer (2026-12-23)
+Found in an independent review; scripts in `docs/repro/`, each `.out` holds the result before and after the fixes
+(`--new` = outputs of the 2026-12-23 re-run). Decisions (Leon, 2026-12-23):
+pooled compression reference, water D on 1–5 ps, exact Luzar–Chandler angle (F23).
+- **F25** `analyze_wire_compression.length_controlled_residuals` replaced a missing length by the nearest
+  one seen. Shorter wires differ in mean O–O, so this reintroduces the confound the residual removes.
+  **Fix:** reference pooled over runs, non-terminal episodes only; a length without a baseline gives NaN and is
+  counted, never substituted. **Test:** O–O a function of length only ⇒ residual 0 or NaN.
+- **F26** **Fix:** rank the terminal episode only among episodes of comparable duration, and report the rank
+  and the pool size. **Test:** i.i.d. residuals with a long terminal episode ⇒ no spurious significance.
+- **F27** **Fix:** cut a final episode at the clean pre-transfer reference frame of Phase A. **Test:** a wire that
+  reaches one link only after that frame does not count as ≤ 1 link.
+- **F28** **Fix:** report ln(τ_model/τ_direct) for l = 1 and 2 with a paired jackknife. Note P_2(cos 90°) = −0.5:
+  ⟨P_2⟩ ≈ 0 needs a broad angle distribution, not jumps of ≈ 90°.
+- **F29** **Fix:** split hop events into new hops and back-hops. **Test:** A→B→A→C gives new, back, new.
+- **F30** **Fix:** explicit lag window in ps (1–5 ps, as for the ions), written to summary.json. The per-run ion
+  fits also used a window that varied with run length (0.24–1.2 ps in run 0 to 1–5 ps in run 4); now fixed too.
+- **F30, what remains (measured 2026-12-23).** D depends on the lag window: runs 1–4 0.3134 ± 0.0006 (1–5 ps),
+  0.3079 ± 0.0015 (2–10 ps), 0.3046 ± 0.0044 Å²/ps (5–20 ps). The jackknife error is run-to-run scatter only; quote
+  a window uncertainty of about 0.01 Å²/ps with it.
+- **Regression tests** (`refactor/tests/`): F18 `test_water_box.py::test_triclinic_cell_is_refused`; F23
+  `test_hbond.py::test_luzar_chandler_angle_is_measured_at_the_donor`; F25
+  `test_compression_reference.py::test_length_dependence_alone_never_looks_like_compression`, `::test_jackknife_error_contains_the_reference`;
+  F26 `::test_long_terminal_episode_of_noise_is_not_significant`; F27
+  `test_capture_radius.py::test_final_episode_is_cut_at_the_clean_pre_transfer_frame`; F28
+  `test_ion_rotation_driver.py::test_summary_of_a_pure_jump_process_matches_the_jump_model_with_jackknife_errors`; F29
+  `test_ion_solvation_driver.py::test_back_hops_are_split_from_new_hops`; F30
+  `test_msd.py::test_fit_window_in_ps_does_not_depend_on_the_run_length`; F31
+  `test_water_box.py::test_ion_input_defaults_spread_the_separation`.
+- **F25, what remains (measured 2026-12-23, `hoo30`).** The last 100 fs are mostly 2-link wires, and only runs 2
+  (10 samples, 1 event) and 4 (50 samples, 3 events) have non-reactive ones. Mean residual per event −0.142 / −0.093 /
+  −0.114 / −0.092 Å; without run 4 the 3-oxygen reference falls from 2.685 to 2.540 Å and the residuals to
+  +0.003 / −0.010 / −0.044 / −0.028 Å. The four events agree, the baseline is what is missing. The 3-link wires alone
+  (4 oxygens, 1208 reference samples) give −0.033 / −0.072 / −0.069 Å in runs 1–3. More runs fix this, code does not.
+
+## F31 — ion pair seeded in contact by default (B, reproduced)
+`results/generate_ion_inputs_n608.py` passed 2.8 Å as target O–O distance; frame 0 of runs 0–4 has 12.88, 11.89,
+10.32, 15.23, 11.99 Å. `--target-oo` now takes one or more distances (cycled over runs) and warns below 5 Å.
+**Default (Leon, 2026-12-23):** 8, 9.75, 11.5, 13.25, 15 Å. Test: distances and density re-measured from the written files.

@@ -49,7 +49,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 from mdwater import constants
-from mdwater.config import AtomTypes, HBondConfig
+from mdwater.config import AtomTypes, DEFAULT_HBOND_CRITERION, HBondConfig
 from mdwater.io.hdf5_backend import load_hdf5_trajectory
 from mdwater.ions.tracker import assign_hydrogen_to_oxygen
 from mdwater.observables.hbond_network import committed_identity
@@ -61,6 +61,7 @@ from mdwater.observables.solvation import (
     shell_counts,
     transfer_shells,
 )
+from mdwater.observables.ion_rotation import back_hops
 from mdwater.pbc import minimum_image
 from mdwater.stats import jackknife_ratio
 from mdwater.trajectory import Trajectory
@@ -108,13 +109,15 @@ def collect_events(z, run_name: str, phase_b: dict | None, phase_a: dict | None)
         idx = np.asarray(z[ik], dtype=np.int64)
         he = hop_events(idx, z[pk], z[qk], box, mr, "H3O" if typ == "h3o_hop" else "OH")
         com = committed_identity(idx, mr)
+        is_back = dict(zip(*(x.tolist() for x in back_hops(com))))
         for f, s, d, tc in zip(he.frame, he.start_frame, he.d_before, he.tail_committed):
             if tc:
                 continue
             old, new = int(com[s]), int(com[f])
             donor, acc = (old, new) if typ == "h3o_hop" else (new, old)
             ev.append({"type": typ, "frame0": int(s), "donor": donor, "acceptor": acc,
-                       "committed": True, "d_before": float(d)})
+                       "committed": True, "d_before": float(d),
+                       "back": is_back.get(int(f), False)})
     for r in (phase_b or {}).get("episodes", []):
         if r.get("run") != run_name or not _counts_attempt(r):
             continue
@@ -164,7 +167,7 @@ def _ion_shell_background(bonds, ion: int, toward: str) -> tuple[int, int]:
 
 
 def analyse_run(run_dir: Path, hdf5: Path, *, phase_b: dict | None, phase_a: dict | None,
-                angles: list[float], before_fs: float, after_fs: float, cutoff: float,
+                criteria: list[str], before_fs: float, after_fs: float, cutoff: float,
                 atom_types: AtomTypes, chunk: int = 4000, max_frames: int | None = None,
                 log=print) -> dict:
     z = np.load(run_dir / "ion_trace.npz", allow_pickle=False)
@@ -174,8 +177,10 @@ def analyse_run(run_dir: Path, hdf5: Path, *, phase_b: dict | None, phase_a: dic
     dt_fs = float(z["timestep_ps"]) * 1000.0
     before, after = int(round(before_fs / dt_fs)), int(round(after_fs / dt_fs))
     tau = np.arange(-before, after + 1, dtype=np.int64)
-    ang = sorted(angles, reverse=True)
-    cfg = HBondConfig(oo_cutoff_angstrom=cutoff, min_angle_degrees=min(ang))
+    cfgs = [HBondConfig.from_tag(c, cutoff) for c in criteria]
+    # Superset for the neighbour search: D-H...A >= x implies H-O_d...O_a <= 180 - x.
+    cfg = HBondConfig(oo_cutoff_angstrom=cutoff, max_hoo_angle_degrees=max(
+        180.0 - c.min_angle_degrees if c.uses_dha else c.max_hoo_angle_degrees for c in cfgs))
     events = collect_events(z, run_dir.name, phase_b, phase_a)
 
     with load_hdf5_trajectory(hdf5, mode="lazy") as h5:     # frame count only, no data read
@@ -192,7 +197,7 @@ def analyse_run(run_dir: Path, hdf5: Path, *, phase_b: dict | None, phase_a: dic
             for j, t in enumerate(tau):
                 need.setdefault(int(e["frame0"] + t), []).append((i, j))
 
-    nA = len(ang)
+    nA = len(cfgs)
     ser = {k: np.full((nA, T), -1, dtype=np.int16) for k in
            ("h3o_acc", "h3o_don", "oh_acc", "oh_don", "h3o_nbr_n", "h3o_nbr_ready",
             "oh_nbr_n", "oh_nbr_ready")}
@@ -222,8 +227,8 @@ def analyse_run(run_dir: Path, hdf5: Path, *, phase_b: dict | None, phase_a: dic
             for i, _ in evs:
                 tg |= {events[i]["donor"], events[i]["acceptor"]}
             b2 = hydrogen_bonds_of(h, o, own, bx, tg, cfg)
-            for a, angle in enumerate(ang):
-                bb = b2 if a == nA - 1 else [b for b in b2 if b.dha_angle_deg >= angle]
+            for a, crit in enumerate(cfgs):
+                bb = [b for b in b2 if crit.accepts_angles(b.dha_angle_deg, b.hoo_angle_deg)]
                 if f < T:
                     sc = shell_counts(bb, ions)
                     ser["h3o_acc"][a, f], ser["oh_acc"][a, f] = sc.accepted
@@ -247,13 +252,13 @@ def analyse_run(run_dir: Path, hdf5: Path, *, phase_b: dict | None, phase_a: dic
                     ion_dist[f] = np.linalg.norm(minimum_image(o[ions[1]] - o[ions[0]], bx))
         log(f"  {run_dir.name}: frames {c1}/{stop}")
 
-    prov = {"code": _git_commit(), "hdf5": str(hdf5), "angles_deg": ang,
+    prov = {"code": _git_commit(), "hdf5": str(hdf5), "hbond_criteria": list(criteria),
             "hbond_cutoff_ang": cutoff, "before_fs": before_fs, "after_fs": after_fs,
             "dt_fs": dt_fs, "min_residence": int(z["min_residence"]),
             "identity": "first_h3o/first_oh (raw per-frame)", "n_trace_frames": int(hi.size),
             "max_frames": max_frames}
     out = {
-        "provenance": json.dumps(prov), "angles": np.asarray(ang), "tau": tau,
+        "provenance": json.dumps(prov), "criteria": np.asarray(criteria), "tau": tau,
         **ser, "h3o_delta": h3o_delta, "oh_delta": oh_delta, "h3o_partner": h3o_partner,
         "oh_partner": oh_partner, "ion_distance": ion_dist,
         "ev_type": np.asarray([EVENT_TYPES.index(e["type"]) for e in events], dtype=np.int8),
@@ -261,6 +266,7 @@ def analyse_run(run_dir: Path, hdf5: Path, *, phase_b: dict | None, phase_a: dic
         "ev_donor": np.asarray([e["donor"] for e in events], dtype=np.int64),
         "ev_acceptor": np.asarray([e["acceptor"] for e in events], dtype=np.int64),
         "ev_committed": np.asarray([e["committed"] for e in events], dtype=bool),
+        "ev_back": np.asarray([e.get("back", False) for e in events], dtype=bool),
         "ev_d_before": np.asarray([e["d_before"] for e in events], dtype=np.float64),
         "ev_in_range": np.asarray(ok_ev, dtype=bool),
         "ev_shells": shells,
@@ -316,20 +322,25 @@ def event_measures(z, a: int, j0: int | None = None) -> dict:
     water[~valid] = np.nan
     ion[~valid] = np.nan
     return {"type": typ, "valid": valid, "ion_acc": np.where(valid, ion_acc, -1),
-            "water": water, "ion": ion, "committed": z["ev_committed"]}
+            "water": water, "ion": ion, "committed": z["ev_committed"],
+            "back": z["ev_back"] if "ev_back" in z else np.zeros(typ.size, dtype=bool)}
 
 
 _GROUP_SEL = {
-    "oh": {"hops": ("oh_hop", None), "attempts_committed": ("attempt_oh_end", True),
+    "oh": {"hops": ("oh_hop", None), "new_hops": ("oh_hop", "new"),
+           "back_hops": ("oh_hop", "back"), "attempts_committed": ("attempt_oh_end", True),
            "attempts_failed": ("attempt_oh_end", False), "final": ("final_oh_end", None)},
-    "h3o": {"hops": ("h3o_hop", None), "attempts_committed": ("attempt_h3o_end", True),
+    "h3o": {"hops": ("h3o_hop", None), "new_hops": ("h3o_hop", "new"),
+            "back_hops": ("h3o_hop", "back"), "attempts_committed": ("attempt_h3o_end", True),
             "attempts_failed": ("attempt_h3o_end", False), "final": ("final_h3o_end", None)},
 }
 
 
 def _select(m: dict, typ: str, committed) -> NDArray:
     sel = (m["type"] == typ) & m["valid"]
-    if committed is not None:
+    if isinstance(committed, str):        # "new" / "back" = return to the previous host (F29)
+        sel &= m["back"] == (committed == "back")
+    elif committed is not None:
         sel &= m["committed"] == committed
     return sel
 
@@ -390,7 +401,7 @@ def summarise_angle(zs: list, a: int) -> dict:
                 out[g] = (float(v[0]), float(e[0]), int(den.sum()))
             pres[side] = out
         res["presolvation"][ion] = pres
-        # aligned curves around committed hops
+        # aligned curves around hops to a new host (at a back-hop the partner was the ion before)
         typ = f"{ion}_hop"
         nt = zs[0]["tau"].size
         al = {}
@@ -399,13 +410,13 @@ def summarise_angle(zs: list, a: int) -> dict:
             for r, z in enumerate(zs):
                 for j in range(nt):
                     m = event_measures(z, a, j)
-                    sel = (m["type"] == typ) & m["valid"]
+                    sel = _select(m, typ, "new")
                     num[r, j] = np.nansum(m[side][sel])
                     den[r, j] = sel.sum()
             v, e, _ = _jr(num, den)
             al[side] = (v, e)
         res["aligned"][ion] = al
-        res["aligned"][f"n_{ion}_hops"] = int(sum(_select(m, typ, None).sum() for m in ms))
+        res["aligned"][f"n_{ion}_hops"] = int(sum(_select(m, typ, "new").sum() for m in ms))
     return res
 
 
@@ -461,12 +472,12 @@ def _tolist(x):
 
 def build_ensemble(run_dirs: list[Path], out: Path, plot_style: str) -> dict:
     from mdwater.viz import plots
-    from mdwater.viz.style import ANG, save_figure
+    from mdwater.viz.style import ANG, hbond_angle_label, save_figure
     zs = [np.load(rd / NPZ, allow_pickle=False) for rd in run_dirs]
-    angles = [float(x) for x in zs[0]["angles"]]
+    criteria = [str(x) for x in zs[0]["criteria"]]
     for z in zs[1:]:
-        if not np.array_equal(z["angles"], zs[0]["angles"]) or not np.array_equal(z["tau"], zs[0]["tau"]):
-            raise SystemExit("runs were analysed with different angles / windows")
+        if not np.array_equal(z["criteria"], zs[0]["criteria"]) or not np.array_equal(z["tau"], zs[0]["tau"]):
+            raise SystemExit("runs were analysed with different criteria / windows")
     prov = [json.loads(str(z["provenance"])) for z in zs]
     dt_fs = prov[0]["dt_fs"]
     tau_fs = zs[0]["tau"] * dt_fs
@@ -477,15 +488,15 @@ def build_ensemble(run_dirs: list[Path], out: Path, plot_style: str) -> dict:
                             for i, t in enumerate(EVENT_TYPES)},
            "events_in_window": {t: int(sum(((z["ev_type"] == i) & z["ev_in_range"]).sum()
                                            for z in zs)) for i, t in enumerate(EVENT_TYPES)},
-           "by_angle": {}}
+           "by_criterion": {}}
     delta = summarise_delta(zs)
     res["delta"] = delta
-    for a, ang in enumerate(angles):
+    for a, crit in enumerate(criteria):
         s = summarise_angle(zs, a)
-        res["by_angle"][f"{ang:g}"] = s
-        tag = f"_{ang:g}deg"
+        res["by_criterion"][crit] = s
+        tag = f"_{crit}"
         lab = (rf"H-bond: O-O $\leq$ {prov[0]['hbond_cutoff_ang']:g} {ANG}, "
-               rf"D-H$\cdots$A $\geq$ {ang:g}$^\circ$")
+               + hbond_angle_label(crit))
         fig, _ = plots.plot_shell_populations(
             {ion: {g: s["populations"][ion][g] for g in s["populations"][ion] if g != "final"}
              for ion in ("oh", "h3o")}, CATEGORIES, hbond_label=lab, style=plot_style)
@@ -510,8 +521,8 @@ def build_ensemble(run_dirs: list[Path], out: Path, plot_style: str) -> dict:
 def _report(res: dict) -> None:
     print("\nEvents (in window / total):",
           {t: f"{res['events_in_window'][t]}/{res['event_counts'][t]}" for t in EVENT_TYPES})
-    for ang, s in res["by_angle"].items():
-        print(f"\n=== D-H...A >= {ang} deg ===")
+    for crit, s in res["by_criterion"].items():
+        print(f"\n=== H-bond criterion {crit} ===")
         for ion in ("oh", "h3o"):
             print(f"  {ion} accepted-count populations ({', '.join(CATEGORIES[ion])}):")
             for g, (v, e, n) in s["populations"][ion].items():
@@ -538,8 +549,9 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True, help="ensemble directory")
     p.add_argument("--stage", choices=("runs", "ensemble", "all"), default="all")
     p.add_argument("--force", action="store_true", help="redo per-run outputs")
-    p.add_argument("--angles", type=float, nargs="+",
-                   default=[constants.HBOND_MIN_ANGLE_DEG, constants.HBOND_MIN_ANGLE_LC_EQUIV_DEG])
+    p.add_argument("--hbond-criteria", nargs="+",
+                   default=[DEFAULT_HBOND_CRITERION, f"dha{constants.HBOND_MIN_ANGLE_DEG:g}"],
+                   help="first = main result, others = sensitivity; hoo<deg> or dha<deg>")
     p.add_argument("--hbond-cutoff", type=float, default=constants.HBOND_OO_CUTOFF_ANGSTROM)
     p.add_argument("--before-fs", type=float, default=100.0)
     p.add_argument("--after-fs", type=float, default=20.0)
@@ -564,7 +576,7 @@ def main() -> None:
             if (rd / NPZ).exists() and not a.force:
                 print(f"  {rd.name}: {NPZ} exists, skipped")
                 continue
-            analyse_run(rd, h5, phase_b=pb, phase_a=pa, angles=a.angles,
+            analyse_run(rd, h5, phase_b=pb, phase_a=pa, criteria=a.hbond_criteria,
                         before_fs=a.before_fs, after_fs=a.after_fs, cutoff=a.hbond_cutoff,
                         atom_types=types, chunk=a.chunk, max_frames=a.max_frames,
                         log=lambda s: print(s, flush=True))

@@ -4,3 +4,11 @@ Part 2: run 1, 20 frames (20000..96000, every 4000), O-O <= 3.5 A; H-bonds per m
   DHA>=150    2.759 +/- 0.010
   DHA>=135    3.505 +/- 0.008
   LC HOO<=30  3.415 +/- 0.009
+
+=== after the fix (2026-12-23): default criterion hoo30 ===
+Part 1: O-O 2.80 A, O-H 0.97 A, H-O_d...O_a = 25.0 deg (LC: accepted), D-H...A = 143.0 deg -> mdwater finds 1 bond(s)
+        at the LC limit (30 deg) D-H...A = 136.1 deg (O-O 2.80 A); at O-O 3.20 A: 138.4 deg
+Part 2: run 1, 20 frames (20000..96000, every 4000), O-O <= 3.5 A; H-bonds per molecule (2 N_HB / N_O), mean +/- SEM over frames:
+  DHA>=150    2.759 +/- 0.010
+  DHA>=135    3.505 +/- 0.008
+  LC HOO<=30  3.415 +/- 0.009

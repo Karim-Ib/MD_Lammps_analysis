@@ -39,8 +39,9 @@ References
   dance and partner selection: elementary steps in proton transport in liquid water",
   J. Phys. Chem. B 112, 9456 (2008); https://cris.huji.ac.il/en/publications/special-pair-dance-and-partner-selection-elementary-steps-in-prot/
 - P. B. Calio, C. Li, G. A. Voth, "Resolving the structural debate for the hydrated
-  excess proton in water", arXiv:2101.01782 (2021): a distorted, dynamic Eigen cation
-  dominates; https://arxiv.org/abs/2101.01782
+  excess proton in water", J. Am. Chem. Soc. 143, 18672 (2021), DOI 10.1021/jacs.1c08552
+  (preprint under another title: arXiv:2101.01782): a distorted, dynamic Eigen cation
+  dominates
 - ZundEig, "The structure of the proton in liquid water from unsupervised learning",
   arXiv:2308.15319 (2023): Eigen and Zundel distributions overlap, no sharp boundary;
   https://arxiv.org/pdf/2308.15319
@@ -73,8 +74,8 @@ def hydrogen_bonds_of(hydrogen_positions: NDArray[np.floating],
     """Every H-bond of one frame whose donor or acceptor is in ``oxygens``.
 
     Criterion as in :func:`mdwater.observables.hbond.find_hydrogen_bonds`: donor O
-    owns H (``hydrogen_to_oxygen``), minimum-image O-O <= cutoff, angle between
-    (O_d - H) and (O_a - H) >= ``min_angle_degrees``. Sorted by (donor, H, acceptor).
+    owns H (``hydrogen_to_oxygen``), minimum-image O-O <= cutoff and the angle
+    criterion of ``config``. Sorted by (donor, H, acceptor).
     """
     cfg = config or HBondConfig()
     H = np.asarray(hydrogen_positions, dtype=np.float64)
@@ -97,7 +98,8 @@ def hydrogen_bonds_of(hydrogen_positions: NDArray[np.floating],
         aa = acc.ravel()
         keep = aa != dd
         hh, dd, aa = hh[keep], dd[keep], aa[keep]
-        oo = np.linalg.norm(minimum_image(O[aa] - O[dd], box), axis=-1)
+        r_oo = minimum_image(O[aa] - O[dd], box)
+        oo = np.linalg.norm(r_oo, axis=-1)
         r_hd = minimum_image(O[dd] - H[hh], box)
         r_ha = minimum_image(O[aa] - H[hh], box)
         n_hd = np.linalg.norm(r_hd, axis=-1)
@@ -105,10 +107,12 @@ def hydrogen_bonds_of(hydrogen_positions: NDArray[np.floating],
         ok = (oo <= cfg.oo_cutoff_angstrom) & (n_hd > 1e-12) & (n_ha > 1e-12)
         cos = np.einsum("ij,ij->i", r_hd[ok], r_ha[ok]) / (n_hd[ok] * n_ha[ok])
         ang = np.degrees(np.arccos(np.clip(cos, -1.0, 1.0)))
-        for h, dn, ac, dist, an in zip(hh[ok], dd[ok], aa[ok], oo[ok], ang):
-            if an >= cfg.min_angle_degrees:
+        cos_hoo = np.einsum("ij,ij->i", -r_hd[ok], r_oo[ok]) / (n_hd[ok] * oo[ok])
+        hoo = np.degrees(np.arccos(np.clip(cos_hoo, -1.0, 1.0)))
+        for h, dn, ac, dist, an, ho in zip(hh[ok], dd[ok], aa[ok], oo[ok], ang, hoo):
+            if cfg.accepts_angles(an, ho):
                 key = (int(dn), int(h), int(ac))
-                found[key] = HBond(int(dn), int(h), int(ac), float(dist), float(an))
+                found[key] = HBond(int(dn), int(h), int(ac), float(dist), float(an), float(ho))
 
     all_o = np.arange(O.shape[0], dtype=np.int64)
     # targets as donors: their protons against every oxygen

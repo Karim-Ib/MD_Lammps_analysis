@@ -35,7 +35,8 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 
-from mdwater.config import AtomTypes, HBondConfig
+from mdwater.config import (AtomTypes, DEFAULT_HBOND_CRITERION, HBOND_CRITERION_HELP,
+                            HBondConfig)
 from mdwater.ions.tracker import assign_hydrogen_to_oxygen
 from mdwater.observables.hbond_network import WIRE_DEFINITION_DIRECTED
 from mdwater.observables.proton_transfer import (
@@ -159,7 +160,8 @@ def main() -> None:
                    help="about one O-H stretch period (~3400 cm^-1)")
     p.add_argument("--robust-delta0", type=float, nargs="+", default=[0.15, 0.25, 0.35])
     p.add_argument("--hbond-cutoff", type=float, default=2.85)
-    p.add_argument("--hbond-min-angle", type=float, default=150.0)
+    p.add_argument("--hbond-criterion", default=DEFAULT_HBOND_CRITERION,
+                   help=HBOND_CRITERION_HELP)
     p.add_argument("--h-type", type=int, default=1)
     p.add_argument("--o-type", type=int, default=2)
     p.add_argument("--plot-window-fs", type=float, nargs=2, default=[-25.0, 10.0],
@@ -167,7 +169,7 @@ def main() -> None:
     p.add_argument("--plot-style", choices=("thesis", "slides"), default="thesis")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    cfg = HBondConfig(oo_cutoff_angstrom=a.hbond_cutoff, min_angle_degrees=a.hbond_min_angle)
+    cfg = HBondConfig.from_tag(a.hbond_criterion, a.hbond_cutoff)
     types = AtomTypes(hydrogen=a.h_type, oxygen=a.o_type)
 
     results, panels = [], []
@@ -203,7 +205,7 @@ def main() -> None:
     res = {"delta0_ang": a.delta0, "hold_frames": a.hold_frames,
            "concerted_fs": a.concerted_fs, "before_fs": a.before_fs, "after_fs": a.after_fs,
            "wire_definition": WIRE_DEFINITION_DIRECTED,
-           "hbond_cutoff_ang": a.hbond_cutoff, "hbond_min_angle_deg": a.hbond_min_angle,
+           "hbond_cutoff_ang": a.hbond_cutoff, "hbond_criterion": a.hbond_criterion,
            "events": results}
     (a.out / "final_transfer_order.json").write_text(json.dumps(res, indent=2))
 

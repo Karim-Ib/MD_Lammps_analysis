@@ -1,9 +1,33 @@
-verified against a819e85, 2026-12-19
+verified against fc5fc8a + working tree, 2026-12-23
 
 # Status
 
+## Current results (full re-run 2026-12-23, F23 + F25–F30 fixed; these replace older numbers below)
+Ensemble = runs 1–4, jackknife over runs, unless stated. "before" = `outputs_archive_20261223_dha150/`.
+| quantity | before (D–H···A ≥ 150°) | now (Luzar–Chandler, `hoo30`) |
+|---|---|---|
+| water D (Å²/ps) | 0.3181 ± 0.0091 (20–80 % of run) | 0.3134 ± 0.0006 (1–5 ps; other windows 0.305–0.308, F30) |
+| OH- / H3O+ cluster (H-bonds) | 8.83 ± 0.21 / 7.80 ± 0.13 | 10.05 ± 0.23 / 9.10 ± 0.12 |
+| wire present (fraction) | 0.047 ± 0.011 | 0.067 ± 0.013 |
+| wire length (O) / lifetime (frames) | 6.4 ± 0.5 / 37 ± 4 | 6.9 ± 0.5 / 52 ± 6 |
+| compression, last 100 fs (4 events) | −0.083 ± 0.038 Å | −0.110 ± 0.075 Å, **not significant** (F25) |
+| fraction of compressed links, last bin | 0.845 ± 0.052 | 0.91 ± 0.21 (null 0.5) |
+| terminal wire, rank / comparable episodes, runs 0–3 | p 0.008–0.035 (biased, F26) | 1/1, 1/51, 1/6, 1/10 |
+| capture, gaps ≤ 5 missed samples merged | ≤ 1 link 4/4 (circular, F27) | ≤ 1 link 2/2; ≤ 2 links 4/8 = 0.50 ± 0.29; ≤ 3 links 4/52 |
+| attempts that commit, OH- end vs H3O+ end | 6/13 vs 8/55 (Fisher p 0.020) | 5/11 vs 10/56 (p 0.11; stratified by run, one-sided 0.047) |
+| receiving water presolvated, H3O+ **new** hops | 0.802 ± 0.011 vs background 0.633 ± 0.009 | 0.693 ± 0.026 vs 0.500 ± 0.008 |
+| OH- not hypercoordinated, **new** hops | 0.640 ± 0.117 vs 0.179 ± 0.024 | 0.453 ± 0.088 vs 0.090 ± 0.023 |
+
+Unchanged, identical to the archive: recombination times, ion D and hop/vehicular split, min-residence scan,
+gap-closing split, order of the final transfers. The `dha150` rows of the solvation re-run reproduce the old values.
+Wires depend strongly on the O–O cutoff (run 0, `hoo30`): present in 0.7 / 7.8 / 80 % of frames at 2.70 / 2.85 / 3.00 Å.
+
+**Decided 2026-12-23 (Leon):** new inputs at 0.90 g/cm³, ions seeded 8–15 Å apart (`TARGET_OO`, cycled over runs).
+**Do not use** the input batch of 2026-07-20 on `Z:` (`ion_inputs_n608_codefix`): 0.997 g/cm³, ions 2.6–2.9 Å apart.
+**Waiting for Leon:** hero figure, commit. **Waiting for data:** compression and OH--end result, both need more recombination events.
+
 ## Done (in code at f7e76dd)
-- Modular `mdwater` package replacing `src/` legacy; 323 tests pass (py3.9 venv).
+- Modular `mdwater` package replacing `src/` legacy; 408 tests pass (py3.9 venv).
 - Streaming dump → HDF5 and chunked production driver (`run_full_analysis.py`) that fits in RAM.
 - NPT-correct unwrap and RDF bin grid (fixed 2026-07-25 per memory).
 - Continuity-preserving ion tracking with chunk seeding (`track_continuous`), recombination
@@ -54,7 +78,8 @@ verified against a819e85, 2026-12-19
      legend marks by type (dot/line), mathtext labels as in the 2D figures; overlay font scales
      with image height; optional orthographic stills; VTK console warnings silenced in the driver;
      transparent background tested. SSAO now off by default (darkened atoms inside ion halos).
-     Shadows and depth peeling tested and rejected (shadows recolour ions; peeling no visible gain).
+     Shadows tested and rejected (they recolour ions). Depth peeling is on since 2026-12-23: with tubes that
+     end on the atom surfaces and back-face culling it removes the crossed sticks inside translucent atoms.
    - Left from VIZ_SPEC (optional, not built): faint 3.5 A background H-bonds (§6.4), continuous
      window instead of hard cuts (§7.2). Open choices (§12): run/frame of the hero figure (after the
      re-run); 3D label font (DejaVu) vs thesis Computer Modern -- suggested: thesis stills without
@@ -92,11 +117,41 @@ verified against a819e85, 2026-12-19
      ion O–O ≤ 4 Å 0.8–1.0, ≤ 4.5 Å 0.44–0.67. Point of no return between one bridging water and
      direct contact. No cutoff sensitivity (needs a wire re-run from HDF5); no Eigen reference
      drawn (reaction distance not verified in the literature).
+6c. **Ion rotational dynamics (done in the working tree 2026-12-21; decisions Leon 2026-12-21:
+   ions only, H3O+ threefold axis, D_r preferred, correlation times acceptable).**
+   Method (`observables/ion_rotation.py`, `results/ion_rotation.py`, Figures 10–11, notebook 04 §10;
+   citations in the module docstring and README §6 `ion_rotation`):
+   - Body axis on O*: OH- = O→H; H3O+ = normalised sum of the three O→H units (Liu et al. 2022).
+     Committed-pivot axis; during an excursion the committed O* keeps its last clean H set.
+   - C_1, C_2 of the axis following the charge, and restricted to one committed O* (frame).
+     **D_r from correlation times** (F24: the rotational MSD of a jittering axis depends on the
+     stride; kept as a diagnostic only): D_r^frame = 1/(τ_1 + 3τ_2) (Wilkins et al. 2017),
+     D_r^(l) = 1/(l(l+1)τ_l) for the charge-following axis.
+   - Extended jump model (Laage & Hynes 2006; Ivanov 1964): 1/τ_l = k(1 − ⟨P_l(cos α)⟩) +
+     l(l+1) D_r^frame, with the jump defined by a residence threshold scanned 10–500 fs.
+   Results, runs 0–4, jackknife over runs (fit windows: follow 0.5–3 ps, frame 0.5–2 ps, lags with
+   ≥ 10⁴ origin pairs):
+   - Direct τ_2 (charge-following): H3O+ 1.69 ± 0.60 ps, OH- 2.94 ± 0.49 ps, flat across thresholds
+     (as it must be). Literature, other models/T: H3O+ 2.2–2.5 ps, OH- 2.9–3.1 ps.
+   - At 10 fs, 81 ± 1 % (H3O+) / 73 ± 2 % (OH-) of committed hops go straight back; the jump model
+     then gives τ_2 0.12 / 0.64 ps (factor 14 / 5 too fast). Back-hops fall to 9 ± 5 % / 14 ± 6 % at
+     500 fs, where the model gives 1.49 ± 0.27 / 2.43 ± 0.23 ps vs direct 1.84 ± 0.74 / 2.82 ± 0.51:
+     consistent within errors. The ion reorients by hops that stay, not by every proton transfer.
+   - D_r^frame: H3O+ 0.079 ± 0.017, OH- 0.039 ± 0.004 rad²/ps (500 fs). Sensitive to the frame
+     window: 0.15 / 0.079 / 0.062 (H3O+) for 0.1–0.5 / 0.5–2 / 1–4 ps. The 0.1–0.5 ps window
+     fits the cage/libration drop and is excluded (EJM frame time = long-time decay); with either
+     later window the model agrees with the direct τ_2.
+   - H3O+ τ_1 ≈ τ_2 (1.57 vs 1.69 ps), OH- τ_1 > τ_2 (4.6 vs 2.9 ps). Corrected 2026-12-23: jumps of ≈ 90° would
+     give ⟨P_2⟩ = −0.5, not 0; ⟨P_2⟩ ≈ 0 needs a broad angle distribution.
+   - Corrected 2026-12-23 (F28), ln(τ_model/τ_direct) for l = 1 / 2: H3O+ 250 fs +0.04 ± 0.23 / −0.39 ± 0.23, 500 fs
+     +0.61 ± 0.20 / −0.21 ± 0.20; OH- 250 fs −0.25 ± 0.08 / −0.26 ± 0.09, 500 fs −0.06 ± 0.06 / −0.15 ± 0.09.
+     The model holds for OH- at 500 fs. For H3O+ it fails τ_1 at 500 fs (3σ); 250 fs is the best compromise.
+   Open: the jump-angle histograms have 124 / 53 hops (500 fs: 57 / 42); production runs will
+   tighten them. Rotational MSD of water (`rotational.rotational_msd`) suspected affected by F24,
+   not measured (out of scope).
 7. C-level hygiene: F6, F7, F8, F9, F10, F11, F15–F19.
-7b. **Open decision F23 (A):** H-bond angle D–H···A ≥ 150° is stricter than the cited
-   Luzar–Chandler criterion (−19 % H-bonds per molecule on run 1). Implement the exact LC angle
-   (re-run every H-bond stage) or keep it and correct the naming. Affects wires, cluster sizes,
-   shell counts; effect on wire/compression results not measured.
+7b. **F23 decided and done** (Leon, 2026-12-23): exact Luzar–Chandler angle is the default; `--hbond-criterion dha150`
+   keeps the old one as a sensitivity check.
 8. Physics follow-ups not started: Yeh–Hummer finite-size correction for D; continuous charge
    coordinate (mCEC) for the decomposition.
    Data note (Leon, 2026-12-20): runs 0–4 are test/development data. Production = a few hundred
@@ -109,7 +164,7 @@ verified against a819e85, 2026-12-19
      (20.4 vs 13.6 A). Cost ~3.4x per step, plus longer runs if the ions are seeded further apart.
    - Viscosity for Yeh–Hummer (D_inf = D_PBC + 2.837297 kT / (6 pi eta L)): eta must be the NNP's own.
      Write `pxy pxz pyz` in thermo every few fs (Green–Kubo); cheap, and impossible to recover later.
-     Check whether runs 0–4 already write them.
+     Checked 2026-12-23: `in.lmp` of runs 0–4 does not log them, so their viscosity cannot be recovered.
    - Optional second box size (matching 608 batch, same protocol): 1/L extrapolation
      D_inf = 3 D_2048 - 2 D_608 (errors amplified ~3.6x); a cross-check against eta-based correction.
    - Decide: second size yes/no; run length at 2048 (depends on initial ion separation).
@@ -119,9 +174,8 @@ verified against a819e85, 2026-12-19
      Leon) instead of one value, so recombination time vs initial separation (mean first-passage
      time, Debye–Smoluchowski comparison with measured D+ and D-) can be tested.
    - Ties to item 9 (density) and item 10 (P1 start-up protocol): settle all three together.
-9. Open decision: `generate_ion_inputs_n608.py` defaults to 0.997 g/cm³ while production runs
-   equilibrate at ~0.90 (NNP property; memory "production-state-point"). New inputs at 0.997
-   are a different state point and must not be pooled with runs 0–4 unless decided.
+9. **Decided and done** (Leon, 2026-12-23): `generate_ion_inputs_n608.py` defaults to 0.90 g/cm³, the NNP's own NPT
+   density. The literature constant stays 0.997. Input files generated earlier are at 0.997 with a contact pair.
 10. Protocol note P1: runs start at 0 K from an unrelaxed perturbed-simple-cubic box with the ions
    already seeded; start-up bias on recombination times is suspected, not measured. Next: density
    and windowed RDF/S(k) over the first ~10 ps of runs 0–4; for new runs pre-equilibrate pure
@@ -134,11 +188,8 @@ verified against a819e85, 2026-12-19
    the index. Move existing outputs on disk too, otherwise stages re-run (incl. the 12 GB HDF5).
 
 ## Stale results
-None from code changes. `transient_transfer_order.json` re-run 2026-12-20 (working tree) to add
-`first_cross_frame`, `ref_oxygens`, `ref_protons`: summary and all 697 episodes otherwise identical.
-New outputs (working tree): runs 0–4 `solvation.npz`, ensemble `ion_solvation.*`, `capture_radius.*`.
-If F23 is resolved by changing the angle, every H-bond stage, wire, compression, Phase A/B,
-ion_solvation and capture_radius output becomes stale.
+None. Everything (runs 0–4, all ensemble stages, scenes, notebooks 01–04) was re-run 2026-12-23 from the
+working tree. Numbers in items 1–6c above and in the table below are from before that run; use the top table.
 Full re-run 2026-12-20 at 04a85df (runs 0–4 per-run stages + every ensemble stage; previous
 outputs in `results/outputs/pre_rerun_04a85df/`). Every JSON value, CSV and npz compared with that
 archive: identical except the expected F5 change (run 2 wire events 85→86, lifetime 43.41→42.91

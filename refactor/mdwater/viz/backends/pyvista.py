@@ -77,6 +77,8 @@ def make_plotter(cfg: RenderConfig, window_size, off_screen: bool = True):
         except Exception:      # older VTK / software GL: render without AO
             pass
     p.enable_anti_aliasing("ssaa")
+    # Sort translucent surfaces per pixel; otherwise they blend in drawing order (streaks).
+    p.enable_depth_peeling(number_of_peels=16, occlusion_ratio=0.0)
     return p
 
 
@@ -87,7 +89,7 @@ def _spheres(pv, centres: np.ndarray, radius: float, res: int = 24):
 
 
 def _tubes(pv, starts, ends, radius: float, res: int = 20):
-    """One mesh of straight tubes; ``radius`` scalar or per tube."""
+    """One mesh of straight open tubes (ends sit on atom surfaces); ``radius`` scalar or per tube."""
     starts = np.asarray(starts, dtype=float).reshape(-1, 3)
     ends = np.asarray(ends, dtype=float).reshape(-1, 3)
     radii = np.broadcast_to(np.asarray(radius, dtype=float), (starts.shape[0],))
@@ -97,7 +99,7 @@ def _tubes(pv, starts, ends, radius: float, res: int = 20):
         if L < 1e-6 or r <= 1e-4:
             continue
         meshes.append(pv.Cylinder(center=(a + b) / 2, direction=b - a, radius=float(r),
-                                  height=L, resolution=res, capping=True))
+                                  height=L, resolution=res, capping=False))
     if not meshes:
         return None
     return meshes[0].merge(meshes[1:]) if len(meshes) > 1 else meshes[0]
@@ -159,12 +161,16 @@ def draw_frame(p, scene: Scene, f: int, cfg: RenderConfig, *, centre, offset, vi
     p.clear_actors()
     res = cfg.output.mesh_resolution or rg.mesh_resolution(p.window_size[1])
     tres = max(20, int(round(res * 0.8)))
-    mat = dict(smooth_shading=True, specular=look.specular, ambient=0.25, diffuse=0.8)
+    # Front faces only: a translucent atom is then one layer, not front + back shell.
+    mat = dict(smooth_shading=True, culling="back", specular=look.specular, ambient=0.25, diffuse=0.8)
     o, h = scene.o_pos[f], scene.h_pos[f]
     r_o, r_h = look.vdw_scale * look.o_radius, look.vdw_scale * look.h_radius
     o_op = _shell_opacity(look, scene.shell)
     ions = {int(i): c for i, c in ((scene.h3o[f], look.h3o_color), (scene.oh[f], look.oh_color))
             if i >= 0}
+
+    o_rad = np.full(o.shape[0], r_o)
+    o_rad[list(ions)] = r_o * 1.08
 
     # Oxygens grouped by opacity; ion oxygens in their reserved colour + halo.
     plain = np.array([i for i in range(o.shape[0]) if i not in ions], dtype=int)
@@ -191,14 +197,18 @@ def draw_frame(p, scene: Scene, f: int, cfg: RenderConfig, *, centre, offset, vi
     # O-H sticks (D11), two-tone, radius by distance.
     oi, hi, s = rg.oh_sticks(o, h, look.oh_full, look.oh_zero)
     if oi.size:
-        mid = (o[oi] + h[hi]) / 2
+        rad = look.stick_radius * s
+        start, end, vis = rg.surface_segments(o[oi], h[hi], o_rad[oi], r_h, rad)
+        mid = (start + end) / 2
         op = np.minimum(o_op[oi], h_op[hi])
-        for val in np.unique(op):
-            m = op == val
-            for a, b, colour in ((o[oi][m], mid[m], look.o_color), (mid[m], h[hi][m], look.h_color)):
-                mesh = _tubes(pv, a, b, look.stick_radius * s[m], tres)
+        o_col = np.array([ions.get(int(i), look.o_color) for i in oi])
+        h_col = np.array([look.proton_color if int(k) in gold else look.h_color for k in hi])
+        for a, b, cols in ((start, mid, o_col), (mid, end, h_col)):
+            for val, colour in sorted(set(zip(op[vis].tolist(), cols[vis].tolist()))):
+                m = vis & (op == val) & (cols == colour)
+                mesh = _tubes(pv, a[m], b[m], rad[m], tres)
                 if mesh is not None:
-                    p.add_mesh(mesh, color=colour, opacity=float(val), **mat)
+                    p.add_mesh(mesh, color=str(colour), opacity=float(val), **mat)
 
     # H-bonds H...acceptor: grey thin, wire links thick in the wire colour; faded at the criterion.
     hb, geom = scene.hbonds_at(f), scene.hbond_geom_at(f)
@@ -212,7 +222,9 @@ def draw_frame(p, scene: Scene, f: int, cfg: RenderConfig, *, centre, offset, vi
                 m = (wire == is_wire) & (np.round(alpha, 1) == val)
                 if val <= 0 or not m.any():
                     continue
-                mesh = _tubes(pv, h[hb[m, 1]], o[hb[m, 2]], radius, tres)
+                a, b, vis = rg.surface_segments(h[hb[m, 1]], o[hb[m, 2]], r_h,
+                                                o_rad[hb[m, 2]], radius)
+                mesh = _tubes(pv, a[vis], b[vis], radius, tres)
                 if mesh is not None:
                     p.add_mesh(mesh, color=colour, opacity=float(val), **mat)
 

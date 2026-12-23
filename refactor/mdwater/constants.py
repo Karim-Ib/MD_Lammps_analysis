@@ -13,14 +13,15 @@ ELEMENTARY_CHARGE_C: float = 1.602176634e-19 # C     (exact, SI-2019)
 
 # --- Atomic masses (u = g/mol) ----------------------------------------------
 # Legacy code used 1.00784 and 15.999 in several places, plus a stray
-# 1.00794005 (2011 IUPAC value) in one writer. Standardised on IUPAC-2021
-# conventional atomic weights.
+# 1.00794005 (2011 IUPAC value) in one writer. 1.00784 is the lower end of the IUPAC
+# interval for H (conventional value 1.008): 2e-5 relative in M_H2O, so left as is.
+# The LAMMPS inputs of runs 0-4 use 1.00794 / 15.9994.
 M_H: float = 1.00784
 M_O: float = 15.999
 M_H2O: float = 2.0 * M_H + M_O
 
 # --- Rigid water molecule geometry ------------------------------------------
-# SPC/E and TIP3P canonical rigid-body geometry.
+# TIP3P / gas-phase geometry (SPC/E would be 1.0 A, 109.47 deg).
 R_OH_ANGSTROM: float = 0.9572
 HOH_ANGLE_DEG: float = 104.52
 # Short alias used by the water_box generator.
@@ -40,6 +41,13 @@ MAX_PACKING_FRACTION: float = 0.7405
 # Structural criterion: the first minimum of g_OO. Use this to ask "are these
 # two molecules hydrogen bonded?".
 HBOND_OO_CUTOFF_ANGSTROM: float = 3.5
+# Luzar & Chandler, Nature 379, 55 (1996). Definition checked in A. Luzar, J. Chem. Phys.
+# 113, 10663 (2000): O-O < 3.5 A, angle between the O...O axis and the covalent O-H bond
+# <= 30 deg (vertex at the donor oxygen). That paper also uses O_a...H < 2.45 A as a
+# further condition; it is always met at the 2.85 A wire cutoff and not applied at 3.5 A.
+HBOND_MAX_HOO_ANGLE_DEG: float = 30.0
+# Alternative criterion, angle D-H...A at the hydrogen; stricter than Luzar-Chandler
+# (~19 % fewer H-bonds, FINDINGS F23). Default before 2026-12-23, now sensitivity only.
 HBOND_MIN_ANGLE_DEG: float = 150.0
 
 # Hop-ready ("compressed") criterion. Proton transfer proceeds through a
@@ -67,11 +75,6 @@ SHARED_PROTON_SEARCH_ANGSTROM: float = 2.5
 # literature value for a Zundel/Eigen boundary was found, and the two
 # populations overlap (arXiv:2308.15319). Analysis choice, not physics.
 ZUNDEL_DELTA_SWEEP_ANGSTROM: tuple = (0.05, 0.10, 0.20)
-# H-bond angle sensitivity (FINDINGS F23): Luzar & Chandler (Nature 379, 55
-# (1996)) use angle(H-O_d...O_a) <= 30 deg; for O-O 2.8 A and O-H 1.0 A that is
-# about D-H...A >= 135 deg, looser than HBOND_MIN_ANGLE_DEG. Used only as the
-# second angle of the solvation analysis, not as a default.
-HBOND_MIN_ANGLE_LC_EQUIV_DEG: float = 135.0
 
 # --- Default RDF parameters -------------------------------------------------
 RDF_DEFAULT_NBINS: int = 200
@@ -100,3 +103,8 @@ def water_density_to_number_density(rho_g_per_cm3: float = WATER_DENSITY_G_PER_C
 def volume_for_n_molecules(n: int, rho_g_per_cm3: float = WATER_DENSITY_G_PER_CM3) -> float:
     """Return the box volume in A^3 that yields `n` water molecules at density `rho`."""
     return n / water_density_to_number_density(rho_g_per_cm3)
+
+# --- Diffusion fits ---------------------------------------------------------
+# One lag window (ps) for water and ions, so their D are comparable (FINDINGS F30):
+# past the ballistic/cage regime (< 1 ps), short against every ion lifetime.
+MSD_FIT_LAG_PS: tuple[float, float] = (1.0, 5.0)
